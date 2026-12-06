@@ -1,4 +1,4 @@
-import {flatten,inflate,merge,changes,equal,LOCAL_KEYS} from './records.mjs';
+import {flatten,inflate,merge,changes,equal,LOCAL_KEYS} from './records.mjs?v=synchronisation-comparaison-1';
 const clone=v=>structuredClone(v), key=p=>JSON.stringify(p);
 const cells=rows=>new Map(rows.filter(r=>!r.deleted).map(r=>[key(r.path),clone(r.payload)]));
 const array=map=>[...map];
@@ -49,7 +49,7 @@ export class CloudEngine {
     const combined=merge(base,proposed,current);
     if(combined.conflicts.length){
       next.drafts.push({time:new Date().toISOString(),data:clone(nextView)});
-      next.conflicts=combined.conflicts;next.want=array(proposed);
+      next.conflicts=combined.conflicts;next.conflictOrigin='local';next.want=array(proposed);
       next.incoming=clone(next.rows);next.conflictBase=array(base);
     }else next.want=array(combined.cells);
     const diff=changes(base,proposed);
@@ -74,13 +74,30 @@ export class CloudEngine {
   }
   receive(rows){
     if(this.state.attempt)return; // Resolve a possibly committed request first.
-    if(equal(this.state.rows,rows))return;
+    if(equal(this.state.rows,rows)&&!this.state.conflicts.length)return;
     const next=clone(this.state),base=cells(next.rows),incoming=cells(rows);
     const result=merge(base,map(next.want),incoming);
-    if(result.conflicts.length){next.conflicts=result.conflicts;next.incoming=clone(rows);next.conflictBase=array(base);}
-    else if(!next.conflicts.length){next.rows=clone(rows);next.want=array(result.cells);next.incoming=null;}
-    else next.incoming=clone(rows);
+    // Preserve existing or locally detected conflicts until both versions have
+    // been compared. A new conflict from a remote rebase can clear on convergence.
+    if(next.conflicts.length&&next.conflictOrigin!=='remote'){
+      if(equal(next.incoming,rows))return;
+      next.incoming=clone(rows);
+    }else if(result.conflicts.length){
+      if(equal(next.incoming,rows)&&equal(next.conflicts,result.conflicts))return;
+      next.conflicts=result.conflicts;next.conflictOrigin='remote';next.incoming=clone(rows);next.conflictBase=array(base);
+    }else{
+      next.rows=clone(rows);next.want=array(result.cells);next.incoming=null;next.conflicts=[];
+      delete next.conflictBase;delete next.conflictOrigin;
+    }
     this.persist(next);this.notify();
+  }
+  conflictExport(){
+    const s=this.state;
+    if(!s?.incoming||!s.conflicts.length)return null;
+    const base=map(s.conflictBase||array(cells(s.rows)));
+    return {type:'bazar-comparaison-synchronisation',date:new Date().toISOString(),
+      base:inflate(base,s.local),locale:this.view(),partagee:inflate(cells(s.incoming),s.local),
+      conflits:clone(s.conflicts),revisionPartagee:s.incoming.reduce((n,r)=>Math.max(n,Number(r.revision)||0),0)};
   }
   pending(){return changes(cells(this.state.rows),map(this.state.want));}
   checkoutConflict(){
@@ -103,7 +120,7 @@ export class CloudEngine {
       if(choice==='remote'&&bad.some(p=>related(p,JSON.parse(change.key))))continue;
       if(change.deleted)result.delete(change.key);else result.set(change.key,clone(change.value));
     }
-    next.rows=next.incoming;next.want=array(result);next.incoming=null;next.conflicts=[];delete next.conflictBase;
+    next.rows=next.incoming;next.want=array(result);next.incoming=null;next.conflicts=[];delete next.conflictBase;delete next.conflictOrigin;
     this.persist(next);this.notify();
   }
   async flush(){

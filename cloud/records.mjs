@@ -46,7 +46,14 @@ export function merge(base,local,remote){
   const structural=(change.deleted||old?.kind!==ours?.kind)&&!equal(ours,current)&&remoteChanges.some(c=>below(c.key,path)&&!equal(local.get(c.key),remote.get(c.key)));
   const lostParent=path.slice(0,-1).some((_,i)=>{const key=JSON.stringify(path.slice(0,i+1));return base.has(key)&&!equal(base.get(key),remote.get(key))&&!equal(local.get(key),remote.get(key));});
   if(structural||lostParent){conflicts.push({key:change.key,reason:'structure-changed'});continue;}
-  if(!equal(old,current)&&!equal(ours,current)){conflicts.push({key:change.key,base:copy(old),local:copy(ours),remote:copy(current)});continue;}
+  if(!equal(old,current)&&!equal(ours,current)){
+   if(path[0]==='recipes'&&path.length===2&&[old,ours,current].every(c=>c?.kind==='item')){
+    const index=equal(ours.index,old.index)?current.index:equal(current.index,old.index)||equal(ours.index,current.index)?ours.index:null;
+    const value=equal(ours.value,old.value)?current.value:equal(current.value,old.value)||equal(ours.value,current.value)?ours.value:null;
+    if(index!==null&&value!==null){out.set(change.key,{kind:'item',index,value:copy(value)});continue;}
+   }
+   conflicts.push({key:change.key,base:copy(old),local:copy(ours),remote:copy(current)});continue;
+  }
   if(change.deleted)out.delete(change.key);else out.set(change.key,copy(change.value));
  }
  return {cells:conflicts.length?new Map([...remote].map(([k,v])=>[k,copy(v)])):out,conflicts};
