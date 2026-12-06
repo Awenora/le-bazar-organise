@@ -112,11 +112,11 @@ function routeFor(d,item,tools=root.BazarStockTools,legacyKey=root.shoppingProdu
  const learnedRoutes=learned();
  const isOil=/^huile(?: |$)/.test(recipeIngredient(item,tools));
  const suggestedFamily=p=>isOil&&norm(p?.family)==='conserves'&&!p?.storeConfirmed?undefined:p?.family;
- const resolvedFamily=pick([confirmedHabit?.family,d.productFamilies?.[item.key],item.replacementFamily,
+ const resolvedFamily=pick([confirmedHabit?.family,item.verifiedPurchaseRoute?item.purchaseFamily:undefined,d.productFamilies?.[item.key],item.replacementFamily,
   unanimous(keys.map(k=>d.productFamilies?.[k])),targetRoute?.family,habit?.family,
   unanimous(learnedRoutes.map(r=>r.family)),unanimous(knownFamilies),item.purchaseFamily,
   suggestedFamily(product),d.productFamilies?.[catalogKey],unanimous(equivalents.map(suggestedFamily))]);
- const resolvedStore=pick([confirmedHabit?.store,d.shops?.[item.key],item.replacementStore,
+ const resolvedStore=pick([confirmedHabit?.store,item.verifiedPurchaseRoute?item.purchaseStore:undefined,d.shops?.[item.key],item.replacementStore,
   unanimous(keys.map(k=>d.shops?.[k])),targetRoute?.store,habit?.store,
   unanimous(learnedRoutes.map(r=>r.store)),unanimous(knownStores),item.routingStore,item.purchaseStore,
   product?.store,d.shops?.[catalogKey],d.shopRules?.[resolvedFamily],

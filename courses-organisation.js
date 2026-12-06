@@ -103,7 +103,7 @@
    });
   };
  }
- window.BazarCourseUI={classify};
+ window.BazarCourseUI={classify,correct};
 
  shoppingIngredientDialog=function(store){
   const remembered=Object.values(data.shoppingOccasionalProducts||{});

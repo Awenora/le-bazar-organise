@@ -73,8 +73,39 @@
   };
  }
  const beforeItems=shoppingItems;
- window.courseMeasurementReview=()=>beforeItems().filter(item=>item.reviewOnly);
- shoppingItems=function(...args){const wk=datekey(page==='Courses'?coursesWeek():week),items=beforeItems.apply(this,args);return items.filter(item=>!item.reviewOnly&&!model.settled(data,wk,item,datekey(monday(today))));};
+ const pendingMeasurement=(item,wk)=>!data.shoppingCaddie?.[wk]?.[item.identity]&&
+  (item.reviewOnly||(!item.manual&&item.uses?.length&&!Number.isFinite(coursePurchaseValue(item))));
+ window.courseMeasurementReview=()=>{
+  const wk=datekey(page==='Courses'?coursesWeek():week);
+  return beforeItems().filter(item=>pendingMeasurement(item,wk)&&!data.shoppingExcluded?.[wk]?.[item.identity]&&!model.settled(data,wk,item))
+   .map(item=>item.courseNote?item:{...item,courseNote:[
+    Number.isFinite(item.required)&&item.unit?'Besoin : '+item.required+' '+item.unit:'',
+    item.purchaseDisplay?.format?'Conditionnement du catalogue : '+item.purchaseDisplay.format:'',
+    'Quantité d’achat à préciser.'
+   ].filter(Boolean).join(' · ')});
+ };
+ function updateReview(){
+  if(page!=='Courses')return;
+  const toolbar=document.querySelector('.courses-list-toolbar');if(!toolbar)return;
+  const needs=window.courseMeasurementReview(),rules=window.BazarAutomaticRestock?.review?.()||[];
+  const items=[...needs,...rules];
+  let button=document.getElementById('courseReviewButton');
+  if(!items.length){button?.remove();return;}
+  if(!button){button=document.createElement('button');button.type='button';button.id='courseReviewButton';
+   button.dataset.siteVisualKey='course:control-review';toolbar.append(button);}
+  button.textContent='À vérifier ('+items.length+')';
+  button.onclick=()=>{
+   familyModal('<h2>À vérifier</h2>'+items.map((item,index)=>'<details><summary>'+esc(item.name)+'</summary><p>'+esc(item.courseNote||'Quantité à préciser.')+
+    '</p><button type="button" data-course-review="'+index+'">'+(index>=needs.length?'Fiche produit':'Vérifier le produit')+'</button></details>').join('')+
+    '<button data-family-close>Fermer</button>');
+   document.querySelectorAll('[data-course-review]').forEach(control=>control.onclick=()=>{
+    const index=Number(control.dataset.courseReview),item=items[index];
+    if(index>=needs.length){window.BazarCataloguePage.edit(item.catalogId);return;}
+    window.BazarCourseUI.correct(item);
+   });
+  };
+ }
+ shoppingItems=function(...args){const wk=datekey(page==='Courses'?coursesWeek():week),items=beforeItems.apply(this,args);return items.filter(item=>!pendingMeasurement(item,wk)&&!model.settled(data,wk,item,datekey(monday(today))));};
  const beforeShopping=shopping;
- shopping=function(...args){return withCourseReadPhase(()=>{const result=beforeShopping.apply(this,args);updateCourseCheckout();return result;});};
+ shopping=function(...args){return withCourseReadPhase(()=>{const result=beforeShopping.apply(this,args);updateCourseCheckout();updateReview();return result;});};
 })();

@@ -1,15 +1,25 @@
-/* Explicit opt-in only. No conversion, catalogue migration or changes to recipe needs. */
+/* Explicit household thresholds. Use verified catalogue measurements for equivalent units. */
 (function(root){'use strict';
 function norm(u){return String(u||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/s$/,'').replace(/^(piece|unite)$/,'article');}
-function unitOf(row){return root.BazarPurchaseStock?.unitOf(row)||row.unit||'';}
+function unitOf(row,product){return root.BazarPurchaseStock?.unitOf(row,product)||row.unit||'';}
 function inspect(data,p){
  const resolver=root.BazarFamilyShopping,rows=(data.inventory?.items||[]).filter(i=>resolver?resolver.productFor(data,i)?.id===p.id:i.catalogId===p.id);
  if(!rows.length)return {quantity:null,reason:'Aucune ligne de Stock reliée sans ambiguïté à ce produit.'};
- if(rows.some(i=>root.BazarCatalogueFamille?.sameStockPackage(i,p)===false))return {quantity:null,reason:'Le conditionnement de la fiche diffère du Stock compté.',incompatible:true};
+ const commercial=root.BazarCatalogueReconciliation?.commercial(data,p)||p;
+ if(rows.some(i=>root.BazarCatalogueFamille?.sameStockPackage(i,commercial)===false))return {quantity:null,reason:'Le conditionnement de la fiche diffère du Stock compté.',incompatible:true};
  if(rows.some(i=>!Number.isFinite(i.quantity)||i.quantity<0))return {quantity:null,reason:'Quantité en Stock inconnue : aucun déclenchement automatique.'};
- const units=new Set(rows.map(i=>norm(unitOf(i)))),unit=p.restock.unit||unitOf(rows[0]);
- if(units.size!==1||!units.has(norm(unit)))return {quantity:null,reason:'Unités incompatibles : Stock ('+[...new Set(rows.map(i=>unitOf(i)||'non renseignée'))].join(', ')+') / Restock ('+(unit||'non renseignée')+'). Aucune conversion automatique.',incompatible:true};
- return {quantity:rows.reduce((n,i)=>n+i.quantity,0),unit};
+ const unit=p.restock.unit||unitOf(rows[0],commercial);
+ const organisation=root.BazarCoursesOrganisation;
+ const counts=rows.map(row=>{
+  const stockedUnit=unitOf(row,commercial);
+  if(unit&&stockedUnit&&norm(stockedUnit)===norm(unit))return row.quantity;
+  const measured=root.BazarCatalogueFamille?.packSize(stockedUnit);
+  if(measured&&root.BazarPurchaseStock?.verified(commercial))return organisation?.convert(row.quantity*measured.quantity,measured.unit,unit,commercial,null);
+  return organisation?.convert(row.quantity,stockedUnit,unit,commercial,row);
+ });
+ if(counts.some(n=>!Number.isFinite(n)))return {quantity:null,
+  reason:'Stock en '+[...new Set(rows.map(i=>unitOf(i,commercial)||'unité à confirmer'))].join(', ')+' · seuil en '+(unit||'unité à confirmer')+'.',incompatible:true};
+ return {quantity:counts.reduce((sum,n)=>sum+n,0),unit};
 }
 function stock(data,p){return inspect(data,p).quantity;}
 function destination(data,p){return root.BazarFamilyShopping?.routeFor(data,{catalogId:p.id})||{store:p.store,family:p.family};}

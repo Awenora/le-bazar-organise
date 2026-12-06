@@ -35,8 +35,8 @@
 .courses-primary-table .course-product-brand{display:none!important}
 
 /* Keep the purchase unit next to its quantity within the existing column. */
-.courses-workspace .course-simple-line > .courses-inline-quantity:has(.course-visible-unit){flex-direction:column!important;gap:0!important;align-items:center!important;}
-.courses-workspace .course-visible-unit{display:block;font-size:.72em;line-height:1.1;text-align:center;overflow-wrap:anywhere;}
+.courses-workspace .course-package-summary{display:flex;flex-wrap:wrap;gap:0 .45rem;font-size:.78em;line-height:1.15;min-width:0;}
+.courses-workspace .course-package-summary span{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal;word-break:normal;}
 
 .courses-workspace .courses-line.course-stock-line.course-simple-line,
 .courses-workspace .course-column-labels.course-simple-columns {
