@@ -8,7 +8,7 @@ shoppingItems=function(){
  const totals=new Map();for(const g of groups)if(g.known&&!g.manual)totals.set(g.product,(totals.get(g.product)||0)+stockTools.quantityIn({quantity:g.required,unit:g.unit},stockTools.unitInfo(g.unit)[0]==='mass'?'g':stockTools.unitInfo(g.unit)[0]==='volume'?'ml':g.unit));
  const visible=groups.slice(); // Stock is checked after choosing the actual purchased product.
 
- for(const [identity,a] of Object.entries(adjustments))if(!groups.some(g=>g.identity===identity)&&!(a.item.sourceKeys||[]).some(k=>data.shoppingHidden?.[wk]?.includes(k)))visible.push({...a.item,key:'achat-manuel:'+encodeURIComponent(identity),identity,routingStore:a.item.store,required:0,uses:[],orphan:true});
+ for(const [identity,a] of Object.entries(adjustments))if(!groups.some(g=>g.identity===identity)&&(a.item.manual||(a.item.sourceKeys||[]).some(k=>(data.manualShopping||[]).some(row=>row.key===k&&(!row.shoppingWeek||row.shoppingWeek===wk))))&&!(a.item.sourceKeys||[]).some(k=>data.shoppingHidden?.[wk]?.includes(k)))visible.push({...a.item,key:'achat-manuel:'+encodeURIComponent(identity),identity,routingStore:a.item.store,required:0,uses:[],orphan:true});
  return visible.map(g=>{const a=adjustments[g.identity];return {...g,purchase:a?(stockTools.quantityIn({quantity:a.quantity,unit:a.item.unit},g.unit)??a.quantity):g.required,adjustment:a,needChanged:!!a&&stockTools.quantityIn({quantity:a.needAtEdit,unit:a.item.unit},g.unit)!==g.required};});
 };
 const storeBeforeRetainedPurchase=storeOf,familyBeforeRetainedPurchase=familyOf;

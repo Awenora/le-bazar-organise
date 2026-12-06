@@ -7,10 +7,11 @@ function matches(d,item){
  const product=root.BazarFamilyShopping.productFor(d,item);
  const linked=new Set(item.replacementStockIds||[]);
  if(item.replacementTarget?.startsWith('stock:'))linked.add(item.replacementTarget.slice(6));
- return (d.inventory?.items||[]).filter(row=>linked.has(row.id)||(product?
-  root.BazarFamilyShopping.productFor(d,row)?.id===product.id:
-  root.BazarStockRooms.key(row.name)===root.BazarStockRooms.key(item.name)));
+ return (d.inventory?.items||[]).filter(row=>(linked.has(row.id)||(product?
+  (row.commercialCatalogId===product.id||root.BazarFamilyShopping.productFor(d,row)?.id===product.id):
+  root.BazarStockRooms.key(row.name)===root.BazarStockRooms.key(item.name)))&&compatiblePackage(row,product,item));
 }
+function compatiblePackage(row,product,item){return root.BazarCatalogueFamille?.sameStockPackage(row,product,item.purchaseDisplay?.format)??true;}
 function defaults(d,item,row){
  const unit=row?(root.BazarPurchaseStock.unitOf(row)||item.purchaseDisplay?.unit||item.unit||''):(item.purchaseDisplay?.unit||item.unit||'');
  const quantity=item.purchaseDisplay?.quantity??item.purchase;
@@ -32,6 +33,7 @@ function validate(d,wk,items,choices){
   if(!choice)throw Error('Précise le rangement et la quantité de '+item.name+'.');
   const row=choice.stockId?(d.inventory?.items||[]).find(r=>r.id===choice.stockId):null;
   if(choice.stockId&&!row)throw Error('Ce produit a été retiré du Stock. Rouvre ton caddie.');
+  if(row&&!compatiblePackage(row,root.BazarFamilyShopping.productFor(d,item),item))throw Error('Le conditionnement de '+item.name+' diffère du Stock existant. Sélectionne un tableau pour cet achat.');
   const table=tables.find(t=>t.id===(row?.tableId||choice.tableId)&&!t.deletedAt);
   if(!table)throw Error('Choisis un tableau de rangement pour '+item.name+'.');
   const unit=String(choice.unit||'').trim(),quantity=choice.quantity;
@@ -53,6 +55,10 @@ function validate(d,wk,items,choices){
    row={id:'stock-achat:'+encodeURIComponent(JSON.stringify([wk,item.identity])),key:'ingredient-achat:'+encodeURIComponent(JSON.stringify([wk,item.identity])),name:item.name,
     categoryId:category?.id,tableId:table.id,locationId:table.locationId,quantity:0,unit,format:'',legacyKeys:[],links:[]};
    const product=root.BazarFamilyShopping.productFor(d,item);if(product)row.catalogId=product.id;
+   const shown=item.purchaseDisplay,organ=root.BazarCatalogueFamille;
+   const format=shown?.format||product?.purchaseFormat;
+   const pack=format&&organ?.packSize(format);
+   if(pack&&root.BazarAutomaticRestock.norm(unit)===root.BazarAutomaticRestock.norm(shown?.unit||root.BazarCommercialCourses?.purchaseUnit(root.BazarCommercialCourses.describe(product)))){row.format=format;row.packSize=pack;}
    d.inventory.items.push(row);
   }
   // Several purchase lines may legitimately feed the same inventory row.

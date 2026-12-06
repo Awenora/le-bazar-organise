@@ -1,0 +1,41 @@
+#bazar-catalogue{padding:12px clamp(10px,2vw,26px) 18px;max-width:1760px;margin:auto;color:var(--ink)}
+#bazar-catalogue h2{margin:0 0 12px}
+.catalogue-tools,.catalogue-dialog-heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.catalogue-dialog-heading{justify-content:space-between;margin-bottom:12px}
+.catalogue-dialog-heading h2{margin:0}
+.catalogue-tools button{min-height:36px}
+.catalogue-toolbar{margin-bottom:12px}
+#catalogue-search{flex:1;min-width:200px}
+.catalogue-paper{border:1px solid var(--line,#bc9c78);border-radius:15px;background:#fff3dfd9;overflow:hidden}
+.catalogue-filters{padding:9px 14px;border-bottom:1px solid var(--line,#bc9c78)}
+.catalogue-filters label{display:flex;align-items:center;gap:6px}
+.catalogue-filters select{max-width:165px}
+#catalogue-count{margin-left:auto;font-size:.88rem}
+.catalogue-table-scroll{overflow:auto;max-height:calc(100dvh - 260px);min-height:160px;overscroll-behavior:contain}
+#bazar-catalogue table{width:100%;border-collapse:collapse;text-align:left}
+#bazar-catalogue th{position:sticky;top:0;background:#e6cba8;font-weight:600;z-index:1}
+#bazar-catalogue td,#bazar-catalogue th{padding:9px 12px;border-bottom:1px solid #b99a7655}
+#bazar-catalogue td:first-child{width:30%}
+#bazar-catalogue td small{display:block;color:var(--muted);font-size:.82rem}
+#bazar-catalogue .catalogue-product{background:transparent;padding:0;border:0;text-align:left;font-weight:600}
+#bazar-catalogue .catalogue-product:hover{text-decoration:underline}
+#bazar-catalogue .catalogue-mobile-details{display:none}
+.catalogue-footer{justify-content:flex-end;margin-top:8px}
+.catalogue-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+.catalogue-fields label :is(input,textarea){width:100%;box-sizing:border-box}
+.catalogue-import-lines{max-height:300px;overflow:auto}
+.catalogue-import-lines>div{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--line,#bc9c78);padding:8px}
+html.bazar-dark .catalogue-paper,html.bazar-dark #bazar-catalogue th{background:var(--bazar-bar)}
+@media(max-width:740px){
+ #bazar-catalogue{padding-inline:10px}
+ #catalogue-search{flex-basis:100%}
+ .catalogue-toolbar button{flex:1}
+ .catalogue-filters label{display:grid;flex:1;font-size:.83rem}
+ .catalogue-filters select{max-width:100%;width:100%}
+ .catalogue-table-scroll{max-height:max(210px,calc(100dvh - 320px))}
+ #bazar-catalogue :is(th,td):nth-child(n+2):nth-child(-n+5){display:none}
+ #bazar-catalogue td:first-child{width:auto}
+ #bazar-catalogue td:last-child{width:48px}
+ #bazar-catalogue .catalogue-mobile-details{display:block}
+ .catalogue-fields{grid-template-columns:1fr}
+}

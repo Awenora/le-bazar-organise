@@ -23,6 +23,42 @@ function size(p,row){
 function count(unit){return /^(paquets?|bo[iî]tes?|bouteilles?|sachets?|pots?|barquettes?|briques?|flacons?|tubes?|packs?|lots?|cartons?|pi[eè]ces?)$/i.test(String(unit||'').trim());}
 function convert(q,from,to,p,row,tools=root.BazarStockTools){
  if(!Number.isFinite(q)||!from||!to)return null;
+ const commercial=root.BazarCommercialCourses;
+ const amountIn=tools.unitInfo(to),wanted=amountIn[0];
+ const measured=option=>{
+  if(!option||!['mass','volume'].includes(wanted))return null;
+  const [dimension,factor]=tools.unitInfo(option.unit);
+  return dimension===wanted&&Number.isFinite(option.quantity)&&option.quantity>0?option.quantity*factor:null;
+ };
+ // A legacy '250 g' unit and a conflicting pack size are not interchangeable.
+ if(row&&['mass','volume'].includes(wanted)){
+  const evidence=[row.packSize,formatSize(row.format),formatSize(from)].map(measured).filter(x=>x!==null);
+  if(new Set(evidence).size>1)return null;
+  if(evidence.length&&(count(from)||tools.unitInfo(from)[0].startsWith('custom:')))return q*evidence[0]/amountIn[1];
+ }
+ if(row&&['mass','volume'].includes(tools.unitInfo(from)[0])&&(count(to)||tools.unitInfo(to)[0].startsWith('custom:'))){
+  const perUnit=convert(1,to,from,p,row,tools);
+  return perUnit?q/perUnit:null;
+ }
+ if(commercial){
+  const product=commercial.describe(p),packUnit=commercial.purchaseUnit(product);
+  if(!row||!row.packSize){
+   const fromInfo=tools.unitInfo(from),toInfo=tools.unitInfo(to);
+   const matching=unit=>packUnit&&commercial.unitKey(packUnit)===commercial.unitKey(unit);
+   if(matching(from)&&['mass','volume'].includes(toInfo[0])){
+    const capacity=commercial.unitCapacity(product,toInfo[0],packUnit);
+    if(capacity)return q*capacity/toInfo[1];
+   }
+   if(matching(to)&&['mass','volume'].includes(fromInfo[0])){
+    const capacity=commercial.unitCapacity(product,fromInfo[0],packUnit);
+    if(capacity)return q*fromInfo[1]/capacity;
+   }
+   if(matching(from)||matching(to)){
+    const conversion=commercial.stockIncrement(product,{unit:to,quantity:1},from);
+    if(conversion?.multiplier)return q*conversion.multiplier;
+   }
+  }
+ }
  if(container(from)===container(to))return q;
  const direct=tools.quantityIn({quantity:q,unit:from},to);
  if(direct!==null)return direct;

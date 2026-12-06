@@ -118,5 +118,5 @@ function excludeFromMenuCourses({head,qualifiers}){
 }
 
 
-const api={ingredientParts,ingredientAlternatives,ingredientTextKey,excludeFromMenuCourses};root.BazarRecipeMeasures=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={ingredientParts,ingredientAlternatives,ingredientTextKey,excludeFromMenuCourses,measureOf,parseIngredient};root.BazarRecipeMeasures=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

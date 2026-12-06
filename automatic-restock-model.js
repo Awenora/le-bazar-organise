@@ -5,6 +5,7 @@ function unitOf(row){return root.BazarPurchaseStock?.unitOf(row)||row.unit||'';}
 function inspect(data,p){
  const resolver=root.BazarFamilyShopping,rows=(data.inventory?.items||[]).filter(i=>resolver?resolver.productFor(data,i)?.id===p.id:i.catalogId===p.id);
  if(!rows.length)return {quantity:null,reason:'Aucune ligne de Stock reliée sans ambiguïté à ce produit.'};
+ if(rows.some(i=>root.BazarCatalogueFamille?.sameStockPackage(i,p)===false))return {quantity:null,reason:'Le conditionnement de la fiche diffère du Stock compté.',incompatible:true};
  if(rows.some(i=>!Number.isFinite(i.quantity)||i.quantity<0))return {quantity:null,reason:'Quantité en Stock inconnue : aucun déclenchement automatique.'};
  const units=new Set(rows.map(i=>norm(unitOf(i)))),unit=p.restock.unit||unitOf(rows[0]);
  if(units.size!==1||!units.has(norm(unit)))return {quantity:null,reason:'Unités incompatibles : Stock ('+[...new Set(rows.map(i=>unitOf(i)||'non renseignée'))].join(', ')+') / Restock ('+(unit||'non renseignée')+'). Aucune conversion automatique.',incompatible:true};
@@ -14,7 +15,7 @@ function stock(data,p){return inspect(data,p).quantity;}
 function destination(data,p){return root.BazarFamilyShopping?.routeFor(data,{catalogId:p.id})||{store:p.store,family:p.family};}
 function closed(data,wk,item){return !!(data.shoppingCaddie?.[wk]?.[item.identity]||data.shoppingExcluded?.[wk]?.[item.identity]||(item.sourceKeys||[item.key]).some(k=>data.shoppingHidden?.[wk]?.includes(k)));}
 function reconcile(data,wk,api){let changed=false;
- for(const p of data.shoppingCatalog||[]){const c=p.restock;if(c?.mode!=='automatic'||!destination(data,p).store||!Number.isFinite(c.threshold)||c.threshold<0||!Number.isFinite(c.quantity)||c.quantity<=0)continue;const previous=data.automaticRestock?.[p.id];
+ for(const p of data.shoppingCatalog||[]){const c=p.restock;if(p.active===false||c?.mode!=='automatic'||!destination(data,p).store||!Number.isFinite(c.threshold)||c.threshold<0||!Number.isFinite(c.quantity)||c.quantity<=0)continue;const previous=data.automaticRestock?.[p.id];
  // Carry only our still-open purchase. Recipe and manual purchases are never moved.
  if(previous&&!previous.adopted&&previous.week<wk){const row=api.items(previous.week).find(i=>(i.sourceKeys||[i.key]).includes(previous.key));const source=(data.manualShopping||[]).find(i=>i.key===previous.key);if(row&&source&&!closed(data,previous.week,row)){
   const oldWeek=previous.week,adjustment=data.shoppingQuantities?.[oldWeek]?.[row.identity];source.shoppingWeek=wk;

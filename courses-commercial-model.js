@@ -1,0 +1,222 @@
+(function(root){'use strict';
+const normal=v=>String(v??'').normalize('NFD').replace(/\p{M}/gu,'').replace(/œ/g,'oe').toLowerCase().replace(/[^a-z0-9]/g,'');
+const measureOf=unit=>root.BazarRecipeMeasures.measureOf(unit);
+
+const wrapperUnits = new Map([
+  ['pack', 'packs'], ['lot', 'lots'], ['paquet', 'paquets'],
+  ['sachet', 'sachets'], ['boite', 'boîtes'], ['barquette', 'barquettes'],
+  ['carton', 'cartons']
+]);
+
+function unitKey(value) {
+  const cleaned = value?.trim().toLowerCase() || '';
+  const wrapper = /^(pack|lot|paquet|sachet|bo[iî]te|barquette|carton)s?\s+de\s+\d+/.exec(cleaned);
+  return normal(wrapper?.[1] || cleaned).replace(/s$/, '');
+}
+
+const allowsFraction=unit=>Boolean(measureOf(unitKey(unit)));
+const validQuantity = (quantity,unit) => Number.isFinite(quantity) && quantity>=0 &&
+  (allowsFraction(unit) || Number.isSafeInteger(quantity));
+
+function contents(product) {
+  const pack = product.pack?.trim() || '';
+  const format = product.format?.trim() || '';
+  const explicitCount = /\b(?:lot|pack|paquet|sachet|bo[iî]te|barquette|carton)s?\s+de\s+(\d+)\b\s*([a-zà-ÿ]+)?/i;
+  const unitCount = /(?:^|[-–—]\s*)(\d+)\s+(briques?|bouteilles?|bo[iî]tes?|pots?|rouleaux?|pi[eè]ces?|sachets?|barres?|doses?)\b/i;
+  const measuredPack = /^(\d+)\s*[×x]\s*\d+(?:[,.]\d+)?\s*(?:mg|kg|g|ml|cl|dl|l)\b/i;
+  const candidates = [
+    pack.match(explicitCount), pack.match(unitCount), pack.match(measuredPack),
+    /^\s*[x×]\s*(\d+)\s*$/i.exec(pack),
+    format.match(explicitCount), /(?:^|\s)[x×]\s*(\d+)\s*$/i.exec(product.name || '')
+  ].filter(Boolean);
+  if (!candidates.length || new Set(candidates.map(match => Number(match[1]))).size !== 1) return null;
+  const quantity = Number(candidates[0][1]);
+  if (!Number.isSafeInteger(quantity) || quantity <= 1) return null;
+  const formatKey = unitKey(format);
+  const namedUnit = candidates.find(match => match[2])?.[2];
+  return { quantity, innerUnit: unitKey(namedUnit) || (wrapperUnits.has(formatKey) && !/s$/i.test(format) ? '' : formatKey) };
+}
+
+function commercialUnit(product) {
+  const format = product.format?.trim() || '';
+  const pack = contents(product);
+  if (!pack) return format;
+  const formatKey = unitKey(format);
+  if (formatKey === pack.innerUnit) return 'packs';
+  return wrapperUnits.get(formatKey) || 'packs';
+}
+
+function purchaseUnit(product) {
+  const explicit=product.restockBuyUnit?.trim();
+  return explicit?(unitKey(explicit)==='pack'?'packs':explicit):commercialUnit(product);
+}
+function stockUnit(product, stock) {
+  return (product?commercialUnit(product):'')||stock?.unit||'';
+}
+function unitCapacity(product,dimension,unit){
+ if(!dimension)return null;
+ const base=measureOf(unit);
+ if(base)return base[0]===dimension?base[1]:null;
+ if(dimension==='count'&&['alunite','alapiece','piece','unite'].includes(unitKey(unit)))return 1;
+ const pack=product.pack||'';
+ if(!['mass','volume'].includes(dimension)){
+  const sizes=[...pack.matchAll(/(\d+)\s+(pi[eè]ces?|unit[eé]s?|tranches?|briques?|bouteilles?|bo[iî]tes?|pots?|doses?|sachets?)\b/gi)];
+  const compatible=sizes.filter(([, ,name])=>dimension==='count'?['piece','unite'].includes(unitKey(name)):unitKey(name)===unitKey(dimension));
+  return compatible.length===1?Number(compatible[0][1]):null;
+ }
+ const measured=[...pack.matchAll(/(?:(\d+)\s*[×x]\s*)?(\d+(?:[,.]\d+)?)\s*(mg|kg|g|ml|cl|dl|l)\b/gi)]
+  .flatMap(([,multiplier,value,mass])=>{
+   const measure=measureOf(mass);return measure[0]===dimension?[(Number(multiplier)||1)*Number(value.replace(',','.'))*measure[1]]:[];
+  });
+ // Multiple different amounts in the same dimension are not interchangeable (net / drained, for example).
+ return new Set(measured).size===1?measured[0]:null;
+}
+
+function stockIncrement(product, stock, unit) {
+  const counted = unitKey(stock.unit), purchased = unitKey(unit);
+  if (counted === purchased) return { multiplier: 1, unit: stock.unit };
+  const comparable=measureOf(unit),countMeasure=measureOf(stock.unit),commercial=unitKey(commercialUnit(product));
+  if(comparable||countMeasure){
+    if(comparable&&countMeasure&&comparable[0]===countMeasure[0])return {multiplier:comparable[1]/countMeasure[1],unit:stock.unit};
+    if(comparable&&counted===commercial){
+      const capacity=unitCapacity(product,comparable[0],stock.unit);
+      if(capacity)return {multiplier:comparable[1]/capacity,unit:stock.unit};
+    }
+    if(countMeasure&&purchased===commercial){
+      const capacity=unitCapacity(product,countMeasure[0],unit);
+      if(capacity)return {multiplier:capacity/countMeasure[1],unit:stock.unit};
+    }
+  }
+  const pack = contents(product);
+  if (pack?.innerUnit && purchased && counted &&
+      purchased===commercial && counted === pack.innerUnit) {
+    return { multiplier: pack.quantity, unit: stock.unit };
+  }
+  if (pack?.innerUnit && counted===commercial && purchased === pack.innerUnit) {
+    return { multiplier: 1 / pack.quantity, divisor: pack.quantity, unit: stock.unit };
+  }
+  // With an empty stock there is no previous quantity to reinterpret.
+  return stock.quantity === 0 ? { multiplier: 1, unit } : null;
+}
+
+// Keep old recorded data intact. Use a legacy count only when its physical amount
+// can be expressed in the catalogue unit without guessing.
+const folded=value=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').replace(/œ/gi,'oe').toLowerCase();
+const tokens=value=>folded(value).match(/[a-z0-9]+/g)||[];
+const filler=new Set(['de','du','des','d','l','le','la','les','au','aux','a']);
+const key=value=>tokens(value).filter(word=>!filler.has(word)).map(word=>word.length>3?word.replace(/[sx]$/,''):word).join(' ');
+const forms=new Map([['hachee','hache'],['hachees','hache'],['rapee','rape'],['fumees','fume'],['fumee','fume'],['sechee','seche'],['sechees','seche']]);
+const species=['boeuf','porc','poulet','veau','dinde','agneau','mouton','canard','soja','vegetal','vegetale'];
+const groundTerms=new Set(['steak','viande','hache',...species]);
+const ingredientWords=text=>key(text).split(' ').filter(Boolean).map(word=>forms.get(word)||word);
+const phraseKey=text=>[...ingredientWords(text)].sort().join(' ');
+function groundSpecies(text){
+ const words=ingredientWords(text);
+ if(!words.includes('hache')||!words.every(word=>groundTerms.has(word)))return null;
+ const specific=species.filter(word=>words.includes(word));
+ if(specific.length>1)return null;
+ return specific[0]||(words.includes('steak')?'boeuf':words.includes('viande')?'generic':null);
+}
+function commercialGroundProduct(product){
+ const words=ingredientWords(product.name),specific=species.filter(word=>words.includes(word));
+ if(!words.includes('hache')||specific.length>1||words.some(word=>['pane','assaisonne','marine','farce'].includes(word)))return null;
+ return specific[0]||(words.includes('steak')?'boeuf':null);
+}
+const equivalentWords=(head,qualifiers)=>[head,...qualifiers].join(' ');
+const commonWording=new Map([['poulet escalope','blancs de poulet'],['escalope poulet','blancs de poulet'],
+ ['salade verte melangee','salade verte'],['salade melange','salade verte'],['creme fraiche epaisse','creme fraiche']]);
+function catalogueIndex(products){
+ const terms=new Map(),entries=[];
+ for(const product of products){
+  if(product.active===false)continue;
+  const aliases=String(product.aliases||'').split(/[,;\n]/),names=[product.name,...aliases];
+  const entry={product,terms:names.map(ingredientWords),ground:commercialGroundProduct(product)};
+  entries.push(entry);
+  for(const name of names){
+   const phrase=phraseKey(name);if(!phrase)continue;
+   if(!terms.has(phrase))terms.set(phrase,new Map());
+   terms.get(phrase).set(product.id,product);
+  }
+ }
+ return {terms,entries};
+}
+// Fresh variants can answer an unqualified recipe. A named variant remains a constraint.
+const freshFamilies=new Map([
+ ['oignon',new Set(['jaune','rouge','blanc','doux','nouveau'])],
+ ['tomate',new Set(['cerise','grappe','ronde','allongee','roma','coeur de boeuf','rouge','jaune','verte'])],
+ ['poivron',new Set(['rouge','vert','jaune','orange','doux'])],
+ ['carotte',new Set(['orange','jaune','violette','primeur'])]
+]);
+function freshIngredient(text){
+ const plain=folded(text).replace(/[()]/g,' ').replace(/\b(?:fraiches?|frais|bio|emincee?s?|hachee?s?|pelee?s?|coupee?s?)\b/g,'').replace(/\s+/g,' ').trim();
+ const [word,...details]=plain.split(' ');
+ const family=word.replace(/s$/,'');
+ const variants=freshFamilies.get(family);
+ const variant=details.map(value=>value.replace(/s$/,'')).join(' ');
+ if(variants&&(!variant||variants.has(variant)))return {family,variant,key:[family,variant].filter(Boolean).join(' ')};
+}
+function freshMatches(product,wanted){
+ const aisle=normal(product.aisle);
+ if(aisle&&!['fruitsetlegumes','fruitlegumes','legumes','legumesfrais'].includes(aisle))return false;
+ const name=freshIngredient(product.name);
+ if(name&&name.family!==wanted.family)return false;
+ if(name?.variant)return !wanted.variant||name.variant===wanted.variant;
+ const aliases=String(product.aliases||'').split(/[,;\n]/).map(freshIngredient).filter(alias=>alias?.family===wanted.family);
+ if(!name&&(!aisle||!aliases.length||/\b(?:conserve|frit|cuit|sech|surgele|sauce|pulpe|puree)/.test(folded(product.name))))return false;
+ if(!wanted.variant)return true;
+ const variants=new Set(aliases.filter(alias=>alias.variant).map(alias=>alias.variant));
+ return variants.size===1&&variants.has(wanted.variant);
+}
+
+const preparation=new Set(['emince','emincee','hache','ecrase','ecrasee','coupe','coupee','decoupe','decoupee','pele','pelee','cisele','ciselee']);
+const namedCheeses=['gruyere','emmental','parmesan','grana','cheddar','mozzarella','comte','gouda','feta'];
+function compatibleProducts({head,qualifiers},{terms,entries}){
+ const candidates=new Map(),combined=equivalentWords(head,qualifiers),ground=groundSpecies(combined);
+ const produce=freshIngredient(combined);
+ if(produce)return {products:entries.filter(({product})=>freshMatches(product,produce)).map(({product})=>product),
+  reason:'Produit frais absent du catalogue'};
+ const add=products=>{for(const product of products??[])candidates.set(product.id,product);};
+ const exact=text=>terms.get(phraseKey(text))?.values();
+ add(exact(combined));
+ const standard=commonWording.get(key(combined))||commonWording.get(key(head));
+ if(standard)add(exact(standard));
+ if(ground){
+  for(const entry of entries){
+   if(entry.ground&&(ground==='generic'?entry.ground==='boeuf':entry.ground===ground))candidates.set(entry.product.id,entry.product);
+  }
+  if(ground!=='generic')for(const [id,product] of candidates){if(commercialGroundProduct(product)!==ground)candidates.delete(id);}
+ }
+ if(key(head)===key('Frites surgelées'))add(entries.filter(({product})=>key(product.name).startsWith('frite four ')).map(entry=>entry.product));
+ const details=qualifiers.map(key).filter(word=>!['frais','frai','liquide','primeur','epaisse'].includes(word));
+ if(!candidates.size&&details.length){
+  const required=[...ingredientWords(head),...details.flatMap(ingredientWords)];
+  // Each candidate term must describe the full ingredient. Words from separate aliases cannot be combined.
+  add(entries.filter(entry=>entry.terms.some(words=>required.every(word=>words.includes(word)))).map(entry=>entry.product));
+  if(!candidates.size){
+   const alternatives=[...(exact(head)||[])];
+   const inCans=details.every(detail=>detail==='conserve');
+   const attested=inCans?alternatives.filter(product=>/\b(?:boite|bocal|conserve)s?\b/i.test(folded(product.format+' '+product.name))):[];
+   if(attested.length)add(attested);
+   else return {products:alternatives,requiresChoice:true,reason:alternatives.length?'Variante à choisir':'Produit absent du catalogue sous cette variante'};
+  }
+ }
+ if(!candidates.size&&!ground){
+  add(exact(head));
+  const words=ingredientWords(head);
+  if(!candidates.size&&words.some(word=>preparation.has(word))&&!words.some(word=>species.includes(word)||word==='viande'))
+   add(exact(words.filter(word=>!preparation.has(word)).join(' ')));
+ }
+ const wanted=ingredientWords(combined).find(word=>namedCheeses.includes(word));
+ if(wanted&&candidates.size){
+  const authentic=[...candidates.values()].filter(product=>ingredientWords(product.name).includes(wanted));
+  if(!authentic.length)return {products:[...candidates.values()],requiresChoice:true,reason:'Substitution à confirmer'};
+  candidates.clear();add(authentic);
+ }
+ if(key(head)===key('paprika doux'))for(const [id,product] of candidates){if(key(product.name).startsWith('kit '))candidates.delete(id);}
+ return {products:[...candidates.values()],reason:candidates.size?'Plusieurs références possibles':'Produit absent du catalogue'};
+}
+function describe(product){const p=product||{};return {...p,pack:p.purchaseFormat||p.pack||'',format:p.purchaseUnit||p.format||'',aisle:p.family||p.aisle||''};}
+function index(products){return catalogueIndex(products.filter(p=>p.active!==false).map(describe));}
+function candidates(ingredient,catalogue){const readings=root.BazarRecipeMeasures.ingredientAlternatives(ingredient);const matches=readings.map(p=>compatibleProducts(p,catalogue)).filter(m=>!m.requiresChoice);return [...new Map(matches.flatMap(m=>m.products).map(p=>[p.id,p])).values()];}
+const api={unitKey,unitCapacity,stockIncrement,purchaseUnit,describe,index,candidates,freshIngredient,groundSpecies};root.BazarCommercialCourses=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+})(typeof window!=='undefined'?window:globalThis);

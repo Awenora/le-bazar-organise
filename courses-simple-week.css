@@ -34,7 +34,10 @@
 /* Le champ Marque est retiré des lignes, sans modifier les marques enregistrées. */
 .courses-primary-table .course-product-brand{display:none!important}
 
-/* The format stays in the data and the editor, outside the shopping line. */
+/* Keep the purchase unit next to its quantity within the existing column. */
+.courses-workspace .course-simple-line > .courses-inline-quantity:has(.course-visible-unit){flex-direction:column!important;gap:0!important;align-items:center!important;}
+.courses-workspace .course-visible-unit{display:block;font-size:.72em;line-height:1.1;text-align:center;overflow-wrap:anywhere;}
+
 .courses-workspace .courses-line.course-stock-line.course-simple-line,
 .courses-workspace .course-column-labels.course-simple-columns {
  grid-template-columns:var(--course-checkbox,30px) var(--course-quantity,40px) var(--course-product-track,minmax(0,1fr)) var(--course-purchase-menu-width,30px)!important;

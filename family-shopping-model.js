@@ -19,11 +19,12 @@ function matchingIngredientProducts(d,item,tools){
  const key=recipeIngredient(item,tools);
  if(!key)return [];
  const scope=productReadIndex(d);
- if(!scope)return (d.shoppingCatalog||[]).filter(p=>ingredientKeys(p,tools).has(key));
+ if(!scope)return (d.shoppingCatalog||[]).filter(p=>p.active!==false&&ingredientKeys(p,tools).has(key));
  const parser=tools?.parseIngredient;
  if(!scope.ingredients.has(parser)){
   const byIngredient=new Map();
   for(const product of d.shoppingCatalog||[]){
+   if(product.active===false)continue;
    for(const name of ingredientKeys(product,tools)){
     if(!byIngredient.has(name))byIngredient.set(name,[]);
     byIngredient.get(name).push(product);
@@ -59,7 +60,7 @@ function withProductReadCache(fn){if(productReadScope)return fn();productReadSco
 function invalidateProductReadCache(){if(productReadScope)productReadScope=new WeakMap();}
 function productReadIndex(d){if(!productReadScope)return null;let index=productReadScope.get(d);if(index)return index;index={ids:new Map(),exact:new Map(),linked:new Map(),prepared:new Map(),ingredients:new Map()};
  const add=(map,key,p)=>{if(!map.has(key))map.set(key,new Set());map.get(key).add(p);};
- for(const p of d.shoppingCatalog||[]){if(!index.ids.has(p.id))index.ids.set(p.id,p);for(const key of productKeys(p))add(index.exact,key,p);const prepared=cataloguePreparedName(p);if(prepared)add(index.prepared,prepared,p);for(const name of p.ingredientLinks||[])add(index.linked,name,p);}
+ for(const p of d.shoppingCatalog||[]){if(!index.ids.has(p.id))index.ids.set(p.id,p);if(p.active===false)continue;for(const key of productKeys(p))add(index.exact,key,p);const prepared=cataloguePreparedName(p);if(prepared)add(index.prepared,prepared,p);for(const name of p.ingredientLinks||[])add(index.linked,name,p);}
  productReadScope.set(d,index);return index;
 }
 function indexMatches(map,keys){const found=new Set();for(const key of keys)for(const p of map.get(key)||[])found.add(p);return [...found];}
@@ -71,15 +72,15 @@ function productFor(d,item,tools=root.BazarStockTools){
  const ids=[item.catalogId,item.habitualProduct?.id,item.replacementTarget?.startsWith('catalog:')?item.replacementTarget.slice(8):null,...(item.sourceKeys||[item.key]).filter(k=>k?.startsWith('family-catalog:')).map(k=>k.slice(15))].filter(Boolean);
  const unique=[...new Set(ids)];if(unique.length)return unique.length===1?findId(unique[0])||null:null;
  // A physical Stock product is not a recipe ingredient to substitute.
- if(item.name&&(!item.text&&!item.uses||item.manual)){const exact=index?indexMatches(index.exact,[productKey(item.name)]):catalogue.filter(p=>productKeys(p).includes(productKey(item.name)));if(exact.length)return exact.length===1?exact[0]:null;}
+ if(item.name&&(!item.text&&!item.uses||item.manual)){const exact=index?indexMatches(index.exact,[productKey(item.name)]):catalogue.filter(p=>p.active!==false&&productKeys(p).includes(productKey(item.name)));if(exact.length)return exact.length===1?exact[0]:null;}
  const texts=[...(item.texts||[]),...(item.uses||[]).map(u=>u.originalText||u.text),item.text,item.name].filter(Boolean),names=[...new Set(texts.map(t=>tools?.parseIngredient?tools.parseIngredient(t).normalized:norm(t)))];
  const assigned=names.filter(n=>Object.hasOwn(d.shoppingIngredientProducts||{},n));
- if(assigned.length){const targets=[...new Set(assigned.map(n=>d.shoppingIngredientProducts[n]))];return targets.length===1&&targets[0]?findId(targets[0])||null:null;}
- const linked=index?indexMatches(index.linked,names):catalogue.filter(p=>(p.ingredientLinks||[]).some(n=>names.includes(n)));if(linked.length)return linked.length===1?linked[0]:null;
- const exact=[item.name,item.text,...names].filter(Boolean).map(productKey),matches=index?indexMatches(index.exact,exact):catalogue.filter(p=>productKeys(p).some(k=>exact.includes(k)));
+ if(assigned.length){const targets=[...new Set(assigned.map(n=>d.shoppingIngredientProducts[n]))];return targets.length===1&&targets[0]?findId(targets[0])?.active===false?null:findId(targets[0])||null:null;}
+ const linked=index?indexMatches(index.linked,names):catalogue.filter(p=>p.active!==false&&(p.ingredientLinks||[]).some(n=>names.includes(n)));if(linked.length)return linked.length===1?linked[0]:null;
+ const exact=[item.name,item.text,...names].filter(Boolean).map(productKey),matches=index?indexMatches(index.exact,exact):catalogue.filter(p=>p.active!==false&&productKeys(p).some(k=>exact.includes(k)));
  if(matches.length)return matches.length===1?matches[0]:null;
  const preparation=[...new Set([item.name,item.text,...names].filter(Boolean).map(preparedName).filter(Boolean))];
- const candidates=preparation.length?(index?indexMatches(index.prepared,preparation):catalogue.filter(p=>preparation.includes(cataloguePreparedName(p)))):[];
+ const candidates=preparation.length?(index?indexMatches(index.prepared,preparation):catalogue.filter(p=>p.active!==false&&preparation.includes(cataloguePreparedName(p)))):[];
  if(candidates.length)return candidates.length===1?candidates[0]:null;
  if(item.uses?.length&&!item.manual){
   const matches=matchingIngredientProducts(d,item,tools);

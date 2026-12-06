@@ -232,6 +232,7 @@ try{
     document.body.append(script);
   })));
   loaded=true;
+  document.dispatchEvent(new Event('bazar:ready'));
   addEventListener('online',()=>bridge.sync());
   addEventListener('focus',()=>bridge.sync());
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)bridge.sync();});

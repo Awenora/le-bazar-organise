@@ -14,9 +14,62 @@ stockRoomBuyProduct=function(id){const item=data.inventory.items.find(i=>i.id===
 
 /* Catalogue browsing adds physical inventory only after the user submits a blank-quantity form. */
 const stockSimpleCatalogueBefore=familyCatalogDialog;
-familyCatalogDialog=function(search=''){if(page!=='Réserves')return stockSimpleCatalogueBefore(search);stockSimpleModal('<h2>Catalogue commun</h2><label>Rechercher<input id="srCatalogSearch" type="search" value="'+esc(search)+'" placeholder="Produit, marque…"></label><div id="srCatalogList" class="sr-simple-list"></div><button data-family-close>Fermer</button>');const draw=()=>{const q=familyShop.norm($('#srCatalogSearch').value),existing=data.shoppingCatalog.map(p=>({p})),keys=new Set(data.shoppingCatalog.flatMap(p=>familyShop.productKeys(p))),missing=window.BazarFamilyCatalogImport.products.filter(r=>!keys.has(familyShop.productKey(r.name))).map((source,index)=>({source,index})),rows=[...existing,...missing].filter(r=>familyShop.norm((r.p?.name||r.source.name)+' '+(r.p?.brand||'')+' '+(r.p?.purchaseFormat||'')).includes(q));$('#srCatalogList').innerHTML=rows.slice(0,100).map((r,index)=>'<div class="sr-simple-product"><span>'+stockSimpleProductText(r.p||r.source)+'</span><button type="button" data-sr-catalog-add="'+index+'">Ajouter au Stock</button></div>').join('')+(rows.length>100?'<p>Précisez la recherche pour voir les autres références.</p>':'');$('#srCatalogList').querySelectorAll('[data-sr-catalog-add]').forEach(b=>b.onclick=()=>{const r=rows[Number(b.dataset.srCatalogAdd)];if(r.p)return stockSimpleAddInventory(r.p);stockSimpleReference(r.source);});};$('#srCatalogSearch').oninput=draw;draw();};
+familyCatalogDialog=function(search=''){if(page!=='Réserves')return stockSimpleCatalogueBefore(search);stockSimpleModal('<h2>Catalogue commun</h2><label>Rechercher<input id="srCatalogSearch" type="search" value="'+esc(search)+'" placeholder="Produit, marque…"></label><div id="srCatalogList" class="sr-simple-list"></div><button data-family-close>Fermer</button>');const draw=()=>{const q=familyShop.norm($('#srCatalogSearch').value),existing=data.shoppingCatalog.filter(p=>p.active!==false).map(p=>({p})),keys=new Set(data.shoppingCatalog.flatMap(p=>familyShop.productKeys(p))),missing=window.BazarFamilyCatalogImport.products.filter(r=>!keys.has(familyShop.productKey(r.name))).map((source,index)=>({source,index})),rows=[...existing,...missing].filter(r=>familyShop.norm((r.p?.name||r.source.name)+' '+(r.p?.brand||'')+' '+(r.p?.purchaseFormat||'')+' '+(r.p?.aliases||'')).includes(q));$('#srCatalogList').innerHTML=rows.slice(0,100).map((r,index)=>'<div class="sr-simple-product"><span>'+stockSimpleProductText(r.p||r.source)+'</span><button type="button" data-sr-catalog-add="'+index+'">Ajouter au Stock</button></div>').join('')+(rows.length>100?'<p>Précisez la recherche pour voir les autres références.</p>':'');$('#srCatalogList').querySelectorAll('[data-sr-catalog-add]').forEach(b=>b.onclick=()=>{const r=rows[Number(b.dataset.srCatalogAdd)];if(r.p)return stockSimpleAddInventory(r.p);stockSimpleReference(r.source);});};$('#srCatalogSearch').oninput=draw;draw();};
 function stockSimpleReference(row){const pending=familyState().importReview?.find(r=>familyShop.productKey(r.name)===familyShop.productKey(row.name)),candidates=(pending?.candidates||[]).map(id=>data.shoppingCatalog.find(p=>p.id===id)).filter(Boolean),create=()=>{let p;if(familyCommit(()=>{const matches=data.shoppingCatalog.filter(p=>familyShop.productKeys(p).includes(familyShop.productKey(row.name)));if(matches.length===1)p=matches[0];else{p={id:familyShop.id('catalog'),name:row.name,family:familyShop.family(row.family),store:'',brand:row.brand||'',purchaseFormat:row.purchaseFormat||'',aliases:'',notes:''};data.shoppingCatalog.push(p);}},false))stockSimpleAddInventory(p);};if(candidates.length){stockSimplePick(candidates,p=>stockSimpleAddInventory(p),'<button type="button" id="srUseReference">Ajouter la référence « '+esc(row.name)+' »</button>');$('#srUseReference').onclick=create;}else create();}
-function stockSimpleAddInventory(p){const locations=familyState().locations,tables=stockRoomState().tables.filter(t=>!t.deletedAt);stockSimpleModal('<h2>Ajouter au Stock</h2><p>'+stockSimpleProductText(p)+'</p><form id="srCatalogStockForm"><label>Lieu<select name="location" required>'+locations.map(l=>'<option value="'+esc(l.id)+'" '+(l.id===stockRoomLocation().id?'selected':'')+'>'+esc(stockRoomLocationPresentation(l).name)+'</option>').join('')+'</select></label><label>Tableau<select name="table" required></select></label><label>Quantité réellement présente (facultative)<input name="quantity" type="number" min="0" step="any" placeholder="À compter" value=""></label><button>Ajouter</button><button type="button" data-family-close>Annuler</button></form>');const form=$('#srCatalogStockForm'),draw=()=>{form.elements.table.innerHTML='<option value="">Choisir…</option>'+tables.filter(t=>t.locationId===form.elements.location.value).map(t=>'<option value="'+esc(t.id)+'">'+esc(stockRoomStyle(t).title||t.name)+'</option>').join('');};form.elements.location.onchange=draw;draw();form.onsubmit=e=>{e.preventDefault();const values=new FormData(form),t=tables.find(t=>t.id===values.get('table'));if(!t)return;if(familyCommit(()=>{const matches=data.inventory.items.filter(i=>(i.tableId===t.id||(!i.locationId&&!i.tableId))&&(i.catalogId===p.id||(!i.catalogId&&familyShop.productKeys(p).includes(familyShop.productKey(i.name))&&(!i.brand||!p.brand||i.brand===p.brand)&&(!i.format||!p.purchaseFormat||i.format===p.purchaseFormat))));if(matches.length>1)throw Error('Plusieurs stocks correspondent déjà : choisissez leur ligne pour la modifier.');const existing=matches[0];if(existing){existing.catalogId=p.id;existing.tableId=t.id;existing.locationId=t.locationId;existing.tableId=t.id;existing.locationId=t.locationId;if(values.get('quantity')!=='')existing.quantity=Number(values.get('quantity'));return;}let category=data.inventory.categories.find(c=>c.name===(p.family||'Sans catégorie'));if(!category){category={id:familyShop.id('stock-category'),name:p.family||'Sans catégorie'};data.inventory.categories.push(category);}data.inventory.items.push({id:familyShop.id('stock'),key:familyShop.id('ingredient'),name:p.name,catalogId:p.id,brand:p.brand||'',format:p.purchaseFormat||'',quantity:values.get('quantity')===''?null:Number(values.get('quantity')),unit:'',categoryId:category.id,locationId:t.locationId,tableId:t.id,links:[],legacyKeys:[]});},false)){familyClose();reserves();}};}
+function stockSimpleAddInventory(p,tableId){
+ if(!p||p.active===false)return;
+ const locations=familyState().locations,tables=stockRoomState().tables.filter(t=>!t.deletedAt);
+ const model=window.BazarCatalogueFamille,commercial=window.BazarCommercialCourses,key=model.key;
+ const roomMatches=l=>[l.name,stockRoomLocationPresentation(l).name].some(v=>key(v)===key(p.defaultPlace));
+ const matches=tables.filter(t=>p.defaultTable&&[t.name,stockRoomStyle(t).title].some(v=>key(v)===key(p.defaultTable))&&
+  (!p.defaultPlace||locations.some(l=>l.id===t.locationId&&roomMatches(l))));
+ const preferred=tables.find(t=>t.id===tableId)||(matches.length===1?matches[0]:null);
+ const rooms=p.defaultPlace?locations.filter(roomMatches):[];
+ const location=preferred?.locationId||(rooms.length===1?rooms[0].id:stockRoomLocation().id);
+ const unit=commercial.purchaseUnit(commercial.describe(p));
+ stockSimpleModal('<h2>Ajouter au Stock</h2><p>'+stockSimpleProductText(p)+'</p><form id="srCatalogStockForm">'+
+  '<label>Lieu<select name="location" required>'+locations.map(l=>'<option value="'+esc(l.id)+'" '+(l.id===location?'selected':'')+'>'+esc(stockRoomLocationPresentation(l).name)+'</option>').join('')+'</select></label>'+
+  '<label>Tableau<select name="table" required></select></label><label>Quantité réellement présente'+(unit?' · '+esc(unit):'')+
+  ' (facultative)<input name="quantity" type="number" min="0" step="any" placeholder="À compter"></label><button>Ajouter</button><button type="button" data-family-close>Annuler</button></form>');
+ const form=$('#srCatalogStockForm');
+ const draw=()=>{form.elements.table.innerHTML='<option value="">Choisir…</option>'+tables.filter(t=>t.locationId===form.elements.location.value).map(t=>'<option value="'+esc(t.id)+'">'+esc(stockRoomStyle(t).title||t.name)+'</option>').join('');};
+ form.elements.location.onchange=draw;draw();
+ if(preferred)form.elements.table.value=preferred.id;
+ form.onsubmit=e=>{
+  e.preventDefault();
+  const values=new FormData(form),t=stockRoomState().tables.find(t=>t.id===values.get('table')&&!t.deletedAt);
+  if(!t)return;
+  if(familyCommit(()=>{
+   const card=data.shoppingCatalog.find(x=>x.id===p.id);
+   if(JSON.stringify(card)!==JSON.stringify(p))throw Error('La fiche a changé. Sélectionne à nouveau le produit.');
+   const matches=data.inventory.items.filter(i=>i.tableId===t.id&&(i.catalogId===p.id||i.commercialCatalogId===p.id)&&model.sameStockPackage(i,card));
+   if(matches.length>1)throw Error('Plusieurs lignes de Stock correspondent. Choisis la ligne à modifier dans le tableau.');
+   const quantity=values.get('quantity')===''?null:Number(values.get('quantity'));
+   const existing=matches[0];
+   if(existing){if(quantity!==null)existing.quantity=quantity;return;}
+   let category=data.inventory.categories.find(c=>c.name===(p.family||'Sans catégorie'));
+   if(!category){category={id:familyShop.id('stock-category'),name:p.family||'Sans catégorie'};data.inventory.categories.push(category);}
+   data.inventory.items.push({id:familyShop.id('stock'),key:familyShop.id('ingredient'),name:p.name,catalogId:p.id,quantity,unit,
+    format:p.purchaseFormat||'',categoryId:category.id,locationId:t.locationId,tableId:t.id,links:[],legacyKeys:[]});
+  },false)){
+   familyClose();if(page==='Réserves')reserves();else toast('Produit ajouté au Stock.');
+  }
+ };
+}
+function stockSimpleTableProduct(tableId){
+ stockSimpleModal('<h2>Ajouter un produit</h2><label>Rechercher dans le catalogue<input id="sr-table-product-search" type="search"></label>'+
+  '<div id="sr-table-products" class="sr-simple-list"></div><button id="sr-table-generic">Produit hors catalogue</button><button data-family-close>Annuler</button>');
+ const input=$('#sr-table-product-search'),list=$('#sr-table-products');
+ const draw=()=>{
+  const q=familyShop.norm(input.value),products=data.shoppingCatalog.filter(p=>p.active!==false&&familyShop.norm([p.name,p.brand,p.aliases].join(' ')).includes(q));
+  products.sort((a,b)=>Number(familyShop.norm(b.name)===q)-Number(familyShop.norm(a.name)===q)||a.name.localeCompare(b.name,'fr'));
+  list.innerHTML=products.slice(0,40).map(p=>'<button type="button" data-sr-reference-choice="'+esc(p.id)+'">'+stockSimpleProductText(p)+'</button>').join('')||
+   '<p>Aucun produit correspondant.</p>';
+ };
+ input.oninput=draw;draw();
+ list.onclick=e=>{const b=e.target.closest('[data-sr-reference-choice]');if(b)stockSimpleAddInventory(data.shoppingCatalog.find(p=>p.id===b.dataset.srReferenceChoice),tableId);};
+ $('#sr-table-generic').onclick=()=>stockRoomEdit(null,null,tableId);
+}
 
 /* Short room actions replace the former all-rooms form. */
 function stockRoomLocationList(){const order=sharedPrefs().sharedCommandGroups?.['stock-room-navigation']?.modes?.[sharedMode()]?.order||[];return [...familyState().locations].sort((a,b)=>{const ai=order.indexOf(stockRoomLocationKey(a)),bi=order.indexOf(stockRoomLocationKey(b));return (ai<0?999:ai)-(bi<0?999:bi);});}
