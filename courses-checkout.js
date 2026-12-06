@@ -13,14 +13,14 @@
    button.onclick=openCheckout;toolbar.append(button);
   }
   const {count,pending}=status(items,wk);
-  button.disabled=!!visualEditSession||!count.total||!!count.remaining||!pending.length||!!pendingCartChanges.size;
+  button.disabled=!!visualEditSession||!pending.length||!!pendingCartChanges.size;
   button.textContent=count.total&&!pending.length?'Caddie validé ✓':'Valider mon caddie';
-  button.title=count.remaining?'Coche tous les articles pour mettre le Stock à jour.':'Enregistrer les achats dans le Stock et le réfrigérateur';
+  button.title='Enregistrer les articles cochés dans le Stock';
  };
  function openCheckout(){
   if(visualEditSession||pendingCartChanges.size)return;
   const {wk,items,count,pending}=status();
-  if(!count.total||count.remaining||!pending.length)return;
+  if(!pending.length)return;
   const tables=stockRoomState().tables.filter(t=>!t.deletedAt);
   const places=familyState().locations;
   const tableName=t=>(places.find(l=>l.id===t.locationId)?.name||'Stock')+' · '+t.name;
@@ -35,6 +35,12 @@
    const item=pending[Number(field.dataset.checkoutRow)],select=field.querySelector('[data-checkout-destination]');
    const candidates=model.matches(data,item).filter(r=>tables.some(t=>t.id===r.tableId));
    if(candidates.length===1)select.value='stock:'+candidates[0].id;
+   else if(!candidates.length){
+    const product=familyShop.productFor(data,item,stockTools);
+    const known=tables.filter(t=>product?.defaultTable&&familyShop.norm(t.name)===familyShop.norm(product.defaultTable)&&
+     (!product.defaultPlace||places.some(p=>p.id===t.locationId&&familyShop.norm(p.name)===familyShop.norm(product.defaultPlace))));
+    if(known.length===1)select.value='table:'+known[0].id;
+   }
    function configure(){
     const row=select.value.startsWith('stock:')?data.inventory.items.find(r=>r.id===select.value.slice(6)):null;
     const defaults=model.defaults(data,item,row),quantity=field.querySelector('[data-checkout-quantity]'),unit=field.querySelector('[data-checkout-unit]');
@@ -56,16 +62,18 @@
      unit:field.querySelector('[data-checkout-unit]').value,current:field.querySelector('[data-checkout-current]').valueAsNumber};
    }
    const current=status();
-   if(current.wk!==wk){toast('La semaine a changé. Rouvre ton caddie.');return;}
+   if(current.wk!==wk||JSON.stringify(current.pending.map(i=>i.identity))!==JSON.stringify(pending.map(i=>i.identity))){toast('Le caddie a changé. Rouvre-le pour vérifier les achats.');return;}
    if(familyCommit(()=>model.validate(data,wk,current.items,choices),false)){
     lastCartCheck=null;document.getElementById('dialog').close();
-    refreshCoursesAtPosition();toast('Caddie validé : le Stock est à jour.');
+    refreshCoursesAtPosition();toast(window.BazarCloud?'Caddie enregistré sur cet appareil. Synchronisation en cours.':'Caddie validé : le Stock est à jour.');
    }else{
     const error=document.getElementById('courseCheckoutError');error.hidden=false;
     error.textContent='Le caddie n’a pas été validé. Vérifie les quantités et le rangement, puis réessaie.';
    }
   };
  }
+ const beforeItems=shoppingItems;
+ shoppingItems=function(...args){const wk=datekey(page==='Courses'?coursesWeek():week),items=beforeItems.apply(this,args);return items.filter(item=>!model.receipt(data,wk,item)?.finalized);};
  const beforeShopping=shopping;
  shopping=function(...args){return withCourseReadPhase(()=>{const result=beforeShopping.apply(this,args);updateCourseCheckout();return result;});};
 })();

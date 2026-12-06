@@ -7,7 +7,7 @@ function setChecked(data,week,item,yes){
  if(yes){
   data.shoppingCaddie[week][item.identity]=true;
   data.shoppingStockReceipts??={};data.shoppingStockReceipts[week]??={};
-  const receipt=previousReceipt?.finalized?previousReceipt:{applied:false};
+  const receipt=previousReceipt?.applied||previousReceipt?.finalized?previousReceipt:{applied:false};
   if(item.coordinatedIds?.length){
    receipt.coordinatedIds=item.coordinatedIds;data.shoppingExcluded??={};data.shoppingExcluded[week]??={};
    for(const id of item.coordinatedIds)data.shoppingExcluded[week][id]={reason:'covered',by:item.identity};
@@ -15,11 +15,9 @@ function setChecked(data,week,item,yes){
   data.shoppingStockReceipts[week][item.identity]=receipt;
  }else{
   delete data.shoppingCaddie[week][item.identity];
-  const target=(data.inventory?.items||[]).find(i=>i.id===previousReceipt?.stockId);
-  // Legacy checks may already have added stock. Completed purchases remain in stock.
-  if(previousReceipt?.applied&&!previousReceipt.finalized&&target&&Number.isFinite(target.quantity))target.quantity=Math.max(0,target.quantity-previousReceipt.quantity);
+  // Only an explicit purchase changes stock. A legacy credit is kept for checkout reconciliation.
   for(const id of previousReceipt?.coordinatedIds||[])if(data.shoppingExcluded?.[week]?.[id]?.by===item.identity)delete data.shoppingExcluded[week][id];
-  if(data.shoppingStockReceipts?.[week]&&!previousReceipt?.finalized)delete data.shoppingStockReceipts[week][item.identity];
+  if(data.shoppingStockReceipts?.[week]&&!previousReceipt?.applied&&!previousReceipt?.finalized)delete data.shoppingStockReceipts[week][item.identity];
  }
 }
 function exclude(data,week,item){data.shoppingExcluded??={};data.shoppingExcluded[week]??={};data.shoppingExcluded[week][item.identity]={name:item.name,unit:item.unit,store:item.store,family:item.family};for(const id of item.coordinatedIds||[])data.shoppingExcluded[week][id]={reason:'covered',by:item.identity};}

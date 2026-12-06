@@ -1,8 +1,8 @@
 /* Checking selects purchases; checkout records their arrival in the inventory. */
 (function(root){'use strict';
 function receipt(d,wk,item){return d.shoppingStockReceipts?.[wk]?.[item.identity];}
-function listed(d,wk,items){return items.filter(i=>!d.shoppingExcluded?.[wk]?.[i.identity]);}
-function pending(d,wk,items){return listed(d,wk,items).filter(i=>!receipt(d,wk,i)?.finalized);}
+function listed(d,wk,items){return items.filter(i=>!d.shoppingExcluded?.[wk]?.[i.identity]&&!receipt(d,wk,i)?.finalized);}
+function pending(d,wk,items){return listed(d,wk,items).filter(i=>d.shoppingCaddie?.[wk]?.[i.identity]);}
 function matches(d,item){
  const product=root.BazarFamilyShopping.productFor(d,item);
  const linked=new Set(item.replacementStockIds||[]);
@@ -19,11 +19,13 @@ function defaults(d,item,row){
  return {unit,quantity:Number.isFinite(converted)&&converted>0?converted:null};
 }
 function validate(d,wk,items,choices){
- const all=listed(d,wk,items);
- if(!all.length||all.some(i=>!d.shoppingCaddie?.[wk]?.[i.identity]))throw Error('Coche tous les articles avant de valider ton caddie.');
+ const todo=pending(d,wk,items);
+ if(!todo.length)return 0;
  const tables=d.familyShopping?.stockRooms?.tables||[];
- const todo=pending(d,wk,all);
+ const seen=new Set();
  const plans=todo.map(item=>{
+  if(seen.has(item.identity))throw Error('Cette ligne est déjà dans le caddie.');
+  seen.add(item.identity);
   const prior=receipt(d,wk,item);
   if(prior?.applied)return {item,prior}; // Purchases recorded by the previous version.
   const choice=choices[item.identity];
@@ -33,7 +35,7 @@ function validate(d,wk,items,choices){
   const table=tables.find(t=>t.id===(row?.tableId||choice.tableId)&&!t.deletedAt);
   if(!table)throw Error('Choisis un tableau de rangement pour '+item.name+'.');
   const unit=String(choice.unit||'').trim(),quantity=choice.quantity;
-  if(!Number.isFinite(quantity)||quantity<=0||!unit)throw Error('Précise la quantité achetée et son unité pour '+item.name+'.');
+  if(!Number.isFinite(quantity)||quantity<=0||!unit||(!['mass','volume'].includes(root.BazarStockTools.unitInfo(unit)[0])&&!Number.isSafeInteger(quantity)))throw Error('Précise la quantité achetée et son unité pour '+item.name+'.');
   const stockUnit=row&&root.BazarPurchaseStock.unitOf(row);
   if(stockUnit&&root.BazarAutomaticRestock.norm(stockUnit)!==root.BazarAutomaticRestock.norm(unit))throw Error('Exprime la quantité de '+item.name+' dans l’unité du Stock : '+stockUnit+'.');
   const current=row?(Number.isFinite(row.quantity)?row.quantity:choice.current):0;
@@ -44,11 +46,11 @@ function validate(d,wk,items,choices){
  for(const plan of plans){
   const {item,prior,table,unit,quantity,current}=plan;
   d.shoppingStockReceipts??={};d.shoppingStockReceipts[wk]??={};
-  if(prior?.applied){prior.finalized=true;continue;}
+  if(prior?.applied){prior.finalized=true;close(d,wk,item);continue;}
   let row=plan.row;
   if(!row){
    const category=d.inventory.categories.find(c=>root.BazarStockRooms.key(c.name)===root.BazarStockRooms.key(item.family||''))||d.inventory.categories[0];
-   row={id:root.BazarStockRooms.uid('stock'),key:root.BazarStockRooms.uid('ingredient'),name:item.name,
+   row={id:'stock-achat:'+encodeURIComponent(JSON.stringify([wk,item.identity])),key:'ingredient-achat:'+encodeURIComponent(JSON.stringify([wk,item.identity])),name:item.name,
     categoryId:category?.id,tableId:table.id,locationId:table.locationId,quantity:0,unit,format:'',legacyKeys:[],links:[]};
    const product=root.BazarFamilyShopping.productFor(d,item);if(product)row.catalogId=product.id;
    d.inventory.items.push(row);
@@ -57,8 +59,17 @@ function validate(d,wk,items,choices){
   row.quantity=(Number.isFinite(row.quantity)?row.quantity:current)+quantity;
   if(!root.BazarPurchaseStock.unitOf(row))row.unit=unit;
   d.shoppingStockReceipts[wk][item.identity]={...prior,applied:true,finalized:true,stockId:row.id,quantity,unit};
+  close(d,wk,item);
  }
  return plans.length;
+}
+function close(d,wk,item){
+ const receipt=d.shoppingStockReceipts[wk][item.identity];
+ const coordinated=[...new Set([...(receipt.coordinatedIds||[]),...(item.coordinatedIds||[])])];
+ if(coordinated.length)receipt.coordinatedIds=coordinated;
+ d.shoppingExcluded??={};d.shoppingExcluded[wk]??={};
+ for(const id of coordinated)d.shoppingExcluded[wk][id]={reason:'purchased',by:item.identity};
+ if(d.shoppingCaddie?.[wk])delete d.shoppingCaddie[wk][item.identity];
 }
 const api={receipt,listed,pending,matches,defaults,validate};
 root.BazarCourseCheckout=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;

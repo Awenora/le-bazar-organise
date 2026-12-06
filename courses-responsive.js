@@ -1,4 +1,4 @@
-function coursePurchaseValue(item){const value=item.purchaseDisplay?item.purchaseDisplay.quantity:item.purchase;return value===null||value===undefined?1:value;}
+function coursePurchaseValue(item){const value=item.purchaseDisplay?item.purchaseDisplay.quantity:item.purchase;return value===null||value===undefined?(item.uses?.length&&!item.manual?null:1):value;}
 /* Presentation only: use the protected, existing weekly calculation. */
 const courseList=window.BazarCoursesList;
 for(const field of ['shoppingCaddie','shoppingExcluded'])if(!courseUndoFields.includes(field))courseUndoFields.push(field);

@@ -89,7 +89,8 @@
       if(cloud.conflictMuted)return;
       modal('<h2>Modifications simultanées</h2><p>Deux versions ont été conservées. Aucun écrasement automatique.</p><button id="cloudKeep">Conserver mes modifications</button><button id="cloudRemote">Exporter ma version puis reprendre la version partagée</button><button id="cloudLater">Plus tard</button>');
       const structural=cloud.engine.state.conflicts.some(c=>c.reason==='structure-changed');
-      $('#cloudKeep').disabled=structural;$('#cloudKeep').title=structural?'Un élément a été supprimé ou réorganisé ailleurs : conserver une copie avant de reprendre.':'';
+      const checkoutConflict=cloud.engine.checkoutConflict();
+      $('#cloudKeep').disabled=structural||checkoutConflict;$('#cloudKeep').title=checkoutConflict?'Un achat ou son stock a changé sur un autre appareil. Reprendre les données partagées.':structural?'Un élément a été supprimé ou réorganisé ailleurs : conserver une copie avant de reprendre.':'';
       $('#cloudKeep').onclick=()=>{cloud.engine.resolve('local');$('#dialog').close();cloud.sync();};
       $('#cloudRemote').onclick=()=>{exportLocal();cloud.engine.resolve('remote');$('#dialog').close();cloud.sync();};
       $('#cloudLater').onclick=()=>{cloud.conflictMuted=true;$('#dialog').close();};return;

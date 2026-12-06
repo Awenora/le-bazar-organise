@@ -3,6 +3,7 @@ const clone=v=>structuredClone(v), key=p=>JSON.stringify(p);
 const cells=rows=>new Map(rows.filter(r=>!r.deleted).map(r=>[key(r.path),clone(r.payload)]));
 const array=map=>[...map];
 const map=list=>new Map(list);
+const finalizesPurchase=change=>{const path=JSON.parse(change.key);return path[0]==='shoppingStockReceipts'&&path.at(-1)==='finalized'&&change.value?.value===true;};
 export class CloudEngine {
   constructor({storage,storageKey,remote,notify=()=>{}}){
     this.storage=storage;this.storageKey=storageKey;this.remote=remote;this.notify=notify;this.busy=false;
@@ -52,7 +53,7 @@ export class CloudEngine {
       next.incoming=clone(next.rows);next.conflictBase=array(base);
     }else next.want=array(combined.cells);
     const diff=changes(base,proposed);
-    if(context.page==='Courses'&&diff.length){
+    if(context.page==='Courses'&&diff.length&&!diff.some(finalizesPurchase)){
       next.actions??=[];next.actions.push({page:'Courses',changes:diff.map(c=>({...c,before:base.get(c.key),hadBefore:base.has(c.key)})),
         layoutBefore:clone(before.coursesLayout||{}),layoutAfter:clone(nextView.coursesLayout||{})});
       next.actions=next.actions.slice(-12);
@@ -82,9 +83,17 @@ export class CloudEngine {
     this.persist(next);this.notify();
   }
   pending(){return changes(cells(this.state.rows),map(this.state.want));}
+  checkoutConflict(){
+    const state=this.state;
+    if(!state?.conflicts?.length)return false;
+    const relevant=state.conflicts.some(c=>['inventory','shoppingStockReceipts','shoppingCaddie','shoppingExcluded'].includes(JSON.parse(c.key)[0]));
+    if(!relevant)return false;
+    return changes(map(state.conflictBase||array(cells(state.rows))),map(state.want)).some(finalizesPurchase);
+  }
   resolve(choice){
     const next=clone(this.state);
     if(!next.incoming||!next.conflicts.length)return;
+    if(choice==='local'&&this.checkoutConflict())throw Error('Un achat ou son stock a changé ailleurs. Reprends les données partagées avant de valider à nouveau.');
     if(choice==='local'&&next.conflicts.some(c=>c.reason==='structure-changed'))throw Error('Conflit de structure : exporter votre version avant de reprendre la version partagée.');
     const base=map(next.conflictBase||array(cells(next.rows))),ours=map(next.want),result=cells(next.incoming);
     next.drafts.push({time:new Date().toISOString(),data:this.view()});
