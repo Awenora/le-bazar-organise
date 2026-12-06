@@ -1,13 +1,22 @@
 /* Recipe purchases depend on stock presence across all locations. */
 (function(root){'use strict';
 function norm(v){return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/s$/,'');}
-function unitOf(row){if(String(row.unit||'').trim())return row.unit;const format=String(row.format||'').trim();return /^(paquets?|litres?|bouteilles?|kgs?|kg|g|ml|cl|l|pieces?|pièces?|unites?|unités?|boites?|boîtes?|sachets?|pots?|tubes?|flacons?|conserves?)$/i.test(format)?format:'';}
+function unitOf(row,product){
+ if(String(row.unit||'').trim())return row.unit;
+ const format=String(row.format||'').trim();
+ if(format)return /^(paquets?|litres?|bouteilles?|kgs?|kg|g|ml|cl|l|pieces?|pièces?|unites?|unités?|boites?|boîtes?|sachets?|pots?|tubes?|flacons?|conserves?)$/i.test(format)?format:'';
+ const commercial=root.BazarCommercialCourses;
+ if(commercial&&product?.id&&(row.catalogId===product.id||row.commercialCatalogId===product.id)&&
+  (product.catalogueReference||product.sourceCatalogueId||product.catalogueSection==='commercial'))
+  return commercial.purchaseUnit(commercial.describe(product));
+ return '';
+}
 function isRestock(item){return !!(item.automaticRestock||item.restockPresentation);}
 function produce(value){
  const m=/^(oignon|tomate|poivron|carotte)(?:s)?(?: (jaune|rouge|blanc|vert|orange|violet|cerise|grappe|primeur)(?:e?s?)?)?$/.exec(ingredient(value));
  return m&&{kind:m[1],variant:m[2]||''};
 }
-function ingredient(value){return norm(value).replace(/œ/g,'oe').replace(/[()]/g,' ').replace(/\b(?:frais|fraiches?|bio|emincee?s?|pelee?s?|coupee?s?)\b/g,'').replace(/\s+/g,' ').trim();}
+function ingredient(value){return norm(value).replace(/\s+[–—-]\s+(?:lidl|intermarche|carrefour)$/,'').replace(/[’‘]/g,"'").replace(/œ/g,'oe').replace(/[()]/g,' ').replace(/\b(?:frais|fraiches?|bio|emincee?s?|pelee?s?|coupee?s?)\b/g,'').replace(/\s+/g,' ').trim();}
 function rice(value){return /^riz(?: (rond|long|basmati|thai|complet|pour risotto))?(?: (?:st eloi|saint eloi|intermarche|lidl))?$/.exec(ingredient(value));}
 function minced(value){
  const text=ingredient(value);
@@ -35,13 +44,14 @@ function apply(data,items,week,tools){
  const catalogue=data.shoppingCatalog||[],commercial=root.BazarCommercialCourses,catalogueIndex=commercial?.index(catalogue),byId=new Map(catalogue.map(p=>[p.id,p]));
  const records=(data.inventory?.items||[]).map(row=>({row,product:family?.productFor(data,row,tools),commercial:byId.get(row.commercialCatalogId),left:tools.amount(row.quantity)}));
  const visible=item=>!isRestock(item)&&!item.manual&&!item.orphan&&item.uses?.length&&
-  !data.shoppingStockReceipts?.[week]?.[item.identity]?.finalized&&(!data.shoppingExcluded?.[week]?.[item.identity]||data.shoppingExcluded[week][item.identity].reason==='covered');
+  !data.shoppingStockReceipts?.[week]?.[item.identity]?.finalized&&!root.BazarCourseCheckout?.settled(data,week,item)&&(!data.shoppingExcluded?.[week]?.[item.identity]||data.shoppingExcluded[week][item.identity].reason==='covered');
  const wanted=item=>item.uses.find(use=>use.ingredientName)?.ingredientName||item.recipeName||item.name;
  const priority=item=>item.replacementTarget?0:produce(wanted(item))?.variant?1:2;
  const ordered=items.map((item,index)=>({item,index})).filter(({item})=>visible(item)).sort((a,b)=>priority(a.item)-priority(b.item));
  const results=new Map();
  for(const {item,index} of ordered){
-  const name=wanted(item),product=family?.productFor(data,item,tools);
+  const name=wanted(item),linkedProduct=family?.productFor(data,item,tools);
+  const product=root.BazarCatalogueReconciliation?.commercial(data,linkedProduct)||linkedProduct;
   const candidates=commercial?commercial.candidates(name,catalogueIndex).map(p=>byId.get(p.id)):catalogue.filter(p=>compatible(name,p.name,p));
   const explicit=!!item.replacementTarget||!!item.habitualProduct||family?.hasIngredientChoice(data,item,tools);
   const option=p=>{const desc=commercial?.describe(p),unit=desc?commercial.purchaseUnit(desc):p?.purchaseUnit;
@@ -56,7 +66,7 @@ function apply(data,items,week,tools){
   const direct=new Set(item.replacementStockIds||[]);
   if(item.replacementTarget?.startsWith('stock:'))direct.add(item.replacementTarget.slice(6));
   const candidateIds=new Set(candidates.map(p=>p.id));
-  const matches=records.filter(({row,product:p,commercial:c})=>direct.has(row.id)||(resolved&&(p?.id===resolved.id||c?.id===resolved.id))||(!explicit&&(candidateIds.has(c?.id||p?.id)||compatible(name,row.name,c||p))));
+  const matches=records.filter(({row,product:p,commercial:c})=>direct.has(row.id)||(resolved&&(p?.id===resolved.id||c?.id===resolved.id||p?.commercialEquivalentId===resolved.id))||(!explicit&&(candidateIds.has(c?.id||p?.id)||compatible(name,row.name,c||p))));
   const manual=item.adjustment||item.buyManual||(item.uses||[]).some(use=>Number.isFinite(use.purchaseCount));
   if(manual){results.set(index,item);continue;}
   let remaining=item.required,used=0,uncertain=false;const stockNotes=[];
@@ -65,8 +75,9 @@ function apply(data,items,week,tools){
     const {row,left}=record;
     if(left===0)continue;
     if(left===null){uncertain=true;stockNotes.push(record.row.name+' : stock non compté');continue;}
-    const capacity=organisation.convert(1,unitOf(row),item.unit,record.commercial||record.product,row,tools);
-    if(!Number.isFinite(capacity)||capacity<=0){uncertain=true;stockNotes.push(unitLabel(left,unitOf(row))+' en stock pour '+row.name);continue;}
+    const stockProduct=record.commercial||record.product,stockUnit=unitOf(row,stockProduct);
+    const capacity=organisation.convert(1,stockUnit,item.unit,stockProduct,row,tools);
+    if(!Number.isFinite(capacity)||capacity<=0){uncertain=true;stockNotes.push(unitLabel(left,stockUnit)+' en stock pour '+row.name);continue;}
     const usedHere=Math.min(remaining,left*capacity);
     record.left=Math.max(0,left-usedHere/capacity);
     remaining=Math.max(0,remaining-usedHere);used+=usedHere;
@@ -79,7 +90,7 @@ function apply(data,items,week,tools){
   const needed=Number.isFinite(remaining)?remaining:null;
   const purchase=(common||option(resolved)),buyIn=purchase.unit||'';
   const converted=needed===null||!buyIn?null:organisation.convert(needed,item.unit,buyIn,purchase.p,null,tools);
-  const loose=produce(name)||/^(?:mass|volume)$/.test(tools.unitInfo(buyIn)[0]);
+  const loose=produce(name)||/^(?:mass|volume)$/.test(tools.unitInfo(buyIn||item.unit)[0]);
   const unit=converted!==null?buyIn:buyIn||((loose||tools.unitInfo(item.unit)[0]==='count')?item.unit:'conditionnement')||'conditionnement';
   const raw=uncertain?null:converted??((loose||tools.unitInfo(item.unit)[0]==='count')&&unit===item.unit?needed:null);
   const quantity=buyQuantity(raw,unit,tools);

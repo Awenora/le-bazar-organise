@@ -74,7 +74,7 @@
  }
  const beforeItems=shoppingItems;
  window.courseMeasurementReview=()=>beforeItems().filter(item=>item.reviewOnly);
- shoppingItems=function(...args){const wk=datekey(page==='Courses'?coursesWeek():week),items=beforeItems.apply(this,args);return items.filter(item=>!item.reviewOnly&&!model.receipt(data,wk,item)?.finalized);};
+ shoppingItems=function(...args){const wk=datekey(page==='Courses'?coursesWeek():week),items=beforeItems.apply(this,args);return items.filter(item=>!item.reviewOnly&&!model.settled(data,wk,item,datekey(monday(today))));};
  const beforeShopping=shopping;
  shopping=function(...args){return withCourseReadPhase(()=>{const result=beforeShopping.apply(this,args);updateCourseCheckout();return result;});};
 })();

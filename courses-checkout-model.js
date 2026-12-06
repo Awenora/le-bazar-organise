@@ -1,7 +1,17 @@
 /* Checking selects purchases; checkout records their arrival in the inventory. */
 (function(root){'use strict';
 function receipt(d,wk,item){return d.shoppingStockReceipts?.[wk]?.[item.identity];}
-function listed(d,wk,items){return items.filter(i=>!d.shoppingExcluded?.[wk]?.[i.identity]&&!receipt(d,wk,i)?.finalized);}
+function manualSource(identity){
+ try{const source=JSON.parse(identity)[0];return typeof source==='string'&&source.startsWith('manual:')?source:null;}catch{return null;}
+}
+function settled(d,wk,item,currentWeek){
+ const year=d.shoppingStockReceipts?.[wk]||{},direct=year[item.identity];
+ const complete=r=>r?.finalized===true||Boolean(currentWeek&&wk<currentWeek&&r?.applied&&r.stockId);
+ if(complete(direct))return true;
+ const source=item.manual?manualSource(item.identity):null;
+ return Object.entries(year).some(([id,r])=>complete(r)&&((source&&manualSource(id)===source)||r.coordinatedIds?.includes(item.identity)));
+}
+function listed(d,wk,items){return items.filter(i=>!d.shoppingExcluded?.[wk]?.[i.identity]&&!settled(d,wk,i));}
 function pending(d,wk,items){return listed(d,wk,items).filter(i=>d.shoppingCaddie?.[wk]?.[i.identity]);}
 function matches(d,item){
  const product=root.BazarFamilyShopping.productFor(d,item);
@@ -77,6 +87,6 @@ function close(d,wk,item){
  for(const id of coordinated)d.shoppingExcluded[wk][id]={reason:'purchased',by:item.identity};
  if(d.shoppingCaddie?.[wk])delete d.shoppingCaddie[wk][item.identity];
 }
-const api={receipt,listed,pending,matches,defaults,validate};
+const api={receipt,settled,listed,pending,matches,defaults,validate};
 root.BazarCourseCheckout=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

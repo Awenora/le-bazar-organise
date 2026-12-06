@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const model=window.BazarCatalogueFamille;
-const state={search:'',store:'',aisle:'',place:''};
+const state={search:'',store:'',aisle:'',place:'',section:'commercial'};
 const fields={
  name:'Produit',brand:'Marque',purchaseFormat:'Conditionnement',purchaseUnit:'Format / unité',
  store:'Magasin',family:'Rayon',defaultPlace:'Lieu de rangement',defaultTable:'Tableau de rangement',
@@ -11,6 +11,7 @@ const fields={
 const products=()=>data.shoppingCatalog||[];
 const read=id=>products().find(p=>p.id===id);
 const active=()=>products().filter(p=>p.active!==false);
+const visible=()=>active().filter(p=>(p.catalogueSection||'commercial')===state.section);
 const sorted=items=>[...new Set(items.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr',{sensitivity:'base',numeric:true}));
 const options=values=>sorted(values).map(v=>'<option value="'+esc(v)+'"></option>').join('');
 const rooms=()=>familyState().locations.map(l=>[l,stockRoomLocationPresentation(l).name]);
@@ -35,7 +36,7 @@ function rank(p,q){
  return 6;
 }
 function draw(){
- const all=active(),q=familyShop.norm(state.search);
+ const all=visible(),q=familyShop.norm(state.search);
  const rows=all.filter(p=>(!state.store||p.store===state.store)&&(!state.aisle||p.family===state.aisle)&&(!state.place||p.defaultPlace===state.place)&&
   (!q||familyShop.norm([p.name,p.brand,p.aliases,p.commercialReference,p.store,p.family,p.purchaseFormat].join(' ')).includes(q)));
  rows.sort((a,b)=>rank(a,q)-rank(b,q)||a.name.localeCompare(b.name,'fr'));
@@ -48,14 +49,14 @@ function draw(){
   '<tr><td colspan="6">Aucun produit ne correspond à cette recherche.</td></tr>';
 }
 function renderPage(){
- const main=$('#main'),all=active(),scrolled=main.querySelector('.catalogue-table-scroll')?.scrollTop||0;
+ const main=$('#main'),all=visible(),scrolled=main.querySelector('.catalogue-table-scroll')?.scrollTop||0;
  main.innerHTML='<section id="bazar-catalogue"><h2>Catalogue des produits</h2>'+
   '<div class="catalogue-tools catalogue-toolbar"><input id="catalogue-search" type="search" aria-label="Rechercher dans le catalogue" placeholder="Un produit, une marque, un synonyme…" value="'+esc(state.search)+'">'+
   '<button id="catalogue-add">＋ Ajouter</button><button id="catalogue-import">Importer un Excel</button><button id="catalogue-export">Exporter le catalogue</button></div>'+
   '<div class="catalogue-paper"><div class="catalogue-tools catalogue-filters">'+control('store','Magasin',all.map(p=>p.store))+control('aisle','Rayon',all.map(p=>p.family))+
   control('place','Rangement',all.map(p=>p.defaultPlace))+'<span id="catalogue-count" role="status"></span></div>'+
   '<div class="catalogue-table-scroll"><table><thead><tr><th>Produit</th><th>Conditionnement</th><th>Magasin</th><th>Rayon</th><th>Rangement habituel</th><th>Fiche</th></tr></thead><tbody id="catalogue-body"></tbody></table></div></div>'+
-  '<div class="catalogue-tools catalogue-footer"><button id="catalogue-history">Historique des imports</button>'+(products().some(p=>p.active===false)?'<button id="catalogue-archived">Produits supprimés</button>':'')+'</div></section>';
+  '<div class="catalogue-tools catalogue-footer">'+(active().some(p=>p.catalogueSection==='historical')?Object.entries({commercial:'Catalogue commercial',household:'Produits de la maison',historical:'Fiches historiques'}).map(([id,label])=>'<button data-catalogue-section="'+id+'" aria-pressed="'+(state.section===id)+'">'+label+'</button>').join(''):'')+'<button id="catalogue-history">Historique des imports</button>'+(products().some(p=>p.active===false)?'<button id="catalogue-archived">Produits supprimés</button>':'')+'</div></section>';
  $('#catalogue-search').oninput=e=>{state.search=e.target.value;draw();};
  main.querySelectorAll('[data-catalogue-filter]').forEach(s=>s.onchange=()=>{state[s.dataset.catalogueFilter]=s.value;draw();});
  $('#catalogue-body').onclick=e=>{const b=e.target.closest('[data-catalogue-product]');if(b)edit(b.dataset.catalogueProduct);};
@@ -63,6 +64,7 @@ function renderPage(){
  $('#catalogue-import').onclick=importFile;
  $('#catalogue-export').onclick=exportFile;
  $('#catalogue-history').onclick=history;
+ main.querySelectorAll('[data-catalogue-section]').forEach(button=>button.onclick=()=>{Object.assign(state,{section:button.dataset.catalogueSection,store:'',aisle:'',place:''});renderPage();});
  if($('#catalogue-archived'))$('#catalogue-archived').onclick=archived;
  draw();
  main.querySelector('.catalogue-table-scroll').scrollTop=scrolled;
@@ -136,16 +138,37 @@ function archived(){
  });
 }
 function importFile(){
- familyModal(heading('Enrichir le catalogue',close)+'<p>Choisis ton fichier Excel. Les ajouts et modifications seront présentés avant enregistrement.</p><label>Fichier Excel <input id="catalogue-excel-file" type="file" accept=".xlsx"></label><p id="catalogue-import-feedback" role="status"></p>');
+ familyModal(heading('Enrichir le catalogue',close)+'<p>Choisis ton fichier Excel. Les ajouts et modifications seront présentés avant enregistrement.</p><label>Fichier Excel ou dossier de rapprochement <input id="catalogue-excel-file" type="file" accept=".xlsx,.json"></label><p id="catalogue-import-feedback" role="status"></p>');
  const input=$('#catalogue-excel-file'),feedback=$('#catalogue-import-feedback');
  input.onchange=async()=>{
   const file=input.files[0];if(!file)return;
   feedback.textContent='Lecture du catalogue…';
   try{
+   if(/\.json$/i.test(file.name)){
+    if(file.size>2*1024*1024)throw Error('Le dossier dépasse 2 Mo.');
+    const source=JSON.parse(await file.text());
+    if(input.isConnected&&$('#dialog').open)previewReconciliation(source);
+    return;
+   }
    const {readExcel}=await import('./catalogue-familial-excel.mjs');
    const {rows}=await readExcel(file);
    if(input.isConnected&&$('#dialog').open)preview(rows,file.name);
   }catch(error){if(feedback.isConnected)feedback.textContent=error.message;}
+ };
+}
+function previewReconciliation(source){
+ const reconciliation=window.BazarCatalogueReconciliation;
+ const draft=structuredClone(data),report=reconciliation.apply(draft,source);
+ const fingerprint=sourceData=>JSON.stringify([sourceData.shoppingCatalog,sourceData.inventory?.items]);
+ const baseline=fingerprint(data);
+ familyModal(heading('Vérifier le rapprochement',close)+'<p>'+report.commercial+' références commerciales · '+report.additional+' produits supplémentaires · '+report.merged+
+  ' rapprochements fiables · '+report.household+' produits de la maison · '+report.historical+' fiches historiques conservées</p><p>'+report.links+' liens de Stock proposés · '+report.ambiguous+
+  ' correspondances ambiguës laissées en attente</p><button id="catalogue-apply-reconciliation">Appliquer le rapprochement</button>');
+ $('#catalogue-apply-reconciliation').onclick=()=>{
+  if(familyCommit(()=>{
+   if(fingerprint(data)!==baseline)throw Error('Le catalogue ou le Stock a changé. Refaire l’aperçu.');
+   reconciliation.apply(data,source);
+  },false)){finish();toast('Catalogue rapproché.');}
  };
 }
 function preview(rows,name,choices={}){
@@ -186,7 +209,7 @@ function history(){
 async function exportFile(){
  try{
   const {exportExcel}=await import('./catalogue-familial-excel.mjs');
-  const url=URL.createObjectURL(await exportExcel(active().map(model.excelRow)));
+  const url=URL.createObjectURL(await exportExcel(visible().map(model.excelRow)));
   const a=document.createElement('a');a.href=url;a.download='Catalogue_Bazar.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
  }catch(error){toast(error.message);}
 }

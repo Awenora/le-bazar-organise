@@ -202,6 +202,7 @@
   menu.setAttribute('role','group');menu.setAttribute('aria-label','Actions · '+item.name);
   const entries=[
    ['Corriger le produit',()=>correct(item)],
+   ...(item.courseNote||item.stockIssue?[['Détails du calcul',()=>familyModal('<h2>'+esc(item.name)+'</h2>'+[item.courseNote,item.stockIssue].filter(Boolean).map(note=>'<p>'+esc(note)+'</p>').join('')+'<button data-family-close>Fermer</button>')]]:[]),
    ['Déplacer / classer',()=>classify(item)],
    ['Accéder au Stock',()=>openStock(item)],
    ...(!item.automaticRestock?[['Déjà en stock',()=>{
