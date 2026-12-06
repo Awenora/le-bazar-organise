@@ -52,7 +52,12 @@ function controls(result){
 shoppingCatalogDialog=function(...args){return controls(before.apply(this,args));};
 familyCatalogDialog=function(...args){return controls(beforeStock.apply(this,args));};
 document.addEventListener('bazar:ready',async()=>{
- if(!window.BazarCloud||visualEditSession||data.familyShopping?.imports?.[model.bridgeVersion])return;
+ if(!window.BazarCloud||visualEditSession||window.BazarCloud.engine.state.conflicts.length)return;
+ if(model.followup(data)&&familyCommit(()=>model.followup(data,true),false)){
+  familyShop.invalidateProductReadCache();
+  if(!document.querySelector('#dialog')?.open)render();
+ }
+ if(data.familyShopping?.imports?.[model.bridgeVersion])return;
  try{
   const response=await fetch('catalogue-familial.json',{cache:'no-cache'});
   if(!response.ok)return;

@@ -26,7 +26,7 @@ function stockSimpleAddInventory(p,tableId){
  const preferred=tables.find(t=>t.id===tableId)||(matches.length===1?matches[0]:null);
  const rooms=p.defaultPlace?locations.filter(roomMatches):[];
  const location=preferred?.locationId||(rooms.length===1?rooms[0].id:stockRoomLocation().id);
- const unit=commercial.purchaseUnit(commercial.describe(p));
+ const details=model.commercialFields(p),unit=model.stockUnit(p)||commercial.purchaseUnit(commercial.describe(p));
  stockSimpleModal('<h2>Ajouter au Stock</h2><p>'+stockSimpleProductText(p)+'</p><form id="srCatalogStockForm">'+
   '<label>Lieu<select name="location" required>'+locations.map(l=>'<option value="'+esc(l.id)+'" '+(l.id===location?'selected':'')+'>'+esc(stockRoomLocationPresentation(l).name)+'</option>').join('')+'</select></label>'+
   '<label>Tableau<select name="table" required></select></label><label>Quantité réellement présente'+(unit?' · '+esc(unit):'')+
@@ -42,15 +42,15 @@ function stockSimpleAddInventory(p,tableId){
   if(familyCommit(()=>{
    const card=data.shoppingCatalog.find(x=>x.id===p.id);
    if(JSON.stringify(card)!==JSON.stringify(p))throw Error('La fiche a changé. Sélectionne à nouveau le produit.');
-   const matches=data.inventory.items.filter(i=>i.tableId===t.id&&(i.catalogId===p.id||i.commercialCatalogId===p.id)&&model.sameStockPackage(i,card));
+   const matches=data.inventory.items.filter(i=>i.tableId===t.id&&stockRoomCatalogueProduct(i)?.id===card.id);
    if(matches.length>1)throw Error('Plusieurs lignes de Stock correspondent. Choisis la ligne à modifier dans le tableau.');
    const quantity=values.get('quantity')===''?null:Number(values.get('quantity'));
    const existing=matches[0];
-   if(existing){if(quantity!==null)existing.quantity=quantity;return;}
+   if(existing){if(quantity!==null)model.setStockCount(existing,quantity,card);return;}
    let category=data.inventory.categories.find(c=>c.name===(p.family||'Sans catégorie'));
    if(!category){category={id:familyShop.id('stock-category'),name:p.family||'Sans catégorie'};data.inventory.categories.push(category);}
    data.inventory.items.push({id:familyShop.id('stock'),key:familyShop.id('ingredient'),name:p.name,catalogId:p.id,quantity,unit,
-    format:p.purchaseFormat||'',categoryId:category.id,locationId:t.locationId,tableId:t.id,links:[],legacyKeys:[]});
+    format:details.purchaseFormat||'',categoryId:category.id,locationId:t.locationId,tableId:t.id,links:[],legacyKeys:[]});
   },false)){
    familyClose();if(page==='Réserves')reserves();else toast('Produit ajouté au Stock.');
   }

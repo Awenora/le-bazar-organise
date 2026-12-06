@@ -4,7 +4,7 @@
 const model=window.BazarCatalogueFamille;
 const state={search:'',store:'',aisle:'',place:'',section:'commercial'};
 const fields={
- name:'Produit',brand:'Marque',purchaseFormat:'Conditionnement',purchaseUnit:'Format / unité',
+ name:'Produit',brand:'Marque',purchaseFormat:'Contenu / format',purchaseUnit:'Conditionnement (unité d’achat)',
  store:'Magasin',family:'Rayon',defaultPlace:'Lieu de rangement',defaultTable:'Tableau de rangement',
  aliases:'Synonymes utiles',commercialReference:'Référence commerciale',commercialUrl:'Lien commercial'
 };
@@ -77,6 +77,7 @@ function finish(){
  else if(page==='Courses')shopping();
 }
 function edit(id){
+ id=window.BazarCatalogueReconciliation?.commercial(data,read(id))?.id||id;
  const p=id?structuredClone(read(id)):undefined;
  if(id&&(!p||p.active===false))return;
  const lists={
@@ -104,8 +105,9 @@ function edit(id){
  }
  form.onsubmit=e=>{
   e.preventDefault();
-  const values=new FormData(form),card={...p,id:p?.id||crypto.randomUUID(),catalogueReference:true};
+  const values=new FormData(form);let card={...p,id:p?.id||crypto.randomUUID(),catalogueReference:true};
   for(const key of Object.keys(fields))card[key]=String(values.get(key)||'').trim();
+  card=model.commercialFields(card);
   card.aliases=[...new Set(card.aliases.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean))].join(', ');
   card.storeConfirmed=!!card.store;
   if(card.purchaseFormat!==p?.purchaseFormat){

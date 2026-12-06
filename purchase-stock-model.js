@@ -1,15 +1,22 @@
 /* Recipe purchases depend on stock presence across all locations. */
 (function(root){'use strict';
 function norm(v){return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/s$/,'');}
-function verified(p){return !!p&&(p.catalogueSection==='commercial'||p.catalogueReference||p.sourceCatalogueId);}
+function verified(p){return root.BazarCatalogueFamille?.verified(p)??Boolean(p&&(p.catalogueSection==='commercial'||p.catalogueReference||p.sourceCatalogueId));}
 function unitOf(row,product){
+ const catalogue=root.BazarCatalogueFamille;
+ const linked=product?.id&&(row.catalogId===product.id||row.commercialCatalogId===product.id);
+ if(linked&&verified(product)){
+  const fields=catalogue.commercialFields(product),managed=catalogue.stockUnit(product);
+  if(managed&&row.unit&&row.format&&catalogue.key(row.unit)===catalogue.key(fields.purchaseFormat)&&
+   root.BazarCommercialCourses.unitKey(row.format)===root.BazarCommercialCourses.unitKey(managed))return managed;
+ }
  if(String(row.unit||'').trim())return row.unit;
  const format=String(row.format||'').trim();
  if(format)return /^(paquets?|litres?|bouteilles?|kgs?|kg|g|ml|cl|l|pieces?|pièces?|unites?|unités?|boites?|boîtes?|sachets?|pots?|tubes?|flacons?|conserves?)$/i.test(format)?format:'';
  const commercial=root.BazarCommercialCourses;
  if(commercial&&product?.id&&(row.catalogId===product.id||row.commercialCatalogId===product.id)&&
   verified(product))
-  return commercial.purchaseUnit(commercial.describe(product));
+  return catalogue.stockUnit(product);
  return '';
 }
 function isRestock(item){return !!(item.automaticRestock||item.restockPresentation);}
@@ -61,7 +68,7 @@ function apply(data,items,week,tools){
   const explicit=!!item.replacementTarget||!!item.habitualProduct||family?.hasIngredientChoice(data,item,tools);
   const option=p=>{const desc=commercial?.describe(p),unit=desc?commercial.purchaseUnit(desc):p?.purchaseUnit;
    const quantity=unit&&organisation.convert(item.required,item.unit,unit,p,null,tools);
-   return {p,unit,quantity:Number.isFinite(quantity)&&quantity>0?quantity:null,format:p?.purchaseFormat||''};};
+   return {p,unit,quantity:Number.isFinite(quantity)&&quantity>0?quantity:null,format:desc?.pack||p?.purchaseFormat||''};};
   const commercialChoices=candidates.filter(verified);
   const preferredCandidates=commercialChoices.length?commercialChoices:candidates;
   const choices=preferredCandidates.map(option).filter(entry=>entry.quantity!==null);
@@ -82,8 +89,8 @@ function apply(data,items,week,tools){
     const {row,left}=record;
     if(left===0)continue;
     if(left===null){uncertain=true;stockNotes.push(record.row.name+' : stock non compté');continue;}
-    const stockProduct=record.commercial||record.product,stockUnit=unitOf(row,stockProduct);
-    const capacity=organisation.convert(1,stockUnit,item.unit,stockProduct,row,tools);
+    const stockProduct=record.commercial||root.BazarCatalogueReconciliation?.commercial(data,record.product)||record.product,stockUnit=unitOf(row,stockProduct);
+    const capacity=root.BazarCatalogueFamille?.conflictingStockMeasurement(row)?null:organisation.convert(1,stockUnit,item.unit,stockProduct,row,tools);
     if(!Number.isFinite(capacity)||capacity<=0){uncertain=true;stockNotes.push(unitLabel(left,stockUnit)+' en stock pour '+row.name);continue;}
     const usedHere=Math.min(remaining,left*capacity);
     record.left=Math.max(0,left-usedHere/capacity);

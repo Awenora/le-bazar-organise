@@ -3,12 +3,20 @@
 function norm(u){return String(u||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/s$/,'').replace(/^(piece|unite)$/,'article');}
 function unitOf(row,product){return root.BazarPurchaseStock?.unitOf(row,product)||row.unit||'';}
 function inspect(data,p){
- const resolver=root.BazarFamilyShopping,rows=(data.inventory?.items||[]).filter(i=>resolver?resolver.productFor(data,i)?.id===p.id:i.catalogId===p.id);
+ const resolver=root.BazarFamilyShopping,rows=(data.inventory?.items||[]).filter(row=>{
+  const owner=resolver?.productFor(data,row);
+  if((owner?.id||row.catalogId)===p.id)return true;
+  if(owner?.restock?.mode==='automatic')return false;
+  return (row.commercialCatalogId||owner?.commercialEquivalentId)===p.id;
+ });
  if(!rows.length)return {quantity:null,reason:'Aucune ligne de Stock reliée sans ambiguïté à ce produit.'};
  const commercial=root.BazarCatalogueReconciliation?.commercial(data,p)||p;
  if(rows.some(i=>root.BazarCatalogueFamille?.sameStockPackage(i,commercial)===false))return {quantity:null,reason:'Le conditionnement de la fiche diffère du Stock compté.',incompatible:true};
  if(rows.some(i=>!Number.isFinite(i.quantity)||i.quantity<0))return {quantity:null,reason:'Quantité en Stock inconnue : aucun déclenchement automatique.'};
- const unit=p.restock.unit||unitOf(rows[0],commercial);
+ const official=root.BazarCatalogueFamille?.stockUnit(commercial);
+ const content=root.BazarCatalogueFamille?.commercialFields(commercial).purchaseFormat;
+ const recorded=p.restock.unit||unitOf(rows[0],commercial);
+ const unit=official&&content&&norm(recorded)===norm(content)?official:recorded;
  const organisation=root.BazarCoursesOrganisation;
  const counts=rows.map(row=>{
   const stockedUnit=unitOf(row,commercial);

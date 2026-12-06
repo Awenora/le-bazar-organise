@@ -15,16 +15,17 @@ function ingredientName(text,tools=root.BazarStockTools){
 function recipeIngredient(item,tools){
  return ingredientName(item.name||item.text,tools);
 }
+const currentProduct=p=>p.active!==false&&!p.commercialEquivalentId&&p.catalogueSection!=='historical';
 function matchingIngredientProducts(d,item,tools){
  const key=recipeIngredient(item,tools);
  if(!key)return [];
  const scope=productReadIndex(d);
- if(!scope)return (d.shoppingCatalog||[]).filter(p=>p.active!==false&&!p.commercialEquivalentId&&ingredientKeys(p,tools).has(key));
+ if(!scope)return (d.shoppingCatalog||[]).filter(p=>currentProduct(p)&&ingredientKeys(p,tools).has(key));
  const parser=tools?.parseIngredient;
  if(!scope.ingredients.has(parser)){
   const byIngredient=new Map();
   for(const product of d.shoppingCatalog||[]){
-   if(product.active===false||product.commercialEquivalentId)continue;
+   if(!currentProduct(product))continue;
    for(const name of ingredientKeys(product,tools)){
     if(!byIngredient.has(name))byIngredient.set(name,[]);
     byIngredient.get(name).push(product);
@@ -60,7 +61,7 @@ function withProductReadCache(fn){if(productReadScope)return fn();productReadSco
 function invalidateProductReadCache(){if(productReadScope)productReadScope=new WeakMap();}
 function productReadIndex(d){if(!productReadScope)return null;let index=productReadScope.get(d);if(index)return index;index={ids:new Map(),exact:new Map(),linked:new Map(),prepared:new Map(),ingredients:new Map()};
  const add=(map,key,p)=>{if(!map.has(key))map.set(key,new Set());map.get(key).add(p);};
- for(const p of d.shoppingCatalog||[]){if(!index.ids.has(p.id))index.ids.set(p.id,p);if(p.active===false||p.commercialEquivalentId)continue;for(const key of productKeys(p))add(index.exact,key,p);const prepared=cataloguePreparedName(p);if(prepared)add(index.prepared,prepared,p);for(const name of p.ingredientLinks||[])add(index.linked,name,p);}
+ for(const p of d.shoppingCatalog||[]){if(!index.ids.has(p.id))index.ids.set(p.id,p);if(!currentProduct(p))continue;for(const key of productKeys(p))add(index.exact,key,p);const prepared=cataloguePreparedName(p);if(prepared)add(index.prepared,prepared,p);for(const name of p.ingredientLinks||[])add(index.linked,name,p);}
  productReadScope.set(d,index);return index;
 }
 function indexMatches(map,keys){const found=new Set();for(const key of keys)for(const p of map.get(key)||[])found.add(p);return [...found];}
@@ -72,15 +73,15 @@ function productFor(d,item,tools=root.BazarStockTools){
  const ids=[item.catalogId,item.habitualProduct?.id,item.replacementTarget?.startsWith('catalog:')?item.replacementTarget.slice(8):null,...(item.sourceKeys||[item.key]).filter(k=>k?.startsWith('family-catalog:')).map(k=>k.slice(15))].filter(Boolean);
  const unique=[...new Set(ids)];if(unique.length)return unique.length===1?findId(unique[0])||null:null;
  // A physical Stock product is not a recipe ingredient to substitute.
- if(item.name&&(!item.text&&!item.uses||item.manual)){const exact=index?indexMatches(index.exact,[productKey(item.name)]):catalogue.filter(p=>p.active!==false&&!p.commercialEquivalentId&&productKeys(p).includes(productKey(item.name)));if(exact.length)return exact.length===1?exact[0]:null;}
+ if(item.name&&(!item.text&&!item.uses||item.manual)){const exact=index?indexMatches(index.exact,[productKey(item.name)]):catalogue.filter(p=>currentProduct(p)&&productKeys(p).includes(productKey(item.name)));if(exact.length)return exact.length===1?exact[0]:null;}
  const texts=[...(item.texts||[]),...(item.uses||[]).map(u=>u.originalText||u.text),item.text,item.name].filter(Boolean),names=[...new Set(texts.map(t=>tools?.parseIngredient?tools.parseIngredient(t).normalized:norm(t)))];
  const assigned=names.filter(n=>Object.hasOwn(d.shoppingIngredientProducts||{},n));
  if(assigned.length){const targets=[...new Set(assigned.map(n=>d.shoppingIngredientProducts[n]))];return targets.length===1&&targets[0]?findId(targets[0])?.active===false?null:findId(targets[0])||null:null;}
- const linked=index?indexMatches(index.linked,names):catalogue.filter(p=>p.active!==false&&!p.commercialEquivalentId&&(p.ingredientLinks||[]).some(n=>names.includes(n)));if(linked.length)return linked.length===1?linked[0]:null;
- const exact=[item.name,item.text,...names].filter(Boolean).map(productKey),matches=index?indexMatches(index.exact,exact):catalogue.filter(p=>p.active!==false&&productKeys(p).some(k=>exact.includes(k)));
+ const linked=index?indexMatches(index.linked,names):catalogue.filter(p=>currentProduct(p)&&(p.ingredientLinks||[]).some(n=>names.includes(n)));if(linked.length)return linked.length===1?linked[0]:null;
+ const exact=[item.name,item.text,...names].filter(Boolean).map(productKey),matches=index?indexMatches(index.exact,exact):catalogue.filter(p=>currentProduct(p)&&productKeys(p).some(k=>exact.includes(k)));
  if(matches.length)return matches.length===1?matches[0]:null;
  const preparation=[...new Set([item.name,item.text,...names].filter(Boolean).map(preparedName).filter(Boolean))];
- const candidates=preparation.length?(index?indexMatches(index.prepared,preparation):catalogue.filter(p=>p.active!==false&&!p.commercialEquivalentId&&preparation.includes(cataloguePreparedName(p)))):[];
+ const candidates=preparation.length?(index?indexMatches(index.prepared,preparation):catalogue.filter(p=>currentProduct(p)&&preparation.includes(cataloguePreparedName(p)))):[];
  if(candidates.length)return candidates.length===1?candidates[0]:null;
  if(item.uses?.length&&!item.manual){
   const matches=matchingIngredientProducts(d,item,tools);
@@ -89,7 +90,10 @@ function productFor(d,item,tools=root.BazarStockTools){
  return null;
 }
 function routeFor(d,item,tools=root.BazarStockTools,legacyKey=root.shoppingProduct){
- const product=productFor(d,item,tools),keys=[item.key,item.baseKey,...(item.sourceKeys||[]),...(item.baseKeys||[])].filter(Boolean);
+ const original=productFor(d,item,tools);
+ const linked=(d.shoppingCatalog||[]).find(p=>p.id===item.commercialCatalogId&&p.active!==false)||root.BazarCatalogueReconciliation?.commercial(d,original)||original;
+ const source=root.BazarCatalogueFamille?.verified(linked)&&!item.oneOff&&!item.orphan?linked:null;
+ const product=linked,keys=[item.key,item.baseKey,...(item.sourceKeys||[]),...(item.baseKeys||[])].filter(Boolean);
  const texts=[...(item.uses||[]).map(u=>u.originalText||u.text),...(item.texts||[]),item.text,item.name,...(product?[product.name,...String(product.aliases||'').split(',')]:[])].filter(Boolean),routes=d.shoppingRouting?.products||{};
  const learned=()=>texts.flatMap(t=>{const n=tools?.parseIngredient?tools.parseIngredient(t).normalized:norm(t);return [routes['ingredient:'+n],legacyKey?routes[legacyKey(t)]:undefined];}).filter(Boolean);
  const habit=product?d.shoppingProductRoutes?.['catalog:'+product.id]:null,targetRoute=d.shoppingProductRoutes?.[item.replacementTarget],catalogKey=product?'family-catalog:'+product.id:null;
@@ -100,8 +104,8 @@ function routeFor(d,item,tools=root.BazarStockTools,legacyKey=root.shoppingProdu
  const confirmedHabit=item.identity&&habit?.confirmed&&!item.oneOff?habit:null;
  const automaticRecipe=item.uses?.length&&!item.manual&&!hasIngredientChoice(d,item,tools);
  if(!automaticRecipe){
-  const store=pick([confirmedHabit?.store,d.shops?.[item.key],item.routingStore,item.replacementStore,item.purchaseStore,item.orphan?item.store:undefined,unanimous(keys.map(k=>d.shops?.[k])),targetRoute?.store,habit?.store,product?.store,d.shops?.[catalogKey]]);
-  const family=pick([confirmedHabit?.family,d.productFamilies?.[item.key],item.replacementFamily,item.purchaseFamily,item.orphan?item.family:undefined,unanimous(keys.map(k=>d.productFamilies?.[k])),targetRoute?.family,habit?.family,product?.family,d.productFamilies?.[catalogKey]]);
+  const store=pick([item.routingStore,source?.store,confirmedHabit?.store,d.shops?.[item.key],item.routingStore,item.replacementStore,item.purchaseStore,item.orphan?item.store:undefined,unanimous(keys.map(k=>d.shops?.[k])),targetRoute?.store,habit?.store,product?.store,d.shops?.[catalogKey]]);
+  const family=pick([source?.family,confirmedHabit?.family,d.productFamilies?.[item.key],item.replacementFamily,item.purchaseFamily,item.orphan?item.family:undefined,unanimous(keys.map(k=>d.productFamilies?.[k])),targetRoute?.family,habit?.family,product?.family,d.productFamilies?.[catalogKey]]);
   return {store:store||unanimous(learned().map(r=>r.store)),family:family||unanimous(learned().map(r=>r.family))};
  }
  const equivalents=matchingIngredientProducts(d,item,tools);
@@ -112,11 +116,11 @@ function routeFor(d,item,tools=root.BazarStockTools,legacyKey=root.shoppingProdu
  const learnedRoutes=learned();
  const isOil=/^huile(?: |$)/.test(recipeIngredient(item,tools));
  const suggestedFamily=p=>isOil&&norm(p?.family)==='conserves'&&!p?.storeConfirmed?undefined:p?.family;
- const resolvedFamily=pick([confirmedHabit?.family,item.verifiedPurchaseRoute?item.purchaseFamily:undefined,d.productFamilies?.[item.key],item.replacementFamily,
+ const resolvedFamily=pick([source?.family,confirmedHabit?.family,item.verifiedPurchaseRoute?item.purchaseFamily:undefined,d.productFamilies?.[item.key],item.replacementFamily,
   unanimous(keys.map(k=>d.productFamilies?.[k])),targetRoute?.family,habit?.family,
   unanimous(learnedRoutes.map(r=>r.family)),unanimous(knownFamilies),item.purchaseFamily,
   suggestedFamily(product),d.productFamilies?.[catalogKey],unanimous(equivalents.map(suggestedFamily))]);
- const resolvedStore=pick([confirmedHabit?.store,item.verifiedPurchaseRoute?item.purchaseStore:undefined,d.shops?.[item.key],item.replacementStore,
+ const resolvedStore=pick([item.routingStore,source?.store,confirmedHabit?.store,item.verifiedPurchaseRoute?item.purchaseStore:undefined,d.shops?.[item.key],item.replacementStore,
   unanimous(keys.map(k=>d.shops?.[k])),targetRoute?.store,habit?.store,
   unanimous(learnedRoutes.map(r=>r.store)),unanimous(knownStores),item.routingStore,item.purchaseStore,
   product?.store,d.shops?.[catalogKey],d.shopRules?.[resolvedFamily],

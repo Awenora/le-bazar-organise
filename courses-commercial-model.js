@@ -215,8 +215,8 @@ function compatibleProducts({head,qualifiers},{terms,entries}){
  if(key(head)===key('paprika doux'))for(const [id,product] of candidates){if(key(product.name).startsWith('kit '))candidates.delete(id);}
  return {products:[...candidates.values()],reason:candidates.size?'Plusieurs références possibles':'Produit absent du catalogue'};
 }
-function describe(product){const p=product||{};return {...p,pack:p.purchaseFormat||p.pack||'',format:p.purchaseUnit||p.format||'',aisle:p.family||p.aisle||''};}
-function index(products){return catalogueIndex(products.filter(p=>p.active!==false&&!p.commercialEquivalentId).map(describe));}
+function describe(product){const p=root.BazarCatalogueFamille?.commercialFields(product||{})||product||{};return {...p,pack:p.purchaseFormat||p.pack||'',format:p.purchaseUnit||p.format||'',aisle:p.family||p.aisle||''};}
+function index(products){return catalogueIndex(products.filter(p=>p.active!==false&&!p.commercialEquivalentId&&p.catalogueSection!=='historical').map(describe));}
 function candidates(ingredient,catalogue){const readings=root.BazarRecipeMeasures.ingredientAlternatives(ingredient);const matches=readings.map(p=>compatibleProducts(p,catalogue)).filter(m=>!m.requiresChoice);return [...new Map(matches.flatMap(m=>m.products).map(p=>[p.id,p])).values()];}
-const api={unitKey,unitCapacity,stockIncrement,purchaseUnit,describe,index,candidates,freshIngredient,groundSpecies};root.BazarCommercialCourses=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={unitKey,unitCapacity,stockIncrement,commercialUnit,purchaseUnit,describe,index,candidates,freshIngredient,groundSpecies};root.BazarCommercialCourses=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

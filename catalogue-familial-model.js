@@ -10,12 +10,39 @@ function packSize(value){
  if(!m)return;
  return {quantity:Number(m[1]||1)*Number(m[2].replace(',','.')),unit:m[3].toLowerCase()};
 }
+const containerLabel=v=>/^(boites?|packs?|lots?|paquets?|sachets?|barquettes?|cartons?|bouteilles?|briques?|pots?|flacons?|tubes?|filets?|plaquettes?|rouleaux?|pieces?)$/.test(key(v));
+const contentsLabel=v=>/^\d+(?:[.,]\d+)?\s*(?:[x×]\s*\d+(?:[.,]\d+)?\s*)?(?:[a-zà-ÿ]+)(?:\s.*)?$/i.test(text(v));
+function commercialFields(p){
+ if(!containerLabel(p.purchaseFormat)||!contentsLabel(p.purchaseUnit))return p;
+ const {purchasePack,...card}=p;
+ const size=packSize(p.purchaseUnit);
+ return {...card,purchaseFormat:p.purchaseUnit,purchaseUnit:p.purchaseFormat,...(size?{purchasePack:size}:{})};
+}
+function verified(p){
+ return !!p&&p.active!==false&&!p.commercialEquivalentId&&
+  (p.catalogueSection==='commercial'||p.catalogueReference||p.sourceCatalogueId);
+}
+function commercialCard(p){
+ let card=commercialFields(p);
+ const complete=card.catalogueReference&&text(card.name)&&text(card.store)&&text(card.purchaseUnit)&&
+  (text(card.commercialUrl)||text(card.commercialReference)||text(card.brand)&&text(card.purchaseFormat));
+ if(card.active!==false&&!card.commercialEquivalentId&&complete&&card.catalogueSection!=='commercial'){
+  card={...card,catalogueSection:'commercial'};
+ }
+ return card;
+}
+function comparableMeasure(option){
+  const u=key(option?.unit),factor={g:1,kg:1000,ml:1,cl:10,l:1000}[u];
+  return factor&&option.quantity>0?(['g','kg'].includes(u)?'mass:':'volume:')+(option.quantity*factor):null;
+ }
+function stockMeasures(row){
+ return new Set([row?.packSize,packSize(row?.format),packSize(row?.unit)].map(comparableMeasure).filter(Boolean));
+}
 function sameStockPackage(row,product,format){
- const old=row?.packSize||packSize(row?.format)||packSize(row?.unit);
- const next=packSize(format)||product?.purchasePack||packSize(product?.purchaseFormat);
- if(!old||!next)return true;
- const scale={g:1,kg:1000,ml:1,cl:10,l:1000};
- return (['g','kg'].includes(old.unit)===['g','kg'].includes(next.unit))&&old.quantity*scale[old.unit]===next.quantity*scale[next.unit];
+ const p=product&&commercialFields(product),recorded=stockMeasures(row);
+ if(recorded.size>1)return false;
+ const next=comparableMeasure(packSize(format)||p?.purchasePack||packSize(p?.purchaseFormat));
+ return !recorded.size||!next||recorded.has(next);
 }
 function productFields(row){
  const result={};
@@ -41,7 +68,7 @@ function excelRow(p){
   restockHint:config.enabled?'Oui':'',minimumHint:config.threshold,restockBuyQuantity:config.quantity,restockBuyUnit:config.unit};
 }
 function commercialIdentity(a,b){
- if(different(a.store,b.store))return false;
+ if(different(a.store,b.store)||different(a.brand,b.brand))return false;
  const url=p=>{
   try{const u=new URL(p.commercialUrl);return u.hostname.replace(/^www\./,'')+u.pathname.replace(/\/$/,'');}catch{return '';}
  };
@@ -74,6 +101,17 @@ function saveCard(data,card,previous){
   products[index]=card;
   return;
  }
+ card=commercialCard(card);
+ const equivalent=current&&current.catalogueSection!=='commercial'&&!current.commercialEquivalentId&&
+  products.filter(p=>p.id!==card.id&&p.catalogueSection==='commercial'&&verified(p)&&commercialIdentity(commercialFields(p),card));
+ if(equivalent?.length===1){
+  const target=equivalent[0];
+  const occupied=new Set(products.filter(p=>p.id!==card.id&&p.id!==target.id&&verified(p)).flatMap(names));
+  target.aliases=[...new Map([...aliases(target.aliases),card.name,...aliases(card.aliases)]
+   .filter(name=>key(name)!==key(target.name)&&(!occupied.has(key(name))||aliases(target.aliases).includes(name))).map(name=>[key(name),name])).values()].join(', ');
+  products[index]={...card,catalogueSection:'historical',commercialEquivalentId:target.id};
+  return;
+ }
  if(!current||current.active===false||['name','brand','store','purchaseFormat','purchaseUnit','commercialReference','commercialUrl'].some(field=>text(card[field])!==text(current[field])))validateProduct(products,card);
  if(index<0)products.push(card);else products[index]=card;
  if(current&&(current.store!==card.store||current.family!==card.family)){
@@ -88,7 +126,7 @@ function plan(data,rows,{updateLinked=false,linkStock=false,choices={}}={}){
  if(!rows.length)throw Error('Le catalogue est vide.');
  for(const [rowIndex,row] of rows.entries()){
   if(!text(row.name))throw Error('Nom manquant dans le catalogue.');
-  const incoming=productFields(row),external=text(row.id);
+  const incoming=commercialFields(productFields(row)),external=text(row.id);
   const rowKey=external||[incoming.name,incoming.brand,incoming.purchaseFormat,incoming.store].map(key).join('|');
   if(source.has(rowKey))throw Error('Doublon dans le catalogue : '+row.name);source.add(rowKey);
   let target=external&&products.find(p=>p.id===external||p.sourceCatalogueId===external);
@@ -139,11 +177,11 @@ function apply(data,preview){
 const bridgeVersion='catalogue-stock-dec2026';
 function label(value){return key(text(value).replace(/[’']/g,' ').replace(/\s+[–—-]\s+(?:Lidl|Intermarché|Carrefour)$/i,'').replace(/\s*\(?\d+(?:[,.]\d+)?\s*(?:kg|g|ml|cl|l)\)?$/i,'').replace(/\b(?:de|du|des|au|aux|a|à|d)\b/gi,''));}
 function reconciliation(data){
- const products=data.shoppingCatalog||[],inventory=data.inventory?.items||[],commercial=products.filter(p=>p.active!==false&&(p.sourceCatalogueId||p.catalogueReference));
+ const products=data.shoppingCatalog||[],inventory=data.inventory?.items||[],commercial=products.filter(verified).map(commercialFields);
  const byId=new Map(products.map(p=>[p.id,p])),links=[],review=[];let known=0;
  for(const row of inventory){
   const old=byId.get(row.catalogId),previous=byId.get(row.commercialCatalogId);
-  if(old?.sourceCatalogueId||old?.catalogueReference||previous?.sourceCatalogueId||previous?.catalogueReference){known++;continue;}
+  if(verified(old)||verified(previous)||old?.commercialEquivalentId){known++;continue;}
   const sourceNames=new Set([label(row.name),label(old?.name)].filter(Boolean));
   const explicitSize=row.packSize||packSize(row.format)||packSize(row.unit);
   const normalizedSize=p=>p&&({g:p.quantity,kg:p.quantity*1000,ml:p.quantity,cl:p.quantity*10,l:p.quantity*1000})[key(p.unit)];
@@ -158,9 +196,9 @@ function reconciliation(data){
    const alias=aliases(product.aliases).some(name=>sourceNames.has(label(name)));
    if(!exactReference&&!direct&&!alias)continue;
    const size=product.purchasePack||packSize(product.purchaseFormat);
-   if(explicitSize&&size&&(dimension(explicitSize)!==dimension(size)||normalizedSize(explicitSize)!==normalizedSize(size)))continue;
+   if(!exactReference&&dimension(explicitSize)&&size&&(dimension(explicitSize)!==dimension(size)||normalizedSize(explicitSize)!==normalizedSize(size)))continue;
    const brand=(row.brand||old?.brand)&&key(row.brand||old?.brand)===key(product.brand);
-   const evidence=Boolean(brand||explicitSize&&size);
+   const evidence=Boolean(brand||dimension(explicitSize)&&size);
    if(!exactReference&&!direct&&!evidence)continue;
    candidates.push({product,rank:(exactReference?100:0)+(direct?10:0)+(evidence?5:0)});
   }
@@ -168,6 +206,7 @@ function reconciliation(data){
   if(!candidates.length)continue;
   if(candidates[1]?.rank===candidates[0].rank){review.push({stockId:row.id,name:row.name,choices:candidates.filter(x=>x.rank===candidates[0].rank).map(x=>x.product.name)});continue;}
   const target=candidates[0].product;
+  if(candidates[0].rank===10&&inventory.some(other=>other!==row&&(other.catalogId===target.id||other.commercialCatalogId===target.id))){review.push({stockId:row.id,name:row.name,choices:[target.name]});continue;}
   if(row.catalogId===target.id){known++;continue;}
   links.push({stockId:row.id,productId:target.id,legacyId:row.catalogId||null});
  }
@@ -175,10 +214,15 @@ function reconciliation(data){
 }
 function reconcile(data){
  const result=reconciliation(data),byId=new Map((data.inventory?.items||[]).map(row=>[row.id,row]));
+ const cards=new Map((data.shoppingCatalog||[]).map(p=>[p.id,p]));
  for(const link of result.links){
   const row=byId.get(link.stockId);
   // Existing IDs still own the household's Restock rules and saved choices.
   if(link.legacyId)row.commercialCatalogId=link.productId;else row.catalogId=link.productId;
+  const target=cards.get(link.productId),spelling=text(row.name);
+  if(spelling&&!names(target).includes(key(spelling))&&![...cards.values()].some(p=>p.id!==target.id&&verified(p)&&names(p).includes(key(spelling)))){
+   target.aliases=[...aliases(target.aliases),spelling].join(', ');
+  }
  }
  return result;
 }
@@ -193,5 +237,33 @@ function integrate(data,rows){
  sync.imports[bridgeVersion]=result;
  return result;
 }
-const api={plan,apply,packSize,reconciliation,reconcile,integrate,bridgeVersion,excelRow,saveCard,productFields,sameStockPackage,key};root.BazarCatalogueFamille=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+function followup(data,apply=false){
+ const products=data.shoppingCatalog||[];
+ const updated=products.map(p=>verified(p)?commercialCard(p):p);
+ const view={...data,shoppingCatalog:updated};
+ const changes=updated.some((p,i)=>p!==products[i])||reconciliation(view).links.length>0;
+ if(changes&&apply){
+  data.shoppingCatalog=updated;
+  reconcile(data);
+ }
+ return changes;
+}
+function stockUnit(product){
+ if(!verified(product))return '';
+ const model=root.BazarCommercialCourses;
+ return model?.commercialUnit(model.describe(product))||commercialFields(product).purchaseUnit||'';
+}
+function setStockCount(row,quantity,product){
+ row.quantity=quantity;
+ const managed=stockUnit(product);
+ if(quantity==null||!managed)return;
+ if(!row.catalogId)row.catalogId=product.id;
+ row.unit=managed;
+ const details=commercialFields(product);
+ delete row.format;
+ delete row.packSize;
+ if(details.purchaseFormat)row.format=details.purchaseFormat;
+ if(details.purchasePack)row.packSize=structuredClone(details.purchasePack);
+}
+const api={plan,apply,packSize,reconciliation,reconcile,followup,integrate,bridgeVersion,excelRow,saveCard,productFields,sameStockPackage,conflictingStockMeasurement:row=>stockMeasures(row).size>1,commercialFields,verified,stockUnit,setStockCount,key};root.BazarCatalogueFamille=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
