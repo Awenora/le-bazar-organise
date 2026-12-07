@@ -157,8 +157,8 @@ function commercialGroundProduct(product){
 const equivalentWords=(head,qualifiers)=>[head,...qualifiers].join(' ');
 const commonWording=new Map([['poulet escalope','blancs de poulet'],['escalope poulet','blancs de poulet'],
  ['salade verte melangee','salade verte'],['salade melange','salade verte'],['creme fraiche epaisse','creme fraiche']]);
-function catalogueIndex(products){
- const terms=new Map(),entries=[];
+function catalogueIndex(products,aliasesFromLinks){
+ const terms=new Map(),entries=[],legacyTerms=new Map();
  for(const product of products){
   if(product.active===false)continue;
   const aliases=String(product.aliases||'').split(/[,;\n]/),names=[product.name,...aliases];
@@ -170,7 +170,18 @@ function catalogueIndex(products){
    terms.get(phrase).set(product.id,product);
   }
  }
- return {terms,entries};
+ const byId=new Map(products.map(product=>[product.id,product]));
+ for(const {target,names} of aliasesFromLinks){
+  const product=byId.get(target);
+  if(!product)continue;
+  for(const name of names){
+   const phrase=phraseKey(labelWithoutSize(name));
+   if(!phrase)continue;
+   if(!legacyTerms.has(phrase))legacyTerms.set(phrase,new Map());
+   legacyTerms.get(phrase).set(target,product);
+  }
+ }
+ return {terms,entries,legacyTerms};
 }
 // Fresh variants can answer an unqualified recipe. A named variant remains a constraint.
 const freshFamilies=new Map([
@@ -219,7 +230,7 @@ function freshMatches(product,wanted){
 
 const preparation=new Set(['emince','emincee','hache','ecrase','ecrasee','coupe','coupee','decoupe','decoupee','pele','pelee','cisele','ciselee']);
 const namedCheeses=['gruyere','emmental','parmesan','grana','cheddar','mozzarella','comte','gouda','feta'];
-function compatibleProducts({head,qualifiers},{terms,entries}){
+function compatibleProducts({head,qualifiers},{terms,entries,legacyTerms}){
  const candidates=new Map(),combined=equivalentWords(head,qualifiers),ground=groundSpecies(combined);
  const produce=freshIngredient(combined);
  if(produce)return {products:entries.filter(({product})=>freshMatches(product,produce)).map(({product})=>product),
@@ -255,6 +266,10 @@ function compatibleProducts({head,qualifiers},{terms,entries}){
   if(!candidates.size&&words.some(word=>preparation.has(word))&&!words.some(word=>species.includes(word)||word==='viande'))
    add(exact(words.filter(word=>!preparation.has(word)).join(' ')));
  }
+ if(!candidates.size&&!ground){
+  const recovered=legacyTerms.get(phraseKey(combined));
+  if(recovered?.size===1)add(recovered.values());
+ }
  const wanted=ingredientWords(combined).find(word=>namedCheeses.includes(word));
  if(wanted&&candidates.size){
   const authentic=[...candidates.values()].filter(product=>ingredientWords(product.name).includes(wanted));
@@ -265,7 +280,7 @@ function compatibleProducts({head,qualifiers},{terms,entries}){
  return {products:[...candidates.values()],reason:candidates.size?'Plusieurs références possibles':'Produit absent du catalogue'};
 }
 function describe(product){const p=root.BazarCatalogueFamille?.commercialFields(product||{})||product||{};return {...p,pack:p.purchaseFormat||p.pack||'',format:p.purchaseUnit||p.format||'',aisle:p.family||p.aisle||''};}
-function index(products){return catalogueIndex(products.filter(root.BazarCatalogueFamille.selectable).map(describe));}
+function index(products,aliasesFromLinks=[]){return catalogueIndex(products.filter(root.BazarCatalogueFamille.selectable).map(describe),aliasesFromLinks);}
 function candidates(ingredient,catalogue){
  const readings=root.BazarRecipeMeasures.ingredientAlternatives(ingredient);
  const matches=readings.flatMap(reading=>{
@@ -278,5 +293,5 @@ function candidates(ingredient,catalogue){
  });
  return [...new Map(matches.map(p=>[p.id,p])).values()];
 }
-const api={unitKey,unitCapacity,stockIncrement,commercialUnit,purchaseUnit,describe,index,candidates,historicalEquivalent,freshIngredient,isFreshProduce,freshAisle,groundSpecies};root.BazarCommercialCourses=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={unitKey,unitCapacity,stockIncrement,commercialUnit,purchaseUnit,describe,index,candidates,historicalEquivalent,sameIngredientLabel:(a,b)=>{const label=phraseKey(labelWithoutSize(a));return !!label&&label===phraseKey(labelWithoutSize(b));},freshIngredient,isFreshProduce,freshAisle,groundSpecies};root.BazarCommercialCourses=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

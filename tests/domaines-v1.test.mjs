@@ -1,0 +1,340 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {readFileSync} from 'node:fs';
+import {CloudEngine} from '../cloud/engine.mjs';
+import {flatten,inflate} from '../cloud/records.mjs';
+const require=createRequire(import.meta.url);
+const parser=require('../recipe-measure-model.js');
+require('../stock-rooms-model.js');
+const official={catalogueSection:'commercial',catalogueOrigin:'excel'};
+require('../courses-commercial-model.js');
+const tools=require('../reserve-stock.js');
+const family=require('../family-shopping-model.js');
+const routing=require('../courses-organisation-model.js');
+const stock=require('../purchase-stock-model.js');
+const needs=require('../shopping-needs.js');
+const checks=require('../courses-list-state.js');
+const autoRestock=require('../automatic-restock-model.js');
+const checkout=require('../courses-checkout-model.js');
+const catalogue=require('../catalogue-familial-model.js');
+const reconciliation=require('../catalogue-reconciliation-model.js');
+const week='2026-11-30',today='2026-12-05';
+const item=(identity,name)=>({identity,key:identity,name});
+const a=item('a','Poivron'),b=item('b','Gruyère');
+const stockRow={id:'a-stock',name:'Poivron',tableId:'table',unit:'pièce',quantity:1};
+const base=()=>({recipes:[],shoppingCatalog:[],inventory:{categories:[],items:[structuredClone(stockRow)]},familyShopping:{stockRooms:{tables:[{id:'table',locationId:'kitchen'}]}}});
+const picked={a:{stockId:'a-stock',quantity:2,unit:'pièce'}};
+
+test('caddie partiel dans la V1, sans modifier la ligne non cochée',()=>{
+ const state=base();
+ checks.setChecked(state,week,a,true);
+ assert.equal(state.inventory.items[0].quantity,1);
+ assert.equal(checkout.validate(state,week,[a,b],picked),1);
+ assert.equal(state.inventory.items[0].quantity,3);
+ assert.deepEqual(checkout.listed(state,week,[a,b]),[b]);
+ assert.equal(checkout.validate(state,week,[a,b],picked),0);
+ assert.equal(state.inventory.items[0].quantity,3);
+});
+
+test('achat hors catalogue et ancienne réception, aucun second crédit',()=>{
+ const state=base();
+ state.shoppingStockReceipts={[week]:{a:{applied:true,stockId:'a-stock',quantity:1}}};
+ checks.setChecked(state,week,a,true);
+ checks.setChecked(state,week,a,false);
+ checks.setChecked(state,week,a,true);
+ checks.setChecked(state,week,b,true);
+ assert.throws(()=>checkout.validate(state,week,[a,b],{b:{tableId:'table',quantity:0,unit:'sachet'}}));
+ assert.equal(state.shoppingStockReceipts[week].a.finalized,undefined);
+ assert.equal(checkout.validate(state,week,[a,b],{b:{tableId:'table',quantity:2,unit:'sachet'}}),2);
+ assert.equal(state.inventory.items[0].quantity,1);
+ assert.equal(state.inventory.items[1].quantity,2);
+ assert.deepEqual(checkout.listed(state,week,[a,b]),[]);
+});
+
+function recipeRows(state,ingredients,date=today){
+ state.recipes=[{id:'r',name:'Repas',portions:2,ingredients}];
+ state.plans={[date]:{midi:{recipeId:'r'}}};
+ return needs.aggregate(needs.collect(state,week,'2026-12-06',tools,today),{tools,storeOf:()=> 'Autres',familyOf:()=> 'Autres'});
+}
+test('quantités de recette, repas passés et exclusions limités aux recettes',()=>{
+ const state=base();
+ state.manualShopping=[{key:'salt',text:'1 sachet de sel',shoppingWeek:week}];
+ const groups=recipeRows(state,['1,5 poivron','3 Beurre','1 g de paprika','eau','sel et poivre','1 cuillère à café de crème']);
+ const automatic=groups.filter(i=>!i.manual);
+ assert.equal(automatic.length,3);
+ assert.equal(automatic.find(i=>i.name==='Beurre').required,null);
+ assert.equal(automatic.find(i=>i.name==='crème').required,5);
+ assert.equal(stock.apply(state,automatic,week,tools).find(i=>i.name==='poivron').purchaseDisplay.quantity,1);
+ assert.deepEqual(recipeRows(state,['3 tomates'],'2026-12-04').map(i=>i.key),['salt']);
+});
+
+test('le stock connu compatible peut couvrir un besoin sans imposer un magasin',()=>{
+ const state=base();
+ state.shoppingCatalog=[
+  {...official,id:'inter',name:'Steaks hachés 20 % MG',store:'Intermarché',purchaseUnit:'boîte',purchasePack:{quantity:1,unit:'kg'}},
+  {...official,id:'lidl',name:'Steaks hachés pur bœuf 20 % MG',store:'Lidl',purchaseUnit:'barquette',purchasePack:{quantity:1200,unit:'g'}}
+ ];
+ state.inventory.items=[
+  {id:'i',name:state.shoppingCatalog[0].name,catalogId:'inter',quantity:1,unit:'boîte'},
+  {id:'l',name:state.shoppingCatalog[1].name,catalogId:'lidl',quantity:1,unit:'barquette'}
+ ];
+ const groups=recipeRows(state,['1150 g de bœuf haché']);
+ assert.deepEqual(stock.apply(state,groups,week,tools),[]);
+ state.inventory.items[1].quantity=null;
+ const [remaining]=stock.apply(state,groups,week,tools);
+ assert.equal(remaining.stockRemainder,150);
+ assert.equal(remaining.stockUncertain,true);
+});
+
+test('le stock hérité avec magasin et le conditionnement d’une référence vérifiée sont distingués',()=>{
+ const state=base();
+ const card={...official,id:'commercial-oil',name:'Huile d’olive vierge extra',aliases:"huile d’olive",store:'Intermarché',
+  purchaseFormat:'1 L',purchaseUnit:'Bouteille',catalogueSection:'commercial'};
+ state.shoppingCatalog=[card,{id:'old-oil',name:"Huile d'olive — Lidl",store:'Lidl'}];
+ state.inventory.items=[{name:"Huile d'olive — Lidl",catalogId:'old-oil',quantity:1}];
+ const rows=recipeRows(state,['1 c. à soupe d’huile d’olive']);
+ const [unknown]=stock.apply(state,rows,week,tools);
+ assert.equal(unknown.purchaseDisplay.quantity,null);
+ assert.equal(unknown.purchaseDisplay.format,'1 L');
+ assert.equal(unknown.stockUncertain,true);
+ assert.match(unknown.courseNote,/en stock.*Lidl/);
+ state.inventory.items[0].catalogId=card.id;
+ assert.equal(stock.apply(state,rows,week,tools)[0].stockUncertain,true);
+ state.inventory.items[0].unit='Bouteille';
+ assert.deepEqual(stock.apply(state,rows,week,tools),[]);
+ state.inventory.items[0].quantity=0;
+ const [empty]=stock.apply(state,rows,week,tools);
+ assert.deepEqual([empty.purchaseDisplay.quantity,empty.purchaseDisplay.unit,empty.purchaseDisplay.format],[1,'Bouteille','1 L']);
+});
+test('les quantités indéterminées restent dans le détail sans devenir des achats',()=>{
+ const state=base();state.inventory.items=[];
+ const groups=recipeRows(state,['1 c. à soupe d’huile d’olive','huile d’olive']);
+ state.shoppingCatalog=[{...official,id:'oil',name:'Huile d’olive',purchaseFormat:'1 L',purchaseUnit:'Bouteille',catalogueSection:'commercial',store:'Intermarché',family:'Épicerie salée'}];
+ state.inventory.items=[{name:"Huile d'olive — Lidl",quantity:1,unit:''}];
+ const result=stock.apply(state,groups,week,tools);
+ assert.equal(result.length,1);assert.equal(result[0].reviewOnly,true);assert.equal(result[0].purchase,null);
+ assert.equal(result[0].purchaseDisplay.format,'1 L');
+ assert.equal(result[0].purchaseFamily,'Épicerie salée');
+});
+test('Restock convertit une quantité mesurée avec le conditionnement de la référence',()=>{
+ const state=base(),p={...official,id:'rice',name:'Riz rond',purchaseUnit:'paquet',purchaseFormat:'250 g',catalogueSection:'commercial',restock:{mode:'automatic',unit:'paquet',threshold:1,quantity:4}};
+ state.shoppingCatalog=[p];
+ state.inventory.items=[{id:'stock-r',name:'Riz rond',catalogId:'rice',quantity:2,unit:'250 g'}];
+ assert.deepEqual(autoRestock.inspect(state,p),{quantity:2,unit:'paquet'});
+ delete p.purchaseFormat;
+ assert.equal(autoRestock.inspect(state,p).quantity,null);
+ assert.equal(state.inventory.items[0].quantity,2);
+});
+test('une équivalence de stock contradictoire ne devient ni un achat ni un stock suffisant',()=>{
+ const state=base();
+ const rice={id:'rice',name:'Riz',aliases:'riz rond'};
+ state.shoppingCatalog=[rice];
+ state.inventory.items=[{name:'Riz rond',catalogId:'rice',quantity:3,unit:'paquet'},{name:'Riz Rond St Eloi',quantity:2,unit:'250 g',packSize:{quantity:500,unit:'g'}}];
+ const rows=recipeRows(state,['770 g de riz']);
+ const [item]=stock.apply(state,rows,week,tools);
+ assert.equal(item.required,770);assert.equal(item.purchaseDisplay.quantity,null);
+ assert.match(item.courseNote,/770 g/);assert.match(item.courseNote,/3 paquets/);
+ state.inventory.items[0].packSize={quantity:500,unit:'g'};
+ assert.deepEqual(stock.apply(state,rows,week,tools),[]);
+});
+
+test('le conditionnement commun donne deux sachets sans imposer une référence',()=>{
+ const state=base();
+ state.shoppingCatalog=['Allumettes','Steakhouse'].map(name=>({...official,id:name,name:'Frites au four '+name,purchaseUnit:'Sachet',purchaseFormat:'750 g',store:'Intermarché',family:'Surgelés'}));
+ state.inventory.items=[];
+ const [item]=stock.apply(state,recipeRows(state,['900 g de frites surgelées']),week,tools);
+ assert.deepEqual([item.purchaseDisplay.quantity,item.purchaseDisplay.unit,item.purchaseDisplay.format],[2,'Sachet','750 g']);
+ assert.equal(item.catalogId,undefined);
+});
+
+test('les assaisonnements se retirent des recettes, les achats manuels et épices fraîches sont conservés',()=>{
+ const state=base();
+ state.manualShopping=[{key:'manual',manual:true,text:'1 pot de paprika',shoppingWeek:week},
+  {key:'restock',text:'1 bouteille d’eau',shoppingWeek:week,automaticRestock:{catalogId:'water'}}];
+ const rows=recipeRows(state,['23 cl d’eau (1,5 volume)','eau 1,5 volume','1 verre d’eau','gros sel','sel et poivre',
+  '1 g de curry','1 poignée de thym séché','mélange épices mexicaines','2 gousses d’ail','30 g de basilic frais']);
+ assert.equal(rows.filter(row=>row.manual).length,2);
+ assert.deepEqual(rows.filter(row=>!row.manual).map(row=>row.name),['ail','basilic frais']);
+});
+
+test('un synonyme hérité mène à la référence officielle et à son comptage de stock',()=>{
+ const state=base();
+ const card={...official,id:'current',name:'Sauce soja salée japonaise',store:'Lidl',purchaseFormat:'200 ml',purchaseUnit:'Flacon'};
+ state.shoppingCatalog=[card,{id:'historic',name:'Sauce soja salée',aliases:'sauce soja',catalogueSection:'historical'},
+  {...official,id:'sweet',name:'Sauce soja sucrée',purchaseUnit:'Bouteille',purchaseFormat:'300 ml'}];
+ const count={name:card.name,catalogId:'historic',commercialCatalogId:card.id,quantity:1};
+ state.inventory.items=[count];
+ assert.deepEqual(stock.apply(state,recipeRows(state,['5 ml de sauce soja']),week,tools),[]);
+ const [partial]=stock.apply(state,recipeRows(state,['250 ml de sauce soja']),week,tools);
+ assert.deepEqual([partial.catalogId,partial.stockAvailable,partial.stockRemainder,partial.purchaseDisplay.quantity,partial.purchaseDisplay.unit],
+  [card.id,200,50,1,'Flacon']);
+ count.quantity=0;
+ const [empty]=stock.apply(state,recipeRows(state,['5 ml de sauce soja']),week,tools);
+ assert.equal(empty.catalogId,card.id);
+ assert.equal(empty.purchaseDisplay.quantity,1);
+ count.quantity=null;
+ const [unknown]=stock.apply(state,recipeRows(state,['5 ml de sauce soja']),week,tools);
+ assert.equal(unknown.stockUncertain,true);
+ assert.equal(unknown.purchaseDisplay.quantity,null);
+});
+
+test('deux formulations compatibles partagent une ligne de courses, même après la coche',()=>{
+ const state=base();state.inventory.items=[];
+ const rows=recipeRows(state,['1 oignon','3 oignons jaunes']);
+ const [merged]=stock.apply(state,rows,week,tools);
+ assert.equal(stock.apply(state,rows,week,tools).length,1);
+ assert.equal(merged.purchase,4);
+ checks.setChecked(state,week,merged,true);
+ const [checked]=stock.apply(state,rows,week,tools);
+ assert.equal(checked.identity,merged.identity);assert.equal(checked.purchase,4);
+});
+
+test('Recettes et Restock restent réunis dans le caddie et créditent le stock une fois',()=>{
+ const state=base(),product={...official,id:'p',name:'Poivron',purchaseUnit:'pièce',store:'Lidl',restock:{mode:'automatic',threshold:1,quantity:2,unit:'pièce'}};
+ state.shoppingCatalog=[product];state.inventory.items[0].catalogId='p';
+ const automatic={...a,catalogId:'p',automaticRestock:{catalogId:'p'},purchaseDisplay:{quantity:2,unit:'pièce'}};
+ const recipe={...b,catalogId:'p',uses:[{name:'Recette'}],purchaseDisplay:{quantity:4,unit:'pièce'}};
+ const [combined]=routing.coordinate(state,[automatic,recipe],week,tools);
+ assert.equal(combined.purchase,4);
+ checks.setChecked(state,week,combined,true);
+ const [checked]=routing.coordinate(state,[automatic,recipe],week,tools);
+ assert.equal(checked.purchase,4);
+ assert.equal(checkout.validate(state,week,[checked],{a:{stockId:'a-stock',quantity:4,unit:'pièce'}}),1);
+ assert.equal(state.inventory.items[0].quantity,5);
+ assert.deepEqual(checkout.listed(state,week,[automatic,recipe]),[]);
+});
+
+test('un pack de 6 L reste un seul pack dans la liste et à la réception',()=>{
+ const state=base();
+ const milk={...official,id:'milk',name:'Lait',purchaseUnit:'pack',purchasePack:catalogue.packSize('6 × 1 L')};
+ state.shoppingCatalog=[milk];
+ state.inventory.items=[{...stockRow,name:'Lait',catalogId:'milk',quantity:1,unit:'packs'}];
+ assert.equal(routing.convert(4,'pack','packs',milk,state.inventory.items[0],tools),4);
+ const [row]=stock.apply(state,recipeRows(state,['8 L de lait']),week,tools);
+ assert.deepEqual([row.purchaseDisplay.quantity,row.purchaseDisplay.unit],[1,'pack']);
+ checks.setChecked(state,week,row,true);
+ checkout.validate(state,week,[row],{[row.identity]:{stockId:'a-stock',quantity:4,unit:'packs'}});
+ assert.equal(state.inventory.items[0].quantity,5);
+ assert.equal(state.inventory.items[0].unit,'packs');
+});
+
+test('l’import conserve références V1, rangements, quantités et préférences',()=>{
+ const state=base();
+ state.shoppingCatalog=[{id:'ancien',name:'Poivron',purchaseUnit:'pièce',store:'Lidl',restock:{mode:'manual'}}];
+ state.inventory.items[0].catalogId='ancien';
+ const all=JSON.parse(readFileSync(new URL('../catalogue-familial.json',import.meta.url)));
+ const real=catalogue.plan(state,all);
+ assert.ok(real.changes.length>=190);
+ const products=[{id:'nouvel-id',name:'Poivron',format:'pièce',store:'Lidl',brand:'marque',aisle:'Fruits et légumes'}];
+ const preview=catalogue.plan(state,products);
+ catalogue.apply(state,preview);
+ assert.equal(state.shoppingCatalog[0].id,'ancien');
+ assert.equal(state.shoppingCatalog[0].sourceCatalogueId,'nouvel-id');
+ assert.equal(state.shoppingCatalog[0].restock.mode,'manual');
+ assert.deepEqual(state.inventory.items,[{...stockRow,catalogId:'ancien'}]);
+ assert.equal(catalogue.plan(state,products).changes.length,0);
+});
+
+test('une fiche conserve son identifiant et son stock après enrichissement et retrait',()=>{
+ const state=base();
+ const previous={...official,id:'fiche',name:'Riz long',brand:'Marque',purchaseFormat:'500 g',purchaseUnit:'Paquet',store:'Lidl',catalogueReference:true,aliases:'riz'};
+ state.shoppingCatalog=[previous];
+ state.inventory.items[0]={...stockRow,catalogId:'fiche',quantity:3,unit:'Paquet',format:'500 g'};
+ const before=structuredClone(state.inventory.items);
+ const draft=catalogue.plan(state,[{...catalogue.excelRow(previous),pack:'750 g',aliases:'riz long blanc'}],{updateLinked:true});
+ catalogue.apply(state,draft);
+ const changed=state.shoppingCatalog[0];
+ assert.equal(changed.id,'fiche');
+ assert.equal(changed.purchasePack.quantity,750);
+ assert.equal(routing.convert(3,'Paquet','g',changed,state.inventory.items[0]),1500);
+ assert.equal(routing.convert(750,'g','Paquet',changed,state.inventory.items[0]),1.5);
+ assert.equal(routing.convert(750,'g','Paquet',changed,null),1);
+ assert.equal(catalogue.sameStockPackage(state.inventory.items[0],changed),false);
+ assert.equal(catalogue.sameStockPackage(state.inventory.items[0],previous),true);
+ assert.deepEqual(checkout.matches(state,{name:'Riz long',catalogId:'fiche',purchaseDisplay:{quantity:1,unit:'Paquet',format:'750 g'}}),[]);
+ assert.throws(()=>catalogue.saveCard(state,{...previous,name:'édition périmée'},previous),/a changé/);
+ catalogue.saveCard(state,{...changed,active:false},changed);
+ assert.equal(family.productFor(state,state.inventory.items[0],tools).id,'fiche');
+ assert.equal(family.productFor(state,{name:'Riz long'},tools),null);
+ assert.deepEqual(state.inventory.items,before);
+});
+
+test('le rapprochement conserve les anciennes liaisons et ignore les variantes incompatibles',()=>{
+ const d=base();
+ d.shoppingCatalog=[
+  {id:'commercial',name:'Lasagnes saumon',store:'Intermarché',purchaseFormat:'1 kg',purchaseUnit:'Boîte'},
+  {id:'old',name:'Lasagnes au saumon',store:'Intermarché',restock:{mode:'automatic',threshold:1,quantity:2,unit:'Boîte'}},
+  {id:'other',name:'Lasagnes au saumon 2 kg',store:'Intermarché',purchaseFormat:'2 kg'},
+  {id:'home',name:'Compote maison'}
+ ];
+ d.inventory.items[0]={...stockRow,catalogId:'old',unit:'Boîte',format:'1 kg'};
+ d.inventory.items.push({...stockRow,id:'unlinked',catalogId:'home'});
+ const source={kind:'bazar-catalogue-reconciliation',version:1,commercial:[{id:'commercial',name:'Lasagnes saumon'}],historical:[
+  {id:'old',name:'Lasagnes au saumon'},{id:'other',name:'Lasagnes au saumon 2 kg'},{id:'home',name:'Compote maison',supplementary:true}
+ ]};
+ const report=reconciliation.apply(d,source);
+ assert.equal(report.merged,1);assert.equal(report.household,1);assert.equal(report.links,1);
+ assert.equal(d.inventory.items[0].catalogId,'old');
+ assert.equal(d.inventory.items[0].commercialCatalogId,'commercial');
+ assert.equal(d.inventory.items[0].quantity,stockRow.quantity);
+ assert.equal(d.shoppingCatalog[1].restock.quantity,2);
+ assert.equal(d.shoppingCatalog[0].aliases,'Lasagnes au saumon');
+ assert.equal(d.shoppingCatalog[2].commercialEquivalentId,undefined);
+ const after=structuredClone(d);reconciliation.apply(d,source);assert.deepEqual(d,after);
+});
+test('un achat confirmé reste clos malgré un changement de rayon, uniquement pour son achat et sa semaine',()=>{
+ const d=base(),old='["manual:ref:12","Lidl","Ancien rayon"]',current='["manual:ref:12","Lidl","Nouveau rayon"]';
+ const previous={...a,manual:true,identity:current},next={...previous,identity:'["manual:ref:13","Lidl","Nouveau rayon"]'};
+ d.shoppingStockReceipts={[week]:{[old]:{applied:true,stockId:'stock',finalized:true,coordinatedIds:['repas-1']}}};
+ d.shoppingCaddie={[week]:{[current]:true,[next.identity]:true}};
+ assert.deepEqual(checkout.pending(d,week,[previous,next]),[next]);
+ assert.equal(checkout.settled(d,week,{identity:'repas-1'}),true);
+ assert.equal(checkout.settled(d,'2026-12-07',previous),false);
+ delete d.shoppingStockReceipts[week][old].finalized;
+ assert.equal(checkout.settled(d,week,previous,week),false);
+ assert.equal(checkout.settled(d,week,previous,'2026-12-07'),true);
+ assert.equal(checkout.settled(d,week,next,'2026-12-07'),false);
+});
+test('deux appareils et une réponse perdue ne créditent qu’un achat dans le modèle de synchronisation V1',async()=>{
+ const snapshot=base();
+ checks.setChecked(snapshot,week,a,true);
+ const rows=new Map([...flatten(snapshot)].map(([k,payload])=>[k,{path:JSON.parse(k),payload,revision:1,deleted:false}]));
+ let revision=1,lose=true;
+ const requests=new Map();
+ const remote={read:async()=>structuredClone([...rows.values()]),commit:async attempt=>{
+  if(requests.has(attempt.id))return requests.get(attempt.id);
+  if(attempt.changes.some(change=>(rows.get(JSON.stringify(change.path))?.revision||0)!==change.expected))return {accepted:false};
+  const records=attempt.changes.map(change=>{
+   const r={path:change.path,value:change.value,revision:++revision,deleted:change.deleted};
+   rows.set(JSON.stringify(change.path),{path:r.path,payload:r.value,revision:r.revision,deleted:r.deleted});return r;
+  });
+  const result={accepted:true,records};requests.set(attempt.id,result);
+  if(lose){lose=false;throw Error('réponse perdue');}
+  return result;
+ }};
+ const storage={getItem:()=>null,setItem(){}};
+ const engines=[new CloudEngine({storage,remote}),new CloudEngine({storage,remote})];
+ for(const engine of engines){
+  engine.initialize(await remote.read());
+  const before=engine.view(),edited=structuredClone(before);
+  checkout.validate(edited,week,[a,b],picked);
+  engine.edit(before,edited,{page:'Courses'});
+ }
+ await assert.rejects(engines[0].flush(),/réponse perdue/);
+ await engines[1].flush();
+ await engines[0].flush();
+ const state=inflate(new Map([...rows].filter(([,r])=>!r.deleted).map(([k,r])=>[k,r.payload])));
+ assert.equal(state.inventory.items[0].quantity,3);
+ assert.equal(requests.size,1);
+ assert.deepEqual(checkout.listed(state,week,[a,b]),[b]);
+ assert.ok(engines.every(engine=>!engine.state.actions?.length));
+ const stale=new CloudEngine({storage,remote});
+ stale.initialize([...flatten(snapshot)].map(([k,payload])=>({path:JSON.parse(k),payload,revision:1,deleted:false})));
+ const before=stale.view(),edit=structuredClone(before);
+ checkout.validate(edit,week,[a,b],{a:{...picked.a,quantity:4}});
+ stale.edit(before,edit,{page:'Courses'});
+ await stale.flush();
+ assert.equal(stale.checkoutConflict(),true);
+ assert.throws(()=>stale.resolve('local'),/achat ou son stock/);
+});

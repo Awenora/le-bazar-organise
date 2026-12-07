@@ -22,9 +22,10 @@ function unitOf(row,product){
  const format=String(row.format||'').trim();
  if(format)return /^(paquets?|litres?|bouteilles?|kgs?|kg|g|ml|cl|l|pieces?|pièces?|unites?|unités?|boites?|boîtes?|sachets?|pots?|tubes?|flacons?|conserves?)$/i.test(format)?(linked&&catalogue.sameStockPackage(row,product)?catalogueCountUnit(format,product):format):'';
  const commercial=root.BazarCommercialCourses;
- if(commercial&&product?.id&&(row.catalogId===product.id||row.commercialCatalogId===product.id)&&
-  verified(product)&&row.quantity===0)
-  return catalogue.stockUnit(product);
+  // A canonical stock row without a supplied unit is counted in the catalogue's selling unit.
+ // A name still referring to another product or shop is not enough to reinterpret a historical count.
+ if(commercial&&linked&&verified(product)&&catalogue.sameStockPackage(row,product)&&
+  (row.quantity===0||catalogue.key(row.name)===catalogue.key(product.name)))return catalogue.stockUnit(product);
  return '';
 }
 function isRestock(item){return !!(item.automaticRestock||item.restockPresentation);}
@@ -49,7 +50,7 @@ function compatible(wanted,label,product){
  const grain=rice(wanted);
  if(grain&&[label,...names(product)].map(rice).some(actual=>actual&&(!grain[1]||grain[1]===actual[1])))return true;
  if(minced(wanted)&&[label,product?.name].some(minced))return true;
- return [label,...names(product)].some(text=>ingredient(text)===ingredient(wanted));
+ return [label,...names(product)].some(text=>ingredient(text)===ingredient(wanted)||root.BazarCommercialCourses?.sameIngredientLabel(wanted,text));
 }
 function aisle(name){const text=ingredient(name);if(/^(?:gruyere|emmental|parmesan|fromage|cheddar|comte|mozzarella)(?: |$)/.test(text))return 'Fromages';if(/^(?:pulpe de tomate|sauce tomate|coulis|farine|huile|tortilla|galette de ble)(?: |$)/.test(text))return 'Épicerie salée';return '';}
 function unitLabel(quantity,unit){if(quantity>1&&/^(paquet|sachet|pot|bouteille|pack|pièce)$/i.test(unit))unit+='s';return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:4}).format(quantity)+(unit?(/^\d/.test(unit)?' × ':' ')+unit:'');}

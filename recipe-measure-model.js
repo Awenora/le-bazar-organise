@@ -3,7 +3,7 @@ const ingredientTextKey=value=>String(value??'').normalize('NFD').replace(/\p{M}
 const ingredientMeasurementKey=(recipeId,text)=>recipeId+'|'+text.trim().replace(/\s+/g,' ');
 
 const measures={
- mg:['mass',.001],g:['mass',1],kg:['mass',1000],ml:['volume',1],cl:['volume',10],dl:['volume',100],l:['volume',1000],
+ mg:['mass',.001],g:['mass',1],gr:['mass',1],kg:['mass',1000],ml:['volume',1],cl:['volume',10],dl:['volume',100],l:['volume',1000],
  gramme:['mass',1],kilogramme:['mass',1000],kilo:['mass',1000],litre:['volume',1000],
  milligramme:['mass',.001],millilitre:['volume',1],centilitre:['volume',10],decilitre:['volume',100],
  aukilo:['mass',1000],aukg:['mass',1000],augramme:['mass',1],aulitre:['volume',1000]
@@ -13,8 +13,11 @@ const symbols={'¼':.25,'½':.5,'¾':.75,'⅓':1/3,'⅔':2/3,'⅛':.125};
 
 const numeric=/(?:\d+\s+\d+\s*\/\s*\d+|\d+\s*\/\s*\d+|\d+\s*[¼½¾⅓⅔⅛]|[¼½¾⅓⅔⅛]|\d+(?:[,.]\d+)?)/.source;
 const leading=new RegExp('^('+numeric+')(?:\\s*(?:à|[-–])\\s*('+numeric+'))?\\s*','i');
-const tupleUnit=/^(mg|kg|g|ml|cl|dl|l|milligrammes?|grammes?|kilogrammes?|kilos?|millilitres?|centilitres?|decilitres?|litres?)\b\s*/i;
+const tupleUnit=/^(mg|kg|grs?|g|ml|cl|dl|l|milligrammes?|grammes?|kilogrammes?|kilos?|millilitres?|centilitres?|decilitres?|litres?)\b\s*/i;
 const spoon=/^(?:c\.?|cuil\.|cuilleres?)\s*(?:a)\s*(soupe|cafe)(?=\s|$)\s*/i;
+// A ratio notes how to cook the ingredient without identifying a commercial format.
+const cookingRatio=new RegExp('^'+numeric+'\\s*(?:vol(?:\\.|umes?)?|parts?)$','i');
+const trailingRatio=new RegExp('[\\s,:–—-]+(?:env\\.?\\s*)?'+numeric+'\\s*(?:vol(?:\\.|umes?)?|parts?)$','i');
 const portions=/^(pieces?|unites?|gousses?|tranches?|tran\.|feuilles?|cubes?|tiges?|brins?|pots?|briques?|sachets?|boites?|bouquets?|bou\.|poignees?|pincees?|pinc\.)(?![a-z])\s*/i;
 // Where the noun itself denotes the counted item, the number describes pieces.
 const inherentlyCountable=/^(?:avocats?|aubergines?|bananes?|carottes?|citron(?:s)?|concombres?|courgettes?|echalotes?|endives?|galettes?|laitues?|oignons?|oeufs?|oranges?|pains? a burger|patates?|poireaux?|poivrons?|pommes? de terre|pommes?|radis|steaks? haches?|tomates?|tortillas?)(?:\s|$)/;
@@ -54,7 +57,7 @@ function parseIngredient(raw){
  const informal=/^(?:(?:un|une|quelques)\s+)?(?:(?:petites?\s+)?(?:noisettes?|noix|poignees?|pincees?)\s+(?=de\s|d['’])|filets?\s+(?=d['’]huile\b|de\s+(?:creme|jus|sirop|vinaigre)\b))/i.exec(ingredientTextKey(body));
  if(informal)body=body.slice(informal[0].length);
  const qualifiers=[...body.matchAll(/\(([^()]*)\)/g)].map(match=>match[1].trim())
-  .filter(word=>!/^(ou\b|environ\b|facultatif\b|optionnel\b)/i.test(word));
+  .filter(word=>!/^(ou\b|environ\b|facultatif\b|optionnel\b)/i.test(word)&&!cookingRatio.test(word));
  const parsedHead=stripArticle(body.replace(/\([^()]*\)/g,'').replace(/\s+(?:facultatif|optionnel|q\.?\s*s\.?|pour decorer|pour décorer)\s*$/i,''));
  const head=unit==='bouquet'&&/^garni$/i.test(parsedHead)?'bouquet garni':parsedHead;
  if(amount&&!explicitUnit&&!informal&&inherentlyCountable.test(ingredientTextKey(head)))dimension='count';
@@ -99,18 +102,19 @@ function confirmedMeasurement(quantity,unit){
 
 
 const folded=ingredientTextKey;
-const plainWater=/^eau(?:\s+(?:plate|gazeuse|petillante|minerale|du robinet|de source|de cuisson|chaude|froide|tiede|bouillante|filtre(?:e)?|potable|q\.?\s*s\.?|a volonte))*$/;
-const spices=/^(?:paprika|curry|cumin|curcuma|cannelle|muscade|cardamome|coriandre en (?:grains|poudre)|safran|sumac|carvi|fenugrec|quatre epices|cinq epices|garam masala|ras el hanout|melange d['’]epices|epices|piment d['’]espelette|pimenton|girofle)(?:[\s,.-]|$)/;
+const plainWater=/^eau(?:\s+(?:plate|gazeuse|petillante|minerale|du robinet|de source|de cuisson|pour (?:la )?cuisson|chaude|froide|tiede|bouillante|filtre(?:e)?|potable|q\.?\s*s\.?|a volonte))*$/;
+const spices=/^(?:paprika|curry|cumin|curcuma|cannelle|muscade|cardamome|coriandre en (?:grains|poudre)|safran|sumac|carvi|fenugrec|quatre epices|cinq epices|garam masala|ras el hanout|melanges? (?:d['’] ?)?epices|epices|piment d['’]espelette|pimenton|girofle)(?:[\s,.-]|$)/;
 const aromatics=/^(?:persil|ciboulette|origan|thym|romarin|basilic|aneth|estragon|sauge|laurier|menthe|coriandre|marjolaine|sarriette|cerfeuil|ail|oignons?|gingembre|piments?|herbes)(?:\s|$)/;
-const dried=/\b(?:seche(?:e)?s?|deshydrate(?:e)?s?|lyophilise(?:e)?s?|moulu(?:e)?s?|en poudre)\b/;
+const dried=/\b(?:secs?|seche(?:e)?s?|deshydrate(?:e)?s?|lyophilise(?:e)?s?|moulu(?:e)?s?|en (?:poudre|flocons))\b/;
 const fresh=/\b(?:frais|fraiches?)\b/;
 function excludeFromMenuCourses({head,qualifiers}){
- const name=folded(head).replace(/\((?:s|es)\)/g,'')
+ const name=folded(head).replace(/\((?:s|es)\)/g,'').replace(trailingRatio,'')
   .replace(/^(?:(?:\d+(?:[,.]\d+)?(?:\s*\/\s*\d+)?|[¼½¾⅓⅔⅛]|une?|quelques)\s*)/,'')
   .replace(/^(?:(?:petite?s?\s+)?pincees?|bou\.|(?:c\.?|cuilleres?)\s*a\s*(?:cafe|soupe))\s*/,'')
+  .replace(/^(?:verres?|tasses?|bols?|volumes?|parts?)\s+(?=de\s+|d['’])/,'')
   .replace(/^(?:(?:de|du|des)\s+|d['’])/,'').trim();
- const modifiers=qualifiers.map(folded).join(' '),description=(name+' '+modifiers).trim().replace(/[,;:.]+$/,'');
- if(plainWater.test(description)||/^(?:sel|poivres?)(?:[\s,.-]|$)/.test(name))return true;
+ const modifiers=qualifiers.map(folded).filter(word=>!cookingRatio.test(word)).join(' '),description=(name+' '+modifiers).trim().replace(/[,;:.]+$/,'');
+ if(plainWater.test(description)||/^(?:(?:gros |fleur de )?sel|poivres?)(?:[\s,.-]|$)/.test(name))return true;
  if(/\b(?:sauce|pate|creme|marinade|plat|soupe)\b/.test(name))return false;
  if(!fresh.test(description)&&(spices.test(name)||
   /^(?:graines?|poudre|clous?) de (?:cumin|coriandre|carvi|girofle|muscade|cannelle|cardamome|fenugrec)\b/.test(name)))return true;

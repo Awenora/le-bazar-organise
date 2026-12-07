@@ -16,12 +16,27 @@ function recipeIngredient(item,tools){
  return ingredientName(item.name||item.text,tools);
 }
 const currentProduct=p=>root.BazarCatalogueFamille.selectable(p);
+function inheritedCatalogueNames(d,catalogue,byId){
+ const links=new Map();
+ const remember=(id,card)=>{
+  if(!id||!currentProduct(card)||currentProduct(byId.get(id)))return;
+  if(!links.has(id))links.set(id,new Set());
+  links.get(id).add(card.id);
+ };
+ for(const owner of catalogue)if(owner.commercialEquivalentId)remember(owner.id,byId.get(owner.commercialEquivalentId));
+ for(const row of d.inventory?.items||[])if(currentProduct(byId.get(row.commercialCatalogId)))remember(row.catalogId,officialStock(d,row));
+ return [...links].flatMap(([id,targets])=>{
+  const owner=byId.get(id);
+  return owner&&owner.active!==false&&targets.size===1?[{target:[...targets][0],names:[owner.name,...String(owner.aliases||'').split(/[,;\n]/)]}]:[];
+ });
+}
 function matchingIngredientProducts(d,item,tools){
  const commercial=root.BazarCommercialCourses;
  if(commercial){
   const scope=productReadIndex(d),catalogue=d.shoppingCatalog||[];
   const byId=scope?.ids||new Map(catalogue.map(product=>[product.id,product]));
-  const index=scope?(scope.commercial??=commercial.index(catalogue)):commercial.index(catalogue);
+  const build=()=>commercial.index(catalogue,inheritedCatalogueNames(d,catalogue,byId));
+  const index=scope?(scope.commercial??=build()):build();
   const names=[...new Set((item.uses||[]).map(use=>use.ingredientName||use.originalText||use.text).filter(Boolean))];
   if(!names.length)names.push(item.text||item.name||'');
   const matches=names.map(name=>commercial.candidates(name,index));
