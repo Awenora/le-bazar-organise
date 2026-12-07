@@ -110,6 +110,30 @@ const species=['boeuf','porc','poulet','veau','dinde','agneau','mouton','canard'
 const groundTerms=new Set(['steak','viande','hache',...species]);
 const ingredientWords=text=>key(text).split(' ').filter(Boolean).map(word=>forms.get(word)||word);
 const phraseKey=text=>[...ingredientWords(text)].sort().join(' ');
+const namedSize=/[\s(–—-]+(\d+(?:[,.]\d+)?\s*(?:mg|kg|g|ml|cl|dl|l))\)?$/i;
+const labelWithoutSize=value=>String(value??'').replace(namedSize,'').trim();
+function packageMeasure(product){
+ const fields=root.BazarCatalogueFamille.commercialFields(product);
+ const parse=root.BazarCatalogueFamille.packSize;
+ const sizes=[fields.purchasePack,parse(fields.purchaseFormat),parse(String(fields.name??'').match(namedSize)?.[1])].flatMap(pack=>{
+  const measure=pack&&measureOf(pack.unit);
+  return measure&&pack.quantity>0?[measure[0]+':'+(measure[1]*pack.quantity)]:[];
+ });
+ return sizes.length&&new Set(sizes).size===1?sizes[0]:null;
+}
+function historicalEquivalent(owner,catalogue){
+ const model=root.BazarCatalogueFamille;
+ if(owner?.catalogueSection!=='historical')return null;
+ const size=packageMeasure(owner);
+ if(!size)return null;
+ const phrase=phraseKey(labelWithoutSize(owner.name));
+ const matches=catalogue.filter(product=>model.selectable(product)&&packageMeasure(product)===size&&
+  (!owner.store||!product.store||normal(owner.store)===normal(product.store))&&
+  (!owner.brand||!product.brand||normal(owner.brand)===normal(product.brand))&&
+  (!owner.purchaseUnit||!product.purchaseUnit||unitKey(owner.purchaseUnit)===unitKey(product.purchaseUnit))&&
+  [product.name,...String(product.aliases||'').split(/[,;\n]/)].some(term=>phraseKey(labelWithoutSize(term))===phrase));
+ return matches.length===1?matches[0]:null;
+}
 function groundSpecies(text){
  const words=ingredientWords(text);
  if(!words.includes('hache')||!words.every(word=>groundTerms.has(word)))return null;
@@ -165,9 +189,11 @@ function freshAisle(text){
  const words=folded(text).replace(/[-’']/g,' ').replace(/\s+/g,' ').trim();
  if(/\b(?:surgel\w*|congel\w*|conserv\w*|cuisin\w*|precuit\w*|cuit\w*|pane\w*|fum\w*|sech\w*|sauce|bouillon|nuggets|cordon\w*|jambon|lardons?|saucissons?|bacon|charcuterie|roti cuit|reste\w*)\b/.test(words))return '';
  const animal='(?:boeuf|porc|veau|agneau|mouton|poulet|dinde|canard|lapin|viande)';
- const cut='(?:aiguillette|bavette|blanc|brochette|cote|cotelette|cuisse|epaule|escalope|gigot|jarret|emince|entrecote|filet|hach[ei]|magret|medaillon|osso bucco|paupiette|pilon|rumsteck|r[oô]ti|saut[eé]|steak|tournedos|tranche)s?';
+ const cut='(?:aiguillette|bavette|blanc|brochette|cote|cotelette|cuisse|epaule|escalope|gigot|jarret|emince|entrecote|filet|hach[ei]|magret|medaillon|osso bucco|paupiette|paleron|macreuse|gite|pilon|rumsteck|r[oô]ti|saut[eé]|steak|tournedos|tranche)s?';
+ const beefCut='(?:paleron|macreuse|gite|jumeau|tende de tranche|plat de cotes?|merlan de boeuf|onglet|hampe|faux filet|basse cote|tendron)s?';
  const specific=new RegExp('^'+cut+'(?: de| d| du)? '+animal+'(?:\\s|$)');
- return specific.test(words)||new RegExp('^'+animal+'(?:$| (?:hach[ee]e?s?|cru[e]?s?|frais|fraiches?|fermier|entier[e]?|en (?:morceaux|cubes|des|tranches)))').test(words)||
+ const namedBeefCut=new RegExp('^(?:boeuf )?'+beefCut+'(?:\\s|,|/|$)');
+ return specific.test(words)||namedBeefCut.test(words)||new RegExp('^'+animal+'(?:$| (?:hach[ee]e?s?|cru[e]?s?|frais|fraiches?|fermier|entier[e]?|en (?:morceaux|cubes|des|tranches)|'+cut+'(?:\\s|,|/|$)))').test(words)||
   /^(?:biftecks?|steaks? hach[eé]s?|entrecotes?|rumstecks?|tournedos)(?:\s|$)/.test(words)?'Viandes':'';
 }
 function freshMatches(product,wanted){
@@ -232,6 +258,17 @@ function compatibleProducts({head,qualifiers},{terms,entries}){
 }
 function describe(product){const p=root.BazarCatalogueFamille?.commercialFields(product||{})||product||{};return {...p,pack:p.purchaseFormat||p.pack||'',format:p.purchaseUnit||p.format||'',aisle:p.family||p.aisle||''};}
 function index(products){return catalogueIndex(products.filter(root.BazarCatalogueFamille.selectable).map(describe));}
-function candidates(ingredient,catalogue){const readings=root.BazarRecipeMeasures.ingredientAlternatives(ingredient);const matches=readings.map(p=>compatibleProducts(p,catalogue)).filter(m=>!m.requiresChoice);return [...new Map(matches.flatMap(m=>m.products).map(p=>[p.id,p])).values()];}
-const api={unitKey,unitCapacity,stockIncrement,commercialUnit,purchaseUnit,describe,index,candidates,freshIngredient,isFreshProduce,freshAisle,groundSpecies};root.BazarCommercialCourses=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+function candidates(ingredient,catalogue){
+ const readings=root.BazarRecipeMeasures.ingredientAlternatives(ingredient);
+ const matches=readings.flatMap(reading=>{
+  const size=reading.head.match(namedSize)?.[1];
+  const result=compatibleProducts(size?{...reading,head:labelWithoutSize(reading.head)}:reading,catalogue);
+  if(result.requiresChoice)return [];
+  if(!size)return result.products;
+  const expected=packageMeasure({purchaseFormat:size});
+  return expected?result.products.filter(product=>packageMeasure(product)===expected):[];
+ });
+ return [...new Map(matches.map(p=>[p.id,p])).values()];
+}
+const api={unitKey,unitCapacity,stockIncrement,commercialUnit,purchaseUnit,describe,index,candidates,historicalEquivalent,freshIngredient,isFreshProduce,freshAisle,groundSpecies};root.BazarCommercialCourses=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

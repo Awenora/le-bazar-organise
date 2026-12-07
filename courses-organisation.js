@@ -75,7 +75,7 @@
   const product=productOf(item),automatic=!!item.automaticRestock;
   const initialStore=store||storeOf(item);
   const choices=[...new Set([...stores,...(initialStore&&initialStore!=='À affecter'?[initialStore]:[])])];
-  const initialRayon=rayon||familyOf(item);
+  const initialRayon=rayon||(automatic?familyShop.routeFor(data,item,stockTools).family:familyOf(item));
   const key=product?'catalog:'+product.id:null;
   const remembered=key&&data.shoppingProductRoutes?.[key]?.confirmed;
   modal('<h2>Classer · '+esc(item.name)+'</h2><form id="courseClassifyForm"><label class="field">Magasin<select name="store" required>'+option('','Choisir…')+choices.map(s=>option(s)).join('')+'</select></label>'+rayonInput(['Magasin à choisir','Sans catégorie','Restock'].includes(initialRayon)?'':initialRayon)+(automatic?'<p>Ce classement sera aussi utilisé pour les prochains achats Restock.</p>':'<label><input type="checkbox" name="remember"> Mémoriser le magasin et le rayon</label>')+(remembered&&!automatic?'<label><input type="checkbox" name="forget"> Retirer ce classement mémorisé</label>':'')+actions('Enregistrer')+'</form>');

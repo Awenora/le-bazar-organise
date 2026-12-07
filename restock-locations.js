@@ -10,7 +10,7 @@
  }
  const oldStore=storeOf,oldFamily=familyOf;
  storeOf=function(item){if(!isAuto(item))return oldStore(item);if(item.identity)return destination(item).store||'Autres';return savedIdentity(item)?.[1]||oldStore(item);};
- familyOf=function(item){if(!isAuto(item))return oldFamily(item);if(item.identity)return destination(item).family||'Restock';return savedIdentity(item)?.[2]||oldFamily(item);};
+ familyOf=function(item){if(!isAuto(item))return oldFamily(item);if(item.identity)return 'Restock';return savedIdentity(item)?.[2]||oldFamily(item);};
  const storesGroup='courses-categories-restock-stores',oldProducts='courses-products-Autres|Restock',productPrefix='courses-products-restock-store|';
  const previousConfig=sharedConfig;sharedConfig=function(group){const cfg=previousConfig(group);if(group.entry.id.startsWith(productPrefix)){
    const inherited=previousConfig({...group,entry:{...group.entry,id:oldProducts}});

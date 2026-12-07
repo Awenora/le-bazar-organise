@@ -133,6 +133,10 @@ function officialPurchase(d,item,tools=root.BazarStockTools){
   const owner=(d.shoppingCatalog||[]).find(p=>p.id===item.automaticRestock.catalogId);
   return officialOwner(d,owner);
  }
+ if(item.replacementTarget?.startsWith('catalog:')){
+  const owner=(d.shoppingCatalog||[]).find(p=>p.id===item.replacementTarget.slice(8));
+  return root.BazarIngredientReplacements?.catalogueTarget(d,owner)||officialOwner(d,owner);
+ }
  const product=productFor(d,item,tools);
  if(item.manual&&!product)return null;
  return officialOwner(d,product);

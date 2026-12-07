@@ -26,11 +26,16 @@ function collect(data,start,end,tools,asOf){
     if(alternatives.length&&alternatives.every(p=>p.optional||root.BazarRecipeMeasures.excludeFromMenuCourses(p)))continue;
     const p=measured(text,tools);
     const reference=Number(r.portions),selected=Number(meal.portions),portions=Number.isFinite(selected)&&selected>0?selected:reference,quantity=p.quantity===null?null:Number.isFinite(reference)&&reference>0&&Number.isFinite(portions)&&portions>0?p.quantity*portions/reference:p.quantity;
-    const replacement=root.BazarIngredientReplacements?.apply(data,r.id,text,quantity,p.unit,tools,mealRule);
+    const from=replacementRule?.from;
+    const inferredCount=p.quantity===null&&!p.unit&&alternatives.length===1&&tools.unitInfo(from?.unit||'')[0]==='count'
+     ?alternatives[0].originalQuantity:null;
+    const scale=Number.isFinite(reference)&&reference>0&&Number.isFinite(portions)&&portions>0?portions/reference:1;
+    const replacement=root.BazarIngredientReplacements?.apply(data,r.id,text,quantity,p.unit,tools,mealRule,
+     Number.isFinite(inferredCount)?inferredCount*scale:null);
     const mapped=replacement&&!replacement.issue;
     const actualText=mapped?replacement.quantity+' '+replacement.unit+' '+replacement.name:text;
     const actualKey=mapped?key+'::produit:'+replacement.targetKey:replacement?.issue?key+'::a-verifier:'+r.id:key;
-    if(!rows.has(actualKey))rows.set(actualKey,{key:actualKey,baseKey:key,text:actualText,uses:[],...(mapped?{replacementTarget:replacement.targetKey,replacementName:replacement.name,replacementStockIds:replacement.stockIds,replacementPurchasePack:replacement.purchasePack,replacementPurchaseUnit:replacement.purchaseUnit,replacementPurchaseFormat:replacement.purchaseFormat,replacementBrand:replacement.brand,replacementStore:replacement.store,replacementFamily:replacement.family}:{}),...(replacement?.issue?{replacementIssue:replacement.issue}:{})});
+    if(!rows.has(actualKey))rows.set(actualKey,{key:actualKey,baseKey:key,text:actualText,uses:[],...(mapped?{replacementTarget:replacement.targetKey,replacementIdentityUnit:replacement.identityUnit,replacementName:replacement.name,replacementStockIds:replacement.stockIds,replacementPurchasePack:replacement.purchasePack,replacementPurchaseUnit:replacement.purchaseUnit,replacementPurchaseFormat:replacement.purchaseFormat,replacementBrand:replacement.brand,replacementStore:replacement.store,replacementFamily:replacement.family}:{}),...(replacement?.issue?{replacementIssue:replacement.issue}:{})});
     rows.get(actualKey).uses.push({date,slot,name:r.name,recipeId:r.id,portions,referencePortions:r.portions,text:actualText,originalText:text,purchaseCount:mapped?replacement.purchaseCount:null,quantity:mapped?replacement.quantity:quantity,unit:mapped?replacement.unit:p.unit,ingredientName:mapped?replacement.name:p.name});
    }
   }
@@ -47,7 +52,7 @@ function aggregate(rows,{tools,storeOf,familyOf}){
  const groups=new Map();
  for(const item of rows){
   const p=item.manual?tools.parseIngredient(item.text):measured(item.text,tools),dimension=tools.unitInfo(p.unit)[0];
-  const product=item.replacementTarget?'replacement:'+item.replacementTarget+'|'+dimension:item.replacementIssue?'uncertain:'+item.key:p.quantity===null?'text:'+tools.key(item.text):p.normalized+'|'+dimension;
+  const product=item.replacementTarget?'replacement:'+item.replacementTarget+'|'+(item.replacementIdentityUnit!=null?tools.unitInfo(item.replacementIdentityUnit)[0]:dimension):item.replacementIssue?'uncertain:'+item.key:p.quantity===null?'text:'+tools.key(item.text):p.normalized+'|'+dimension;
   const store=storeOf(item),family=familyOf(item);
   const identity=JSON.stringify([item.manual?'manual:'+item.key:product,store,family]);
   if(!groups.has(identity))groups.set(identity,{...item,identity,product,store,family,name:p.name,unit:p.unit,required:0,known:p.quantity!==null,uses:[],sourceKeys:[],baseKeys:[],texts:[]});
