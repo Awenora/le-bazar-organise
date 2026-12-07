@@ -38,6 +38,71 @@ function comparableMeasure(option){
 function stockMeasures(row){
  return new Set([row?.packSize,packSize(row?.format),packSize(row?.unit)].map(comparableMeasure).filter(Boolean));
 }
+function selectable(p){
+ return !!p&&p.active!==false&&!p.commercialEquivalentId&&p.catalogueSection==='commercial'&&
+  (['excel','manuel'].includes(p.catalogueOrigin)||verified(p));
+}
+const officialFields=['name','brand','store','family','aliases','purchaseFormat','purchaseUnit','purchasePack','commercialReference','commercialUrl'];
+function prepareCommercialCatalogue(data,officialRows){
+ const rows=new Map(officialRows.map(row=>[row.id,row]));
+ const cards=new Map((data.shoppingCatalog||[]).map(card=>[card.id,card]));
+ if(rows.size!==officialRows.length||[...rows.keys()].some(id=>!cards.has(id)))throw Error('Identifiants du catalogue Excel à vérifier.');
+ const updates=new Map(officialRows.map(row=>[row.id,commercialFields(productFields(row))]));
+ const products=(data.shoppingCatalog||[]).map(card=>{
+  if(!rows.has(card.id)){
+   const current=commercialCard(card);
+   if(current.catalogueOrigin&&selectable(current))return current;
+   // An old reference flag alone does not establish a commercial origin.
+   if(current.catalogueSection==='commercial'&&current.catalogueReference&&!current.commercialEquivalentId&&
+    current.store&&current.purchaseUnit&&(current.commercialUrl||current.commercialReference)){
+    return {...current,catalogueOrigin:'manuel'};
+   }
+   return card;
+  }
+  const current={...card,catalogueOrigin:'excel',catalogueSection:'commercial',catalogueReference:true};
+  delete current.commercialEquivalentId;
+  for(const field of officialFields){
+   if(Object.hasOwn(updates.get(card.id),field))current[field]=updates.get(card.id)[field];
+   else delete current[field];
+  }
+  return current;
+ });
+ return products;
+}
+const activationFields={
+ catalogue:new Set([...officialFields,'catalogueOrigin','catalogueSection','catalogueReference','commercialEquivalentId']),
+ stock:new Set(['name','legacyStockName','catalogId','commercialCatalogId','stockCountReview'])
+};
+function planActivation(data,source){
+ if(source?.kind!=='bazar-commercial-activation'||source.version!==1||!Array.isArray(source.records)||source.records.length>2000)throw Error('Dossier d’activation non reconnu.');
+ const inventory={catalogue:new Map((data.shoppingCatalog||[]).map(row=>[row.id,row])),stock:new Map((data.inventory?.items||[]).map(row=>[row.id,row]))};
+ const equal=(a,b)=>JSON.stringify(a,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(key=>[key,v[key]])):v)===
+  JSON.stringify(b,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(key=>[key,v[key]])):v);
+ const edits=[],conflicts=[],seen=new Set();
+ for(const entry of source.records){
+  const fields=activationFields[entry.group];
+  if(!(fields instanceof Set)||typeof entry.id!=='string'||!Array.isArray(entry.fields))throw Error('Ligne d’activation invalide.');
+  const row=inventory[entry.group].get(entry.id);
+  if(!row){conflicts.push(entry.id);continue;}
+  for(const field of entry.fields){
+   const key=entry.group+':'+entry.id+':'+field.key;
+   if(!fields.has(field.key)||seen.has(key))throw Error('Champ d’activation inattendu.');
+   seen.add(key);
+   if(equal(row[field.key],field.after))continue;
+   if(!equal(row[field.key],field.before)){conflicts.push(row.name);continue;}
+   edits.push({group:entry.group,row,key:field.key,after:field.after});
+  }
+ }
+ return {edits,conflicts:[...new Set(conflicts)]};
+}
+function applyActivation(data,source){
+ const plan=planActivation(data,source);
+ if(plan.conflicts.length)throw Error('Des fiches ont changé. Actualise le rapprochement avant de continuer.');
+ for(const {row,key,after} of plan.edits){
+  if(after===undefined)delete row[key];else row[key]=structuredClone(after);
+ }
+ return plan.edits.length;
+}
 function sameStockPackage(row,product,format){
  const p=product&&commercialFields(product),recorded=stockMeasures(row);
  if(recorded.size>1)return false;
@@ -112,7 +177,7 @@ function saveCard(data,card,previous){
   products[index]={...card,catalogueSection:'historical',commercialEquivalentId:target.id};
   return;
  }
- if(!current||current.active===false||['name','brand','store','purchaseFormat','purchaseUnit','commercialReference','commercialUrl'].some(field=>text(card[field])!==text(current[field])))validateProduct(products,card);
+ if(!current||current.active===false||['name','brand','store','purchaseFormat','purchaseUnit','commercialReference','commercialUrl'].some(field=>text(card[field])!==text(current[field])))validateProduct(selectable(card)?products.filter(p=>selectable({...p,active:true})):products,card);
  if(index<0)products.push(card);else products[index]=card;
  if(current&&(current.store!==card.store||current.family!==card.family)){
   data.shoppingProductRoutes??={};
@@ -121,8 +186,8 @@ function saveCard(data,card,previous){
   if(route)data.shoppingProductRoutes[key]={...route,store:card.store,family:card.family};
  }
 }
-function plan(data,rows,{updateLinked=false,linkStock=false,choices={}}={}){
- const products=data.shoppingCatalog||[],inventory=data.inventory?.items||[],changes=[],pending=[],linked=new Set(),source=new Set();
+function plan(data,rows,{updateLinked=false,linkStock=false,commercialOnly=false,choices={}}={}){
+ const all=data.shoppingCatalog||[],products=commercialOnly?all.filter(selectable):all,inventory=data.inventory?.items||[],changes=[],pending=[],linked=new Set(),source=new Set();
  if(!rows.length)throw Error('Le catalogue est vide.');
  for(const [rowIndex,row] of rows.entries()){
   if(!text(row.name))throw Error('Nom manquant dans le catalogue.');
@@ -130,6 +195,9 @@ function plan(data,rows,{updateLinked=false,linkStock=false,choices={}}={}){
   const rowKey=external||[incoming.name,incoming.brand,incoming.purchaseFormat,incoming.store].map(key).join('|');
   if(source.has(rowKey))throw Error('Doublon dans le catalogue : '+row.name);source.add(rowKey);
   let target=external&&products.find(p=>p.id===external||p.sourceCatalogueId===external);
+  if(commercialOnly&&!target&&external&&all.some(p=>p.id===external||p.sourceCatalogueId===external)){
+   pending.push({rowIndex,name:row.name,reason:'Identifiant d’une ancienne fiche conservée en archive'});continue;
+  }
   let anchored=Boolean(target);
   const choice=choices[rowIndex];
   if(!target){
@@ -148,6 +216,7 @@ function plan(data,rows,{updateLinked=false,linkStock=false,choices={}}={}){
   if(target)linked.add(target.id);
   if(external&&(!target||external!==card.id)&&!card.sourceCatalogueId)card.sourceCatalogueId=external;
   if(!target||!anchored&&external)card.catalogueReference=true;
+  if(commercialOnly&&!target)Object.assign(card,{catalogueOrigin:'excel',catalogueSection:'commercial'});
   for(const [field,value] of Object.entries(incoming)){
    if(field==='aliases'){card.aliases=[...new Set([...aliases(card.aliases),...aliases(value)])].join(', ');continue;}
    if(field==='catalogueRestock'&&Object.values(value).every(v=>v===null||v===''||v===false)&&card[field])continue;
@@ -265,5 +334,5 @@ function setStockCount(row,quantity,product){
  if(details.purchaseFormat)row.format=details.purchaseFormat;
  if(details.purchasePack)row.packSize=structuredClone(details.purchasePack);
 }
-const api={plan,apply,packSize,reconciliation,reconcile,followup,integrate,bridgeVersion,excelRow,saveCard,productFields,sameStockPackage,conflictingStockMeasurement:row=>stockMeasures(row).size>1,commercialFields,verified,stockUnit,setStockCount,key};root.BazarCatalogueFamille=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={selectable,prepareCommercialCatalogue,planActivation,applyActivation,plan,apply,packSize,reconciliation,reconcile,followup,integrate,bridgeVersion,excelRow,saveCard,productFields,sameStockPackage,conflictingStockMeasurement:row=>stockMeasures(row).size>1,commercialFields,verified,stockUnit,setStockCount,key};root.BazarCatalogueFamille=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

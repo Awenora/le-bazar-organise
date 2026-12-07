@@ -36,7 +36,7 @@
    const candidates=model.matches(data,item).filter(r=>tables.some(t=>t.id===r.tableId));
    if(candidates.length===1)select.value='stock:'+candidates[0].id;
    else if(!candidates.length){
-    const product=familyShop.productFor(data,item,stockTools);
+    const product=model.productOf(data,item);
     const known=tables.filter(t=>product?.defaultTable&&familyShop.norm(t.name)===familyShop.norm(product.defaultTable)&&
      (!product.defaultPlace||places.some(p=>p.id===t.locationId&&familyShop.norm(p.name)===familyShop.norm(product.defaultPlace))));
     if(known.length===1)select.value='table:'+known[0].id;
@@ -45,7 +45,7 @@
     const row=select.value.startsWith('stock:')?data.inventory.items.find(r=>r.id===select.value.slice(6)):null;
     const defaults=model.defaults(data,item,row),quantity=field.querySelector('[data-checkout-quantity]'),unit=field.querySelector('[data-checkout-unit]');
     quantity.value=defaults.quantity??'';unit.value=defaults.unit;
-    unit.readOnly=!!(row&&BazarPurchaseStock.unitOf(row));
+    unit.readOnly=!!defaults.unit&&!!(row||model.productOf(data,item));
     const current=field.querySelector('[data-checkout-current]'),unknown=!!row&&!Number.isFinite(row.quantity);
     current.required=unknown;current.value='';field.querySelector('[data-checkout-current-label]').hidden=!unknown;
    }
@@ -96,11 +96,11 @@
   button.textContent='À vérifier ('+items.length+')';
   button.onclick=()=>{
    familyModal('<h2>À vérifier</h2>'+items.map((item,index)=>'<details><summary>'+esc(item.name)+'</summary><p>'+esc(item.courseNote||'Quantité à préciser.')+
-    '</p><button type="button" data-course-review="'+index+'">'+(index>=needs.length?'Fiche produit':'Vérifier le produit')+'</button></details>').join('')+
+    '</p><button type="button" data-course-review="'+index+'">'+(index>=needs.length?(item.catalogId?'Fiche produit':'Voir le Stock'):'Vérifier le produit')+'</button></details>').join('')+
     '<button data-family-close>Fermer</button>');
    document.querySelectorAll('[data-course-review]').forEach(control=>control.onclick=()=>{
     const index=Number(control.dataset.courseReview),item=items[index];
-    if(index>=needs.length){window.BazarCataloguePage.edit(item.catalogId);return;}
+    if(index>=needs.length){if(item.catalogId)window.BazarCataloguePage.edit(item.catalogId);else{familyClose();document.querySelector('#globalNav [data-page="Réserves"]')?.click();}return;}
     window.BazarCourseUI.correct(item);
    });
   };

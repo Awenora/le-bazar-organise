@@ -11,7 +11,7 @@ const fields={
 const products=()=>data.shoppingCatalog||[];
 const read=id=>products().find(p=>p.id===id);
 const active=()=>products().filter(p=>p.active!==false);
-const visible=()=>active().filter(p=>(p.catalogueSection||'commercial')===state.section);
+const visible=()=>state.section==='commercial'?active().filter(model.selectable):active().filter(p=>p.catalogueSection===state.section);
 const sorted=items=>[...new Set(items.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr',{sensitivity:'base',numeric:true}));
 const options=values=>sorted(values).map(v=>'<option value="'+esc(v)+'"></option>').join('');
 const rooms=()=>familyState().locations.map(l=>[l,stockRoomLocationPresentation(l).name]);
@@ -108,6 +108,7 @@ function edit(id){
   const values=new FormData(form);let card={...p,id:p?.id||crypto.randomUUID(),catalogueReference:true};
   for(const key of Object.keys(fields))card[key]=String(values.get(key)||'').trim();
   card=model.commercialFields(card);
+  card.catalogueOrigin=p?.catalogueOrigin||'manuel';
   card.aliases=[...new Set(card.aliases.split(/[,;\n]/).map(s=>s.trim()).filter(Boolean))].join(', ');
   card.storeConfirmed=!!card.store;
   if(card.purchaseFormat!==p?.purchaseFormat){
@@ -123,7 +124,6 @@ function edit(id){
      unit:c?.unit||window.BazarCommercialCourses.purchaseUnit(window.BazarCommercialCourses.describe(card))});
    }
    model.saveCard(data,card,p);
-   model.reconcile(data);
   },false))finish();
  };
 }
@@ -149,13 +149,27 @@ function importFile(){
    if(/\.json$/i.test(file.name)){
     if(file.size>2*1024*1024)throw Error('Le dossier dépasse 2 Mo.');
     const source=JSON.parse(await file.text());
-    if(input.isConnected&&$('#dialog').open)previewReconciliation(source);
+    if(input.isConnected&&$('#dialog').open){if(source?.kind==='bazar-commercial-activation')previewActivation(source);else previewReconciliation(source);}
     return;
    }
    const {readExcel}=await import('./catalogue-familial-excel.mjs');
    const {rows}=await readExcel(file);
    if(input.isConnected&&$('#dialog').open)preview(rows,file.name);
   }catch(error){if(feedback.isConnected)feedback.textContent=error.message;}
+ };
+}
+function previewActivation(source){
+ const plan=model.planActivation(data,source);
+ const products=new Set(plan.edits.filter(edit=>edit.group==='catalogue').map(edit=>edit.row.id));
+ const stock=new Set(plan.edits.filter(edit=>edit.group==='stock').map(edit=>edit.row.id));
+ familyModal(heading('Activer le catalogue et ses liaisons',close)+'<p>'+products.size+' fiches catalogue et '+stock.size+' lignes de Stock à mettre à jour. Les comptages et rangements sont conservés.</p>'+
+  (plan.conflicts.length?'<p>'+esc(plan.conflicts.join(', '))+' ont changé depuis la préparation.</p>':'')+
+  '<button type="button" id="catalogue-apply-activation" '+(plan.conflicts.length||!plan.edits.length?'disabled':'')+'>Appliquer les liaisons validées</button>');
+ $('#catalogue-apply-activation').onclick=()=>{
+  if(window.BazarCloud?.engine.state.conflicts.length){toast('Vérifie la synchronisation familiale avant de continuer.');return;}
+  if(familyCommit(()=>{model.applyActivation(data,source);familyShop.invalidateProductReadCache();},false)){
+   finish();toast('Catalogue activé. Synchronisation familiale en cours.');
+  }
  };
 }
 function previewReconciliation(source){
@@ -174,30 +188,28 @@ function previewReconciliation(source){
  };
 }
 function preview(rows,name,choices={}){
- const plan=model.plan(data,rows,{updateLinked:true,choices});
+ const plan=model.plan(data,rows,{updateLinked:true,commercialOnly:true,choices});
  const added=plan.changes.filter(c=>!c.previous).length;
  const changes=plan.changes.map(c=>'<div><strong>'+esc(c.card.name)+'</strong><span>'+esc(c.previous?'Fiche complétée':'Nouvelle référence')+'</span></div>').join('');
  const pending=plan.pending.map(p=>'<label>'+esc(p.name)+' · '+esc(p.reason)+(p.candidates?'<select data-catalogue-choice="'+p.rowIndex+'"><option value="">Laisser en attente</option>'+
   p.candidates.map(id=>read(id)).filter(Boolean).map(p=>'<option value="'+esc(p.id)+'">'+esc([p.name,p.brand,p.purchaseFormat,p.store].filter(Boolean).join(' · '))+'</option>').join('')+
   '<option value="new">Créer une référence distincte</option></select>':'')+'</label>').join('');
- const draft=structuredClone(data);model.apply(draft,plan);const linked=model.reconciliation(draft).links.length;
- familyModal(heading('Vérifier l’import',close)+'<p>'+esc(name)+' · '+added+' ajouts · '+(plan.changes.length-added)+' modifications · '+linked+' liens possibles avec le Stock</p>'+
+ familyModal(heading('Vérifier l’import',close)+'<p>'+esc(name)+' · '+added+' ajouts · '+(plan.changes.length-added)+' modifications</p>'+
   (pending?'<details><summary>'+plan.pending.length+' rapprochements à vérifier</summary>'+pending+'</details>':'')+
   (changes?'<details><summary>Voir les fiches concernées</summary><div class="catalogue-import-lines">'+changes+'</div></details>':'')+
-  '<p id="catalogue-preview-error" role="status"></p><button id="catalogue-apply" '+(plan.changes.length||linked?'':'disabled')+'>Appliquer l’import</button>');
+  '<p id="catalogue-preview-error" role="status"></p><button id="catalogue-apply" '+(plan.changes.length?'':'disabled')+'>Appliquer l’import</button>');
  $('#dialog').querySelectorAll('[data-catalogue-choice]').forEach(s=>s.onchange=()=>{
   try{preview(rows,name,{...choices,[s.dataset.catalogueChoice]:s.value});}
   catch(error){s.value='';$('#catalogue-preview-error').textContent=error.message;}
  });
  $('#catalogue-apply').onclick=()=>{
   if(familyCommit(()=>{
-   const fresh=model.plan(data,rows,{updateLinked:true,choices});
+   const fresh=model.plan(data,rows,{updateLinked:true,commercialOnly:true,choices});
    const fingerprint=preview=>JSON.stringify(preview.changes.map(c=>[c.previous,{...c.card,id:c.previous?.id||null},c.stockIds]));
    if(fingerprint(fresh)!==fingerprint(plan))throw Error('Le catalogue a changé. Refaire l’aperçu.');
    model.apply(data,fresh);
-   const report=model.reconcile(data);
    const entries=familyState().catalogueImports??=[];
-   entries.push({id:crypto.randomUUID(),name,date:new Date().toISOString(),added,updated:fresh.changes.length-added,linked:report.links.length});
+   entries.push({id:crypto.randomUUID(),name,date:new Date().toISOString(),added,updated:fresh.changes.length-added,linked:0});
   },false)){finish();toast('Catalogue importé.');}
  };
 }

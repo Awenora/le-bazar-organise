@@ -11,7 +11,7 @@ const wrapperUnits = new Map([
 function unitKey(value) {
   const cleaned = value?.trim().toLowerCase() || '';
   const wrapper = /^(pack|lot|paquet|sachet|bo[iî]te|barquette|carton)s?\s+de\s+\d+/.exec(cleaned);
-  return normal(wrapper?.[1] || cleaned).replace(/s$/, '');
+  return normal(wrapper?.[1] || cleaned).replace(/s$/, '').replace(/^aukilo$/,'kg').replace(/^(alapiece|alunite|unite)$/,'piece');
 }
 
 const allowsFraction=unit=>Boolean(measureOf(unitKey(unit)));
@@ -40,7 +40,7 @@ function contents(product) {
 function commercialUnit(product) {
   const format = product.format?.trim() || '';
   const pack = contents(product);
-  if (!pack) return format;
+  if (!pack) return unitKey(format)==='kg'?'kg':unitKey(format)==='piece'?'pièce':format;
   const formatKey = unitKey(format);
   if (formatKey === pack.innerUnit) return 'packs';
   return wrapperUnits.get(formatKey) || 'packs';
@@ -155,6 +155,11 @@ function freshIngredient(text){
  const variant=details.map(value=>value.replace(/s$/,'')).join(' ');
  if(variants&&(!variant||variants.has(variant)))return {family,variant,key:[family,variant].filter(Boolean).join(' ')};
 }
+function isFreshProduce(text){
+ const plain=folded(text).replace(/[-’']/g,' ').replace(/\s+/g,' ').trim();
+ if(/\b(?:surgel\w*|congel\w*|conserv\w*|cuisin\w*|frit\w*|sech\w*|sauce|pulpe|coulis|puree|compote|jus|sirop|vinaigre|boite|bocal)\b/.test(plain))return false;
+ return Boolean(freshIngredient(plain))||/^(?:abricots?|ail|ananas|asperges?|aubergines?|avocats?|bananes?|betteraves?|brocolis?|butternut|celeris?|champignons?|choux?|citrons?|clementines?|concombres?|courges?|courgettes?|echalotes?|endives?|epinards?|fraises?|framboises?|gingembre frais|haricots? verts?|kiwis?|laitues?|maches?|mandarines?|mangues?|melons?|myrtilles?|navets?|nectarines?|oranges?|pamplemousses?|pasteques?|patates? douces?|peches?|petits? pois|poireaux?|poires?|pommes?(?: de terre)?|potimarrons?|potirons?|radis|raisins?|roquette|salades?)(?:\s|$)/.test(plain);
+}
 function freshMatches(product,wanted){
  const aisle=normal(product.aisle);
  if(aisle&&!['fruitsetlegumes','fruitlegumes','legumes','legumesfrais'].includes(aisle))return false;
@@ -216,7 +221,7 @@ function compatibleProducts({head,qualifiers},{terms,entries}){
  return {products:[...candidates.values()],reason:candidates.size?'Plusieurs références possibles':'Produit absent du catalogue'};
 }
 function describe(product){const p=root.BazarCatalogueFamille?.commercialFields(product||{})||product||{};return {...p,pack:p.purchaseFormat||p.pack||'',format:p.purchaseUnit||p.format||'',aisle:p.family||p.aisle||''};}
-function index(products){return catalogueIndex(products.filter(p=>p.active!==false&&!p.commercialEquivalentId&&p.catalogueSection!=='historical').map(describe));}
+function index(products){return catalogueIndex(products.filter(root.BazarCatalogueFamille.selectable).map(describe));}
 function candidates(ingredient,catalogue){const readings=root.BazarRecipeMeasures.ingredientAlternatives(ingredient);const matches=readings.map(p=>compatibleProducts(p,catalogue)).filter(m=>!m.requiresChoice);return [...new Map(matches.flatMap(m=>m.products).map(p=>[p.id,p])).values()];}
-const api={unitKey,unitCapacity,stockIncrement,commercialUnit,purchaseUnit,describe,index,candidates,freshIngredient,groundSpecies};root.BazarCommercialCourses=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={unitKey,unitCapacity,stockIncrement,commercialUnit,purchaseUnit,describe,index,candidates,freshIngredient,isFreshProduce,groundSpecies};root.BazarCommercialCourses=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

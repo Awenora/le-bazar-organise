@@ -4,7 +4,7 @@
  const model=window.BazarCoursesOrganisation;
  const currentWeek=()=>datekey(coursesWeek());
  const stores=['Lidl','Intermarché','Autres'];
- const productOf=item=>familyShop.productFor(data,item,stockTools);
+ const productOf=item=>familyShop.officialPurchase(data,item,stockTools);
  const option=(value,label=value)=>'<option value="'+esc(value)+'">'+esc(label)+'</option>';
  const selected=(item)=>data.shoppingWeeklyDestinations?.[currentWeek()]?.[item.identity];
  const autoStore=item=>familyShop.routeFor(data,{catalogId:item.automaticRestock.catalogId}).store;
@@ -140,7 +140,7 @@
 
  function stockRows(item){
   const product=productOf(item);
-  return product?(data.inventory?.items||[]).filter(row=>productOf(row)?.id===product.id):[];
+  return product?(data.inventory?.items||[]).filter(row=>familyShop.officialStock(data,row)?.id===product.id):[];
  }
  function openStock(item){
   const product=productOf(item),rows=stockRows(item);
@@ -154,10 +154,10 @@
  function correct(item){
   const product=productOf(item),rows=stockRows(item);
   const use=(item.uses||[]).find(u=>u.recipeId&&u.originalText&&recipe(u.recipeId)?.ingredients.includes(u.originalText));
-  const stockUnits=[...new Set(rows.map(BazarPurchaseStock.unitOf).filter(Boolean))];
+  const stockUnits=[...new Set(rows.map(row=>BazarPurchaseStock.unitOf(row,product)).filter(Boolean))];
   const suggestedUnit=stockUnits.length===1?stockUnits[0]:'';
   const stockText=rows.length?rows.map(row=>row.name+' · '+(row.quantity??'à compter')+' '+(row.unit||'(unité à préciser)')).join(' / '):'Aucune ligne de Stock associée';
-  modal('<h2>Corriger · '+esc(item.name)+'</h2><p>'+esc(stockText)+'</p><form id="courseCorrectForm"><label class="field">Nom du produit<input name="name" required maxlength="180" value="'+esc(product?.name||item.name)+'"></label><label class="field">Unité d’achat<input name="unit" maxlength="40" value="'+esc(product?.purchaseUnit||suggestedUnit||item.purchaseDisplay?.unit||item.unit||'')+'" placeholder="paquet, boîte, g…"></label><label class="field">Contenu d’un conditionnement<input name="format" maxlength="40" value="'+esc(product?.purchaseFormat||'')+'" placeholder="Ex. 400 g"></label>'+(use?'<button type="button" id="courseChooseProduct">Associer un produit pour '+esc(recipe(use.recipeId).name)+'</button>':'')+(rows.length?'<button type="button" id="courseOpenStock">Corriger la ligne de Stock</button>':'')+actions('Enregistrer')+'</form>');
+  modal('<h2>Corriger · '+esc(item.name)+'</h2><p>'+esc(stockText)+'</p><form id="courseCorrectForm"><label class="field">Nom du produit<input name="name" required maxlength="180" value="'+esc(product?.name||item.name)+'"></label><label class="field">Unité d’achat<input name="unit" maxlength="40" value="'+esc(window.BazarCatalogueFamille.stockUnit(product)||suggestedUnit||item.purchaseDisplay?.unit||item.unit||'')+'" placeholder="paquet, boîte, g…"></label><label class="field">Contenu d’un conditionnement<input name="format" maxlength="40" value="'+esc(product?.purchaseFormat||'')+'" placeholder="Ex. 400 g"></label>'+(use?'<button type="button" id="courseChooseProduct">Associer un produit pour '+esc(recipe(use.recipeId).name)+'</button>':'')+(rows.length?'<button type="button" id="courseOpenStock">Corriger la ligne de Stock</button>':'')+actions('Enregistrer')+'</form>');
   bindCancel();
   if(use)$('#courseChooseProduct').onclick=()=>habitualChoiceDialog(item);
   if(rows.length)$('#courseOpenStock').onclick=()=>openStock(item);
@@ -167,14 +167,12 @@
    applyAndClose(()=>{
     if(!name||!unit)throw Error('Indique le nom du produit et son unité d’achat.');
     const pack=format?stockPacks.parseFormat(format):null;
-    if(format&&!pack)throw Error('Indique un contenu mesurable, par exemple 400 g ou 1 L.');
+    if(!product&&format)throw Error('Utilise une fiche du Catalogue pour renseigner un conditionnement.');
     if(product){
-     if(name!==product.name){
-      product.aliases=[...new Set([...String(product.aliases||'').split(',').map(s=>s.trim()).filter(Boolean),product.name])].join(', ');
-      product.name=name;
-     }
-     product.purchaseUnit=unit;product.purchaseFormat=format;
-     if(pack)product.purchasePack=pack;else delete product.purchasePack;
+     const model=window.BazarCatalogueFamille,card={...product,name,purchaseUnit:unit,purchaseFormat:format};
+     if(name!==product.name)card.aliases=[...new Set([...String(product.aliases||'').split(',').map(s=>s.trim()).filter(Boolean),product.name])].join(', ');
+     if(pack)card.purchasePack=pack;else delete card.purchasePack;
+     model.saveCard(data,card,product);familyShop.invalidateProductReadCache();
     }else{
      const row=(data.manualShopping||[]).find(r=>r.key===item.key&&r.oneOff);
      if(!row)throw Error('Associe d’abord le produit à une référence existante.');
