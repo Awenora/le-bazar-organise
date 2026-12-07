@@ -124,7 +124,7 @@ function officialOwner(d,owner){
  return linked?.size===1?[...linked.values()][0]:null;
 }
 function officialPurchase(d,item,tools=root.BazarStockTools){
- if(!item||item.oneOff||item.orphan)return null;
+ if(!item||item.oneOff||item.orphan||item.freshWithoutReference)return null;
  if(item.replacementTarget?.startsWith('stock:')){
   const row=(d.inventory?.items||[]).find(r=>r.id===item.replacementTarget.slice(6));
   return row?officialStock(d,row):null;
@@ -138,7 +138,9 @@ function officialPurchase(d,item,tools=root.BazarStockTools){
  return officialOwner(d,product);
 }
 function routeFor(d,item,tools=root.BazarStockTools,legacyKey=root.shoppingProduct){
- const original=productFor(d,item,tools),source=officialPurchase(d,item,tools);
+ if(item.freshRoute&&!item.routingStore)return item.freshRoute;
+ const owner=item.automaticRestock&&(d.shoppingCatalog||[]).find(p=>p.id===item.automaticRestock.catalogId);
+ const original=owner||productFor(d,item,tools),source=officialPurchase(d,item,tools);
  const product=source||(item.manual||item.automaticRestock||!item.text&&!item.uses?original:null),keys=[item.key,item.baseKey,...(item.sourceKeys||[]),...(item.baseKeys||[])].filter(Boolean);
  const texts=[...(item.uses||[]).map(u=>u.originalText||u.text),...(item.texts||[]),item.text,item.name,...(product?[product.name,...String(product.aliases||'').split(',')]:[])].filter(Boolean),routes=d.shoppingRouting?.products||{};
  const learned=()=>texts.flatMap(t=>{const n=tools?.parseIngredient?tools.parseIngredient(t).normalized:norm(t);return [routes['ingredient:'+n],legacyKey?routes[legacyKey(t)]:undefined];}).filter(Boolean);
@@ -150,7 +152,7 @@ function routeFor(d,item,tools=root.BazarStockTools,legacyKey=root.shoppingProdu
  const confirmedHabit=item.identity&&habit?.confirmed&&!item.oneOff?habit:null;
  const automaticRecipe=item.uses?.length&&!item.manual&&!hasIngredientChoice(d,item,tools);
  if(!automaticRecipe){
-  const store=pick([item.routingStore,source?.store,confirmedHabit?.store,d.shops?.[item.key],item.routingStore,item.replacementStore,item.purchaseStore,item.orphan?item.store:undefined,unanimous(keys.map(k=>d.shops?.[k])),targetRoute?.store,habit?.store,product?.store,d.shops?.[catalogKey]]);
+  const store=pick([source?.store,item.routingStore,confirmedHabit?.store,d.shops?.[item.key],item.replacementStore,item.purchaseStore,item.orphan?item.store:undefined,unanimous(keys.map(k=>d.shops?.[k])),targetRoute?.store,habit?.store,product?.store,d.shops?.[catalogKey]]);
   const family=pick([source?.family,confirmedHabit?.family,d.productFamilies?.[item.key],item.replacementFamily,item.purchaseFamily,item.orphan?item.family:undefined,unanimous(keys.map(k=>d.productFamilies?.[k])),targetRoute?.family,habit?.family,product?.family,d.productFamilies?.[catalogKey]]);
   return {store:store||unanimous(learned().map(r=>r.store)),family:family||unanimous(learned().map(r=>r.family))};
  }
@@ -166,7 +168,7 @@ function routeFor(d,item,tools=root.BazarStockTools,legacyKey=root.shoppingProdu
   unanimous(keys.map(k=>d.productFamilies?.[k])),targetRoute?.family,habit?.family,
   unanimous(learnedRoutes.map(r=>r.family)),unanimous(knownFamilies),item.purchaseFamily,
   suggestedFamily(product),d.productFamilies?.[catalogKey],unanimous(equivalents.map(suggestedFamily))]);
- const resolvedStore=pick([item.routingStore,source?.store,confirmedHabit?.store,item.verifiedPurchaseRoute?item.purchaseStore:undefined,d.shops?.[item.key],item.replacementStore,
+ const resolvedStore=pick([source?.store,item.routingStore,confirmedHabit?.store,item.verifiedPurchaseRoute?item.purchaseStore:undefined,d.shops?.[item.key],item.replacementStore,
   unanimous(keys.map(k=>d.shops?.[k])),targetRoute?.store,habit?.store,
   unanimous(learnedRoutes.map(r=>r.store)),unanimous(knownStores),item.routingStore,item.purchaseStore,
   product?.store,d.shops?.[catalogKey],d.shopRules?.[resolvedFamily],

@@ -55,7 +55,8 @@ function parseIngredient(raw){
  if(informal)body=body.slice(informal[0].length);
  const qualifiers=[...body.matchAll(/\(([^()]*)\)/g)].map(match=>match[1].trim())
   .filter(word=>!/^(ou\b|environ\b|facultatif\b|optionnel\b)/i.test(word));
- const head=stripArticle(body.replace(/\([^()]*\)/g,'').replace(/\s+(?:facultatif|optionnel|q\.?\s*s\.?|pour decorer|pour décorer)\s*$/i,''));
+ const parsedHead=stripArticle(body.replace(/\([^()]*\)/g,'').replace(/\s+(?:facultatif|optionnel|q\.?\s*s\.?|pour decorer|pour décorer)\s*$/i,''));
+ const head=unit==='bouquet'&&/^garni$/i.test(parsedHead)?'bouquet garni':parsedHead;
  if(amount&&!explicitUnit&&!informal&&inherentlyCountable.test(ingredientTextKey(head)))dimension='count';
  const optional=/\b(?:facultatif|facultative|optionnel|optionnelle|pour d[ée]corer)\b/i.test(body);
  const upper=amount?.[2]?decimal(amount[2]):null;

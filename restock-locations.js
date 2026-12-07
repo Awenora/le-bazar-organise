@@ -1,18 +1,16 @@
-/* Restock is nested inside Autres. Original purchase identities and quantities remain intact. */
+/* Keep purchase identities stable while showing Restock in its actual store. */
 (function(){'use strict';
  const isAuto=item=>!!item.automaticRestock;
- function habitualStore(item){
-  const p=familyShop.officialPurchase(data,item,stockTools);
-  return p?.store||familyShop.routeFor(data,{catalogId:item.automaticRestock.catalogId},stockTools).store||'À affecter';
- }
+ const destination=item=>familyShop.routeFor(data,item,stockTools);
+ function habitualStore(item){return destination(item).store||'À affecter';}
  function savedIdentity(item){if(!isAuto(item)||item.identity)return null;const first='manual:'+item.key,wk=datekey(page==='Courses'?coursesWeek():week);const valid=id=>{try{const v=JSON.parse(id);return v.length===3&&v[0]===first?v:null;}catch{return null;}};
   const ids=[...new Set(['shoppingQuantities','shoppingCaddie','shoppingExcluded'].flatMap(field=>Object.keys(data[field]?.[wk]||{})).filter(id=>valid(id)))];
   if(ids.length===1)return valid(ids[0]);if(ids.length>1)return null;
   const record=data.automaticRestock?.[item.automaticRestock.catalogId];return record?.key===item.key?valid(record.identity):null;
  }
  const oldStore=storeOf,oldFamily=familyOf;
- storeOf=function(item){if(!isAuto(item))return oldStore(item);if(item.identity)return 'Autres';return savedIdentity(item)?.[1]||oldStore(item);};
- familyOf=function(item){if(!isAuto(item))return oldFamily(item);if(item.identity)return 'Restock';return savedIdentity(item)?.[2]||oldFamily(item);};
+ storeOf=function(item){if(!isAuto(item))return oldStore(item);if(item.identity)return destination(item).store||'Autres';return savedIdentity(item)?.[1]||oldStore(item);};
+ familyOf=function(item){if(!isAuto(item))return oldFamily(item);if(item.identity)return destination(item).family||'Restock';return savedIdentity(item)?.[2]||oldFamily(item);};
  const storesGroup='courses-categories-restock-stores',oldProducts='courses-products-Autres|Restock',productPrefix='courses-products-restock-store|';
  const previousConfig=sharedConfig;sharedConfig=function(group){const cfg=previousConfig(group);if(group.entry.id.startsWith(productPrefix)){
    const inherited=previousConfig({...group,entry:{...group.entry,id:oldProducts}});
@@ -20,7 +18,7 @@
   }return cfg;};
  function decorate(){const category=document.getElementById(coursesCategoryId('Autres','Restock')),root=category?.querySelector(':scope > .courses-category-products');if(!root)return;
   const items=shoppingItems(),rows=[...root.querySelectorAll('.courses-line[data-course-index]')].filter(row=>isAuto(items[Number(row.dataset.courseIndex)]));if(!rows.length)return;
-  if(!root.dataset.restockStores){root.dataset.restockStores='true';const names=[...new Set(['Intermarché','Lidl','Carrefour',...rows.map(row=>habitualStore(items[Number(row.dataset.courseIndex)]))])];
+  if(!root.dataset.restockStores){root.dataset.restockStores='true';const names=[...new Set(rows.map(row=>habitualStore(items[Number(row.dataset.courseIndex)])))];
    for(const store of names){const id='restock-store-'+encodeURIComponent(store),details=document.createElement('details');details.id=id;details.className='courses-restock-store';details.dataset.restockStore=store;details.open=true;const summary=document.createElement('summary');summary.textContent=store;summary.title='Personnaliser ce sous-groupe dans Personnaliser le site';details.append(summary);const products=document.createElement('div');products.id=id+'-products';products.className='courses-category-products';details.append(products);
     for(const row of rows.filter(row=>habitualStore(items[Number(row.dataset.courseIndex)])===store))products.append(row);root.append(details);
     const groupId=productPrefix+store;if(!sharedVisualGroups.some(g=>g.id===groupId))sharedVisualGroups.push({id:groupId,name:'Courses · Restock · '+store+' · Produits',selector:'#'+CSS.escape(products.id),items:':scope > .courses-line',essential:true,reorder:true});

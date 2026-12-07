@@ -87,20 +87,32 @@
  function updateReview(){
   if(page!=='Courses')return;
   const toolbar=document.querySelector('.courses-list-toolbar');if(!toolbar)return;
-  const needs=window.courseMeasurementReview(),rules=window.BazarAutomaticRestock?.review?.()||[];
-  const items=[...needs,...rules];
+  const review=window.courseMeasurementReview(),rules=window.BazarAutomaticRestock?.review?.()||[];
+  const needs=review.filter(item=>!item.stockContextOnly),context=review.filter(item=>item.stockContextOnly);
+  const planned=new Set(shoppingItems().filter(item=>item.automaticRestock&&Number.isFinite(item.purchaseDisplay?.quantity)&&item.purchaseDisplay.unit)
+   .map(item=>item.catalogId).filter(Boolean));
+  const pendingRules=rules.filter(item=>!planned.has(item.catalogId));
+  const plannedRules=rules.filter(item=>planned.has(item.catalogId));
+  const items=[...needs,...pendingRules,...plannedRules,...context];
   let button=document.getElementById('courseReviewButton');
   if(!items.length){button?.remove();return;}
   if(!button){button=document.createElement('button');button.type='button';button.id='courseReviewButton';
    button.dataset.siteVisualKey='course:control-review';toolbar.append(button);}
-  button.textContent='À vérifier ('+items.length+')';
+  button.textContent=needs.length+pendingRules.length?'À vérifier ('+(needs.length+pendingRules.length)+')':'Détails des quantités';
   button.onclick=()=>{
-   familyModal('<h2>À vérifier</h2>'+items.map((item,index)=>'<details><summary>'+esc(item.name)+'</summary><p>'+esc(item.courseNote||'Quantité à préciser.')+
-    '</p><button type="button" data-course-review="'+index+'">'+(index>=needs.length?(item.catalogId?'Fiche produit':'Voir le Stock'):'Vérifier le produit')+'</button></details>').join('')+
+   const action=(item,index,label)=>'<details><summary>'+esc(item.name)+'</summary><p>'+esc(item.courseNote||'Quantité à préciser.')+'</p>'+
+    '<button type="button" data-course-review="'+index+'">'+label+'</button></details>';
+   familyModal('<h2>À vérifier</h2>'+[...needs,...pendingRules].map((item,index)=>action(item,index,index>=needs.length?'Voir le Stock':'Vérifier le produit')).join('')+
+    (plannedRules.length?'<details><summary>Achats déjà prévus · comptage à confirmer</summary>'+plannedRules.map((item,index)=>action(item,needs.length+pendingRules.length+index,'Voir le Stock')).join('')+'</details>':'')+
+    (context.length?'<details><summary>Recettes sans quantité précise · stock compté</summary>'+context.map((item,index)=>action(item,needs.length+rules.length+index,'Vérifier le produit')).join('')+'</details>':'')+
     '<button data-family-close>Fermer</button>');
    document.querySelectorAll('[data-course-review]').forEach(control=>control.onclick=()=>{
     const index=Number(control.dataset.courseReview),item=items[index];
-    if(index>=needs.length){if(item.catalogId)window.BazarCataloguePage.edit(item.catalogId);else{familyClose();document.querySelector('#globalNav [data-page="Réserves"]')?.click();}return;}
+    if(index>=needs.length&&index<needs.length+rules.length){
+     familyClose();document.querySelector('#globalNav [data-page="Réserves"]')?.click();
+     const search=document.getElementById('srSearch');if(search){search.value=item.name;search.dispatchEvent(new Event('input',{bubbles:true}));}
+     return;
+    }
     window.BazarCourseUI.correct(item);
    });
   };

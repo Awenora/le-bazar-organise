@@ -7,17 +7,9 @@
  const productOf=item=>familyShop.officialPurchase(data,item,stockTools);
  const option=(value,label=value)=>'<option value="'+esc(value)+'">'+esc(label)+'</option>';
  const selected=(item)=>data.shoppingWeeklyDestinations?.[currentWeek()]?.[item.identity];
- const autoStore=item=>familyShop.routeFor(data,{catalogId:item.automaticRestock.catalogId}).store;
- const priorDestination=BazarSimpleCourses.destination;
- BazarSimpleCourses.destination=item=>item?.automaticRestock?undefined:priorDestination(item);
-
- const previousStore=storeOf,previousFamily=familyOf;
- storeOf=function(item){
-  return item?.identity&&item.automaticRestock?'Autres':previousStore(item);
- };
+ const previousFamily=familyOf;
  familyOf=function(item){
-  if(!item?.identity)return previousFamily(item);
-  if(item.automaticRestock)return 'Restock';
+  if(!item?.identity||item.automaticRestock)return previousFamily(item);
   return model.family(selected(item)?.family||previousFamily(item));
  };
  const previousCategorySettings=coursesCategorySettings;
@@ -81,12 +73,12 @@
  function classify(item,store,rayon){
   if(visualEditSession)return;
   const product=productOf(item),automatic=!!item.automaticRestock;
-  const initialStore=store||(automatic?autoStore(item):storeOf(item));
+  const initialStore=store||storeOf(item);
   const choices=[...new Set([...stores,...(initialStore&&initialStore!=='À affecter'?[initialStore]:[])])];
-  const initialRayon=rayon||(automatic?model.family(familyShop.routeFor(data,{catalogId:product?.id}).family):familyOf(item));
+  const initialRayon=rayon||familyOf(item);
   const key=product?'catalog:'+product.id:null;
   const remembered=key&&data.shoppingProductRoutes?.[key]?.confirmed;
-  modal('<h2>Classer · '+esc(item.name)+'</h2><form id="courseClassifyForm"><label class="field">Magasin<select name="store" required>'+option('','Choisir…')+choices.map(s=>option(s)).join('')+'</select></label>'+rayonInput(['Magasin à choisir','Sans catégorie','Restock'].includes(initialRayon)?'':initialRayon)+(automatic?'<p>Cet achat reste dans Autres → Restock, sous son magasin habituel.</p>':'<label><input type="checkbox" name="remember"> Mémoriser le magasin et le rayon</label>')+(remembered&&!automatic?'<label><input type="checkbox" name="forget"> Retirer ce classement mémorisé</label>':'')+actions('Enregistrer')+'</form>');
+  modal('<h2>Classer · '+esc(item.name)+'</h2><form id="courseClassifyForm"><label class="field">Magasin<select name="store" required>'+option('','Choisir…')+choices.map(s=>option(s)).join('')+'</select></label>'+rayonInput(['Magasin à choisir','Sans catégorie','Restock'].includes(initialRayon)?'':initialRayon)+(automatic?'<p>Ce classement sera aussi utilisé pour les prochains achats Restock.</p>':'<label><input type="checkbox" name="remember"> Mémoriser le magasin et le rayon</label>')+(remembered&&!automatic?'<label><input type="checkbox" name="forget"> Retirer ce classement mémorisé</label>':'')+actions('Enregistrer')+'</form>');
   const form=$('#courseClassifyForm'),shop=form.elements.store;
   shop.value=choices.includes(initialStore)?initialStore:'';
   fillRayons(shop.value);
