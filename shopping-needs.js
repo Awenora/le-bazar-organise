@@ -20,7 +20,9 @@ function collect(data,start,end,tools,asOf){
    for(const line of r.ingredients||[])for(const text of root.BazarRecipeMeasures?.ingredientParts(line)||[line]){
     if(!String(text||'').trim()||/^pour\s+(?:la\s|le\s|les\s|l['’])/i.test(String(text).trim()))continue;
     const key=tools.key(text);
-    const mealRule=meal.ingredientReplacements?.[key],replacementRule=mealRule===undefined?root.BazarIngredientReplacements?.find(data,r.id,text,tools)?.rule:mealRule;
+    const replacements=root.BazarIngredientReplacements,local=meal.ingredientReplacements?.[key];
+    const mealRule=replacements?.validRule(data,local)?local:undefined;
+    const replacementRule=mealRule??replacements?.find(data,r.id,text,tools)?.rule;
     if(replacementRule?.kind==='home')continue;
     const alternatives=root.BazarRecipeMeasures?.ingredientAlternatives(text)||[];
     if(alternatives.length&&alternatives.every(p=>p.optional||root.BazarRecipeMeasures.excludeFromMenuCourses(p)))continue;

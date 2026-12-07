@@ -2,14 +2,28 @@
 (function(root){'use strict';
 function sourceKey(text,tools){return tools.key(text);}
 function habitualKey(text,tools){return tools.parseIngredient(text).normalized;}
-function find(data,recipeId,text,tools){const cfg=data.ingredientReplacements||{},local=cfg.recipes?.[recipeId];const key=sourceKey(text,tools);return local&&Object.hasOwn(local,key)?{rule:local[key],scope:'recipe'}:{rule:cfg.habitual?.[habitualKey(text,tools)],scope:'habitual'};}
+function find(data,recipeId,text,tools){
+ const cfg=data.ingredientReplacements||{},local=cfg.recipes?.[recipeId]?.[sourceKey(text,tools)];
+ if(validRule(data,local))return {rule:local,scope:'recipe'};
+ const habitual=cfg.habitual?.[habitualKey(text,tools)];
+ return {rule:validRule(data,habitual)?habitual:undefined,scope:'habitual'};
+}
 function product(data,target){if(target?.type==='stock')return (data.inventory?.items||[]).find(p=>p.id===target.id);if(target?.type==='catalog')return (data.shoppingCatalog||[]).find(p=>p.id===target.id);return null;}
 function catalogueTarget(data,owner){
- return root.BazarFamilyShopping?.officialOwner(data,owner)||
-  root.BazarCommercialCourses?.historicalEquivalent(owner,data.shoppingCatalog||[])||null;
+ return root.BazarFamilyShopping?.officialReference(data,owner?.id)||null;
 }
+function validRule(data,rule){
+ if(!rule)return false;
+ // A deliberately disabled recipe rule keeps overriding the habitual choice.
+ if(rule.disabled||rule.kind==='home')return true;
+ const original=product(data,rule.target);
+ if(!original||original.active===false)return false;
+ const household=original.catalogueSection==='household'||!original.catalogueSection&&rule.kind==='purchase-choice';
+ return rule.target.type==='stock'||household&&!original.commercialEquivalentId||Boolean(catalogueTarget(data,original));
+}
+function effectiveProduct(data,target){const original=product(data,target);return target?.type==='catalog'?catalogueTarget(data,original)||original:original;}
 function validate(data,rule,tools){if(!rule||rule.disabled||rule.kind==='home')return null;if(!product(data,rule.target))return 'Choisis un produit.';if(rule.purchaseCount!==undefined&&(!Number.isFinite(rule.purchaseCount)||rule.purchaseCount<0))return 'Indique une quantité positive ou zéro.';return null;}
-function apply(data,recipeId,text,quantity,unit,tools,override,inferredCount=null){const found=override!==undefined?{rule:override,scope:'meal'}:find(data,recipeId,text,tools),rule=found.rule;if(!rule||rule.disabled)return null;const issue=validate(data,rule,tools);if(issue)return {issue};const original=product(data,rule.target),official=rule.target.type==='catalog'?catalogueTarget(data,original):null;
+function apply(data,recipeId,text,quantity,unit,tools,override,inferredCount=null){const found=validRule(data,override)?{rule:override,scope:'meal'}:find(data,recipeId,text,tools),rule=found.rule;if(!rule||rule.disabled)return null;const issue=validate(data,rule,tools);if(issue)return {issue};const original=product(data,rule.target),official=rule.target.type==='catalog'?catalogueTarget(data,original):null;
  const p=official||original,route=data.shoppingProductRoutes?.[rule.target.type+':'+rule.target.id];
  const {from,to}=rule;
  const comparable=rule.kind!=='purchase-choice'&&Number.isFinite(from?.quantity)&&from.quantity>0&&Number.isFinite(to?.quantity)&&to.quantity>0&&from.unit&&to.unit
@@ -49,5 +63,5 @@ function purchaseRows(data,rows,week,tools){return rows.map(row=>{
  return {...row,name:actual.name,habitualProduct:p,buyKey,buyManual:manual||null,adjustment:manual||row.adjustment,recipeRequired:row.required,recipeUnit:row.unit,conversionNeeded:false,needChanged:!!manual&&manual.needAtEdit!==row.required,purchaseDisplay:{quantity:manual?.quantity??chosen,unit:manual?.unit||purchaseUnit,format,brand:row.replacementBrand??actual.brand??''}};
  });}
 function quantityText(quantity,unit){return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:4}).format(quantity)+' '+unit;}
-const api={sourceKey,habitualKey,find,product,catalogueTarget,validate,apply,put,remove,stockRemainders,purchaseRows};root.BazarIngredientReplacements=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={sourceKey,habitualKey,find,product,effectiveProduct,catalogueTarget,validRule,validate,apply,put,remove,stockRemainders,purchaseRows};root.BazarIngredientReplacements=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -61,7 +61,7 @@ function whole(unit,tools){return !['mass','volume'].includes(tools.unitInfo(uni
 function buyQuantity(quantity,unit,tools){return quantity===null?null:whole(unit,tools)?Math.ceil(quantity-1e-8):Math.round(quantity*1e8)/1e8;}
 function apply(data,items,week,tools){
  const family=root.BazarFamilyShopping,organisation=root.BazarCoursesOrganisation;
- const catalogue=data.shoppingCatalog||[],commercial=root.BazarCommercialCourses,catalogueIndex=commercial?.index(catalogue),byId=new Map(catalogue.map(p=>[p.id,p]));
+ const catalogue=data.shoppingCatalog||[],commercial=root.BazarCommercialCourses;
  const records=(data.inventory?.items||[]).map(row=>({row,commercial:family.officialStock(data,row),left:tools.amount(row.quantity)}));
  const visible=item=>!isRestock(item)&&!item.manual&&!item.orphan&&item.uses?.length&&
   !data.shoppingStockReceipts?.[week]?.[item.identity]?.finalized&&!root.BazarCourseCheckout?.settled(data,week,item)&&(!data.shoppingExcluded?.[week]?.[item.identity]||data.shoppingExcluded[week][item.identity].reason==='covered');
@@ -74,7 +74,7 @@ function apply(data,items,week,tools){
   const alternatives=root.BazarRecipeMeasures.ingredientAlternatives(name);
   const aisles=alternatives.map(({head,qualifiers})=>commercial?.freshAisle([head,...qualifiers].join(' ')));
   const freshAisle=aisles.length&&aisles.every(aisle=>aisle===aisles[0])?aisles[0]:'';
-  const candidates=commercial?commercial.candidates(name,catalogueIndex).map(p=>byId.get(p.id)):catalogue.filter(p=>compatible(name,p.name,p));
+  const candidates=commercial?family.matchingIngredientProducts(data,item,tools):catalogue.filter(p=>compatible(name,p.name,p));
   const explicit=!!item.replacementTarget||!!item.habitualProduct||family?.hasIngredientChoice(data,item,tools);
   const option=p=>{const desc=commercial?.describe(p),unit=desc?commercial.purchaseUnit(desc):p?.purchaseUnit;
    const quantity=unit&&organisation.convert(item.required,item.unit,unit,p,null,tools);

@@ -17,6 +17,16 @@ function recipeIngredient(item,tools){
 }
 const currentProduct=p=>root.BazarCatalogueFamille.selectable(p);
 function matchingIngredientProducts(d,item,tools){
+ const commercial=root.BazarCommercialCourses;
+ if(commercial){
+  const scope=productReadIndex(d),catalogue=d.shoppingCatalog||[];
+  const byId=scope?.ids||new Map(catalogue.map(product=>[product.id,product]));
+  const index=scope?(scope.commercial??=commercial.index(catalogue)):commercial.index(catalogue);
+  const names=[...new Set((item.uses||[]).map(use=>use.ingredientName||use.originalText||use.text).filter(Boolean))];
+  if(!names.length)names.push(item.text||item.name||'');
+  const matches=names.map(name=>commercial.candidates(name,index));
+  return matches[0].filter(product=>matches.every(options=>options.some(option=>option.id===product.id))).map(product=>byId.get(product.id));
+ }
  const key=recipeIngredient(item,tools);
  if(!key)return [];
  const scope=productReadIndex(d);
@@ -39,9 +49,18 @@ function ingredientKeys(product,tools){
  return new Set([product.name,...String(product.aliases||'').split(',')]
   .filter(Boolean).map(name=>ingredientName(name,tools)).filter(Boolean));
 }
+function rememberedIngredient(d,item,tools){
+ const texts=[...(item.texts||[]),...(item.uses||[]).map(use=>use.originalText||use.text),item.text,item.name].filter(Boolean);
+ const ids=new Set(texts.map(text=>d.shoppingIngredientProducts?.[tools?.parseIngredient?.(text)?.normalized||norm(text)]).filter(Boolean));
+ if(!ids.size)return null;
+ const candidates=matchingIngredientProducts(d,item,tools);
+ const matches=new Map([...ids].map(id=>officialReference(d,id)).filter(card=>card&&
+  (!candidates.length||candidates.some(candidate=>candidate.id===card.id))).map(card=>[card.id,card]));
+ return matches.size===1?[...matches.values()][0]:null;
+}
 function hasIngredientChoice(d,item,tools){
- return !!(item.replacementTarget||item.replacementIssue||item.habitualProduct||item.catalogId||
-  (item.texts||[item.text]).some(text=>Object.hasOwn(d.shoppingIngredientProducts||{},tools?.parseIngredient?.(text)?.normalized||norm(text))));
+ return !!(item.replacementTarget||item.replacementIssue||item.habitualProduct&&officialReference(d,item.habitualProduct.id)||
+  item.catalogId&&officialReference(d,item.catalogId)||rememberedIngredient(d,item,tools));
 }
 const family=s=>(/^assaison/.test(norm(s))||norm(s)==='condiments')?'Condiments':String(s||'Sans catégorie').trim();
 const id=prefix=>prefix+'-'+(root.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2));
@@ -59,7 +78,7 @@ function reference(item){return item.replacementTarget||(item.habitualProduct?'c
 let productReadScope=null;
 function withProductReadCache(fn){if(productReadScope)return fn();productReadScope=new WeakMap();try{return fn();}finally{productReadScope=null;}}
 function invalidateProductReadCache(){if(productReadScope)productReadScope=new WeakMap();}
-function productReadIndex(d){if(!productReadScope)return null;let index=productReadScope.get(d);if(index)return index;index={ids:new Map(),exact:new Map(),linked:new Map(),prepared:new Map(),ingredients:new Map()};
+function productReadIndex(d){if(!productReadScope)return null;let index=productReadScope.get(d);if(index)return index;index={ids:new Map(),exact:new Map(),linked:new Map(),prepared:new Map(),ingredients:new Map(),references:new Map()};
  const add=(map,key,p)=>{if(!map.has(key))map.set(key,new Set());map.get(key).add(p);};
  for(const p of d.shoppingCatalog||[]){if(!index.ids.has(p.id))index.ids.set(p.id,p);if(!currentProduct(p))continue;for(const key of productKeys(p))add(index.exact,key,p);const prepared=cataloguePreparedName(p);if(prepared)add(index.prepared,prepared,p);for(const name of p.ingredientLinks||[])add(index.linked,name,p);}
  productReadScope.set(d,index);return index;
@@ -73,10 +92,23 @@ function productFor(d,item,tools=root.BazarStockTools){
  const byReference=id=>{
   const card=findId(id);
   if(!item.uses?.length||item.manual||item.orphan||item.automaticRestock||currentProduct(card))return card||null;
-  return officialOwner(d,card);
+  return officialReference(d,id);
  };
  const ids=[item.catalogId,item.habitualProduct?.id,item.replacementTarget?.startsWith('catalog:')?item.replacementTarget.slice(8):null,...(item.sourceKeys||[item.key]).filter(k=>k?.startsWith('family-catalog:')).map(k=>k.slice(15))].filter(Boolean);
- const unique=[...new Set(ids)];if(unique.length)return unique.length===1?byReference(unique[0]):null;
+ const selected=item.catalogId&&findId(item.catalogId);
+ if(currentProduct(selected))return selected;
+ const unique=[...new Set(ids)];
+ const references=new Map(unique.map(byReference).filter(Boolean).map(card=>[card.id,card]));
+ if(references.size)return references.size===1?[...references.values()][0]:null;
+ if(item.manual||item.orphan||!item.uses?.length){if(unique.length)return null;}
+ else {
+  const remembered=rememberedIngredient(d,item,tools);
+  if(remembered)return remembered;
+  const matches=matchingIngredientProducts(d,item,tools);
+  if(matches.length)return matches.length===1?matches[0]:null;
+  // Catalogue variants rejected by its recognition rules must not re-enter through an older index.
+  if(root.BazarCommercialCourses)return null;
+ }
  // A physical Stock product is not a recipe ingredient to substitute.
  if(item.name&&(!item.text&&!item.uses||item.manual)){const exact=index?indexMatches(index.exact,[productKey(item.name)]):catalogue.filter(p=>currentProduct(p)&&productKeys(p).includes(productKey(item.name)));if(exact.length)return exact.length===1?exact[0]:null;}
  const texts=[...(item.texts||[]),...(item.uses||[]).map(u=>u.originalText||u.text),item.text,item.name].filter(Boolean),names=[...new Set(texts.map(t=>tools?.parseIngredient?tools.parseIngredient(t).normalized:norm(t)))];
@@ -101,7 +133,9 @@ function officialStock(d,row){
  if(currentProduct(linked))return linked;
  if(currentProduct(owner))return owner;
  const equivalent=find(owner?.commercialEquivalentId);
- return currentProduct(equivalent)?equivalent:null;
+ if(currentProduct(equivalent))return equivalent;
+ const historical=historicalReference(d,owner);
+ return historical&&root.BazarCatalogueFamille.sameStockPackage(row,historical)?historical:null;
 }
 function officialOwner(d,owner){
  if(currentProduct(owner))return owner;
@@ -123,6 +157,23 @@ function officialOwner(d,owner){
  const linked=byOwner.get(owner.id);
  return linked?.size===1?[...linked.values()][0]:null;
 }
+function historicalReference(d,owner){
+ if(!['historical','household'].includes(owner?.catalogueSection)||owner.active===false)return null;
+ const scope=productReadIndex(d);
+ if(scope?.historical?.has(owner.id))return scope.historical.get(owner.id);
+ const match=root.BazarCommercialCourses?.historicalEquivalent(owner,d.shoppingCatalog||[])||null;
+ if(scope)(scope.historical??=new Map()).set(owner.id,match);
+ return match;
+}
+function officialReference(d,id){
+ if(!id)return null;
+ const scope=productReadIndex(d);
+ if(scope?.references.has(id))return scope.references.get(id);
+ const catalog=d.shoppingCatalog||[],owner=scope?scope.ids.get(id):catalog.find(card=>card.id===id);
+ const card=owner?.active===false?null:officialOwner(d,owner)||historicalReference(d,owner);
+ scope?.references.set(id,card);
+ return card;
+}
 function officialPurchase(d,item,tools=root.BazarStockTools){
  if(!item||item.oneOff||item.orphan||item.freshWithoutReference)return null;
  if(item.replacementTarget?.startsWith('stock:')){
@@ -130,16 +181,14 @@ function officialPurchase(d,item,tools=root.BazarStockTools){
   return row?officialStock(d,row):null;
  }
  if(item.automaticRestock){
-  const owner=(d.shoppingCatalog||[]).find(p=>p.id===item.automaticRestock.catalogId);
-  return officialOwner(d,owner);
+  return officialReference(d,item.automaticRestock.catalogId);
  }
  if(item.replacementTarget?.startsWith('catalog:')){
-  const owner=(d.shoppingCatalog||[]).find(p=>p.id===item.replacementTarget.slice(8));
-  return root.BazarIngredientReplacements?.catalogueTarget(d,owner)||officialOwner(d,owner);
+  return officialReference(d,item.replacementTarget.slice(8));
  }
  const product=productFor(d,item,tools);
  if(item.manual&&!product)return null;
- return officialOwner(d,product);
+ return officialReference(d,product?.id);
 }
 function routeFor(d,item,tools=root.BazarStockTools,legacyKey=root.shoppingProduct){
  if(item.freshRoute&&!item.routingStore)return item.freshRoute;
@@ -182,5 +231,5 @@ function routeFor(d,item,tools=root.BazarStockTools,legacyKey=root.shoppingProdu
 function teamFor(d,item,week){const s=ensure(d),ref=reference(item),p=productFor(d,item),override=s.overrides[week]?.[ref]??(p?s.overrides[week]?.['catalog:'+p.id]:undefined);const teamId=override?.teamId??p?.teamId??s.habits?.[ref]?.teamId??'';return s.teams.find(t=>t.id===teamId&&t.active!==false)||null;}
 function transfer(d,item,week,teamId){const s=ensure(d),team=s.teams.find(t=>t.id===teamId&&t.active!==false);if(teamId&&!team)throw Error('Équipe introuvable.');s.overrides[week]??={};s.overrides[week][reference(item)]={teamId:team?.id||'',store:team?.store||''};}
 function saveTeam(d,values,teamId){const s=ensure(d),existing=s.teams.find(t=>t.id===teamId),name=String(values.name||'').trim(),store=String(values.store||'').trim(),day=Number(values.day);if(!name||!store||!Number.isInteger(day)||day<0||day>6)throw Error('Renseigne le nom, le jour et le magasin.');const row=existing||{id:id('team')};Object.assign(row,{name,store,day,participants:[...new Set(values.participants||[])],notes:String(values.notes||''),active:values.active!==false});if(!existing)s.teams.push(row);return row;}
-const api={officialStock,officialOwner,officialPurchase,norm,productKey,family,resolveFamily,id,ensure,renameFamilies,productKeys,importCatalog,reference,productFor,ingredientName,recipeIngredient,hasIngredientChoice,routeFor,withProductReadCache,invalidateProductReadCache,teamFor,transfer,saveTeam};root.BazarFamilyShopping=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={officialStock,officialOwner,officialReference,officialPurchase,matchingIngredientProducts,norm,productKey,family,resolveFamily,id,ensure,renameFamilies,productKeys,importCatalog,reference,productFor,ingredientName,recipeIngredient,hasIngredientChoice,routeFor,withProductReadCache,invalidateProductReadCache,teamFor,transfer,saveTeam};root.BazarFamilyShopping=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

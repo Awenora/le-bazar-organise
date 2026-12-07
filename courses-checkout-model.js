@@ -8,8 +8,7 @@ function habitualSource(d,identity){
  try{
   const [kind,id,,dimension]=JSON.parse(identity);
   if(kind!=='habitual'||!dimension)return null;
-  const owner=(d.shoppingCatalog||[]).find(p=>p.id===id);
-  const product=root.BazarFamilyShopping.officialOwner(d,owner);
+  const product=root.BazarFamilyShopping.officialReference(d,id);
   return product?{from:id,id:product.id,dimension}:null;
  }catch{return null;}
 }

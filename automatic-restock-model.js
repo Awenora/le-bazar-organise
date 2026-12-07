@@ -18,7 +18,7 @@ function purchaseSettings(p,commercial,fallback){
  return {unit:official,quantity:['mass','volume'].includes(dimension)?converted:Math.ceil(converted-1e-8)};
 }
 function inspect(data,p){
- const resolver=root.BazarFamilyShopping,commercial=resolver.officialOwner(data,p);
+ const resolver=root.BazarFamilyShopping,commercial=resolver.officialReference(data,p.id);
  const rows=(data.inventory?.items||[]).filter(row=>commercial?resolver.officialStock(data,row)?.id===commercial.id:
   row.catalogId===p.id&&!resolver.officialStock(data,row));
  if(!rows.length)return {quantity:null,reason:'Aucune ligne de Stock reliée sans ambiguïté à ce produit.'};
@@ -49,7 +49,7 @@ function reconcile(data,wk,api){let changed=false;
  for(const p of data.shoppingCatalog||[]){
   const c=p.restock;
   if(p.active===false||c?.mode!=='automatic'||!destination(data,p).store||!Number.isFinite(c.threshold)||c.threshold<0||!Number.isFinite(c.quantity)||c.quantity<=0)continue;
-  const official=resolver.officialOwner(data,p),key=official?.id||p.id;
+  const official=resolver.officialReference(data,p.id),key=official?.id||p.id;
   if(!groups.has(key))groups.set(key,{official,rules:[]});
   groups.get(key).rules.push(p);
  }

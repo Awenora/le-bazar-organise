@@ -123,14 +123,22 @@ function packageMeasure(product){
 }
 function historicalEquivalent(owner,catalogue){
  const model=root.BazarCatalogueFamille;
- if(owner?.catalogueSection!=='historical')return null;
+ if(!['historical','household'].includes(owner?.catalogueSection))return null;
  const size=packageMeasure(owner);
  if(!size)return null;
  const phrase=phraseKey(labelWithoutSize(owner.name));
- const matches=catalogue.filter(product=>model.selectable(product)&&packageMeasure(product)===size&&
+ if(!phrase)return null;
+ const oldUnit=unitKey(owner.purchaseUnit);
+ const singleWrapping=['paquet','sachet','barquette','boite'];
+ const compatibleUnit=unit=>!oldUnit||!unit||oldUnit===unit||
+  (oldUnit==='paquet'&&singleWrapping.includes(unit));
+ const count=product=>Number(/^\s*(\d+)\s*[x×]/i.exec(product.purchaseFormat||'')?.[1]||1);
+ const barcode=product=>String(product.commercialReference||'').trim().match(/^\d{8,14}$/)?.[0];
+ const matches=catalogue.filter(product=>model.selectable(product)&&packageMeasure(product)===size&&count(owner)===count(product)&&
+  (!barcode(owner)||!barcode(product)||barcode(owner)===barcode(product))&&
   (!owner.store||!product.store||normal(owner.store)===normal(product.store))&&
   (!owner.brand||!product.brand||normal(owner.brand)===normal(product.brand))&&
-  (!owner.purchaseUnit||!product.purchaseUnit||unitKey(owner.purchaseUnit)===unitKey(product.purchaseUnit))&&
+  compatibleUnit(unitKey(product.purchaseUnit))&&
   [product.name,...String(product.aliases||'').split(/[,;\n]/)].some(term=>phraseKey(labelWithoutSize(term))===phrase));
  return matches.length===1?matches[0]:null;
 }
@@ -154,10 +162,10 @@ function catalogueIndex(products){
  for(const product of products){
   if(product.active===false)continue;
   const aliases=String(product.aliases||'').split(/[,;\n]/),names=[product.name,...aliases];
-  const entry={product,terms:names.map(ingredientWords),ground:commercialGroundProduct(product)};
+  const entry={product,terms:names.map(name=>ingredientWords(labelWithoutSize(name))),ground:commercialGroundProduct(product)};
   entries.push(entry);
   for(const name of names){
-   const phrase=phraseKey(name);if(!phrase)continue;
+   const phrase=phraseKey(labelWithoutSize(name));if(!phrase)continue;
    if(!terms.has(phrase))terms.set(phrase,new Map());
    terms.get(phrase).set(product.id,product);
   }
