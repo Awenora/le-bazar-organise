@@ -223,16 +223,40 @@ if(page==='Courses')shopping();else readableButtons();
 document.querySelector('#dialog').addEventListener('click',e=>{const d=e.currentTarget;if(e.target!==d||!d.querySelector('#ingredientReplacementForm,#courseAssignForm'))return;const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();});
 
 const courseDisplayNumber=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:12});
-const courseCountUnits=new Set(['article','pièce','unité','pack','lot','paquet','sachet','boîte','bouteille','barquette','brique','pot','carton','rouleau','bouquet','botte','plaque','dosette','portion','cube','tranche','conserve','filet']);
-function courseQuantityLabel(quantity,unit){
- const key=window.BazarCommercialCourses.unitKey(unit);
+const courseCountUnits=new Set(['article','pièce','unité','pack','lot','paquet','sac','sachet','boîte','bouteille','barquette','brique','pot','carton','rouleau','bouquet','botte','plaque','plaquette','dosette','portion','cube','tranche','conserve','filet','gousse','bocal','bac','bûche','flacon','fromage','seau','tube','poignée','pincée','dose','barre','tige','brin','feuille']);
+const courseUnitNames={piece:'pièce',unite:'unité',boite:'boîte',poignee:'poignée',pincee:'pincée',buche:'bûche',bocaux:'bocal',rouleaux:'rouleau',seaux:'seau'};
+const courseUnitPlurals={rouleau:'rouleaux',seau:'seaux',bocal:'bocaux'};
+function courseUnitAndPack(unit){
+ const match=/^((?:pack|lot|paquet|sachet|bo[iî]te|barquette|carton)s?) de (\d.*)$/i.exec(unit.trim());
+ return match?{unit:match[1],pack:match[2]}:{unit:unit.trim(),pack:''};
+}
+function courseQuantityLabel(quantity,rawUnit=''){
  if(!Number.isFinite(quantity))return '—';
- if(key==='g'&&quantity>=1000)return courseDisplayNumber.format(quantity/1000)+' kg';
- if(key==='ml'&&quantity>=1000)return courseDisplayNumber.format(quantity/1000)+' L';
- let label=({g:'g',kg:'kg',ml:'ml',cl:'cl',l:'L',piece:'pièce',boite:'boîte'})[key]||unit;
- const count=label.toLocaleLowerCase('fr').replace(/([sx])$/,'');
- if(courseCountUnits.has(count))label=count+(quantity>1?(count==='rouleau'?'x':'s'):'');
+ const {unit}=courseUnitAndPack(rawUnit);
+ const measure=window.BazarRecipeMeasures.measureOf(unit);
+ if(measure){
+  const [dimension,factor]=measure,base=quantity*factor;
+  if(dimension==='mass')return base>=1000?courseDisplayNumber.format(base/1000)+' kg':base>=1?courseDisplayNumber.format(base)+' g':courseDisplayNumber.format(base*1000)+' mg';
+  return base>=1000?courseDisplayNumber.format(base/1000)+' L':courseDisplayNumber.format(base)+' ml';
+ }
+ const key=window.BazarCommercialCourses.unitKey(unit),count=courseUnitNames[key]||unit.toLocaleLowerCase('fr').replace(/s$/,'');
+ const label=courseCountUnits.has(count)?(quantity>1?courseUnitPlurals[count]||count+'s':count):unit;
  return courseDisplayNumber.format(quantity)+(label?(/^\d/.test(label)?' × ':' ')+label:'');
+}
+
+function courseRecipeNeedLabel(item){
+ // Retain a common culinary measure when each recorded use gives the same one.
+ const measures=item.unit==='ml'?(item.uses||[]).map(use=>{
+  const parsed=window.BazarRecipeMeasures.parseIngredient(use.originalText||use.text||'');
+  return {unit:parsed.unit,volume:use.quantity,perSpoon:parsed.quantity/parsed.originalQuantity};
+ }):[];
+ const first=measures[0];
+ if(first?.unit.startsWith('cuillère')&&first.perSpoon>0&&
+  measures.every(m=>m.unit===first.unit&&m.perSpoon===first.perSpoon&&Number.isFinite(m.volume))&&
+  Math.abs(measures.reduce((total,m)=>total+m.volume,0)-item.required)<1e-8){
+  return courseDisplayNumber.format(item.required/first.perSpoon)+(first.unit.endsWith('soupe')?' c. à soupe':' c. à café');
+ }
+ return courseQuantityLabel(item.required,item.unit);
 }
 
 /* Compact Stock-style cells inside the existing Courses tables. */
@@ -259,16 +283,20 @@ function courseStockStyleRows(){
   editingUnit.className='course-quantity-edit-unit';
   editingUnit.setAttribute('aria-hidden','true');
   editingUnit.textContent=unit;
-  const refreshQuantityLabel=()=>{
-   display.textContent=courseQuantityLabel(stockTools.amount(number.value),unit);
-   display.title=display.textContent;
+  const refreshQuantityLabel=quantity=>{
+   const knownNeed=quantity===null&&item.purchaseNeedsInput&&Number.isFinite(item.required)&&item.unit;
+   display.textContent=knownNeed?courseRecipeNeedLabel(item):courseQuantityLabel(quantity,unit);
+   display.title=knownNeed?'Besoin de la recette : '+display.textContent+'. Quantité à acheter à confirmer.':display.textContent;
+   display.classList.toggle('course-quantity-need',!!knownNeed);
+   number.setAttribute('aria-description',knownNeed?display.title:'');
   };
   number.before(quantityValue);
   quantityValue.append(number,display,editingUnit);
-  number.addEventListener('input',refreshQuantityLabel);
-  refreshQuantityLabel();
-  const pack=item.purchaseDisplay?.format||p?.purchaseFormat||meta.format||'';
-  if(pack&&stockTools.norm(pack)!==stockTools.norm(unit)){
+  number.addEventListener('input',()=>refreshQuantityLabel(stockTools.amount(number.value)));
+  refreshQuantityLabel(coursePurchaseValue(item));
+  const buy=courseUnitAndPack(unit),packageFormat=item.purchaseDisplay?.format||p?.purchaseFormat||meta.format||'';
+  const pack=[buy.pack,packageFormat].filter((value,index,parts)=>value&&stockTools.norm(value)!==stockTools.norm(unit)&&parts.indexOf(value)===index).join(' · ');
+  if(pack){
    const info=document.createElement('small');
    info.className='course-package-summary';
    info.textContent=pack;

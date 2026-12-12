@@ -47,6 +47,7 @@
  position:absolute; inset-inline:0; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
  font-size:clamp(11px,var(--course-font,14px),14px); font-weight:600; line-height:1.2;
 }
+.courses-workspace .course-quantity-need::after{content:'Besoin recette';display:block;font-size:.74em;font-weight:400}
 .courses-workspace .course-quantity-value:focus-within>.course-quantity-display,
 .courses-workspace .course-quantity-value:not(:focus-within)>.course-quantity-edit-unit{display:none}
 .courses-workspace .course-quantity-edit-unit{flex:none; max-width:65%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px}

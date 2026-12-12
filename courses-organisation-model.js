@@ -24,11 +24,14 @@ function count(unit){return /^(paquets?|bo[iî]tes?|bouteilles?|sachets?|pots?|b
 function convert(q,from,to,p,row,tools=root.BazarStockTools){
  if(!Number.isFinite(q)||!from||!to)return null;
  const commercial=root.BazarCommercialCourses;
- const amountIn=tools.unitInfo(to),wanted=amountIn[0];
+ const info=unit=>root.BazarRecipeMeasures?.measureOf(unit)||tools.unitInfo(unit);
+ const amountIn=info(to),wanted=amountIn[0];
  const details=commercial?.describe(p),sellingUnit=details&&commercial.purchaseUnit(details);
  const sameSellingUnit=unit=>sellingUnit&&commercial.unitKey(sellingUnit)===commercial.unitKey(unit);
- const fromInfo=tools.unitInfo(from),fromDimension=fromInfo[0];
+ const fromInfo=info(from),fromDimension=fromInfo[0];
  const physical=dimension=>['mass','volume'].includes(dimension);
+ // A price or reference format per kilo/litre is not a package conversion.
+ if(physical(wanted)&&fromDimension===wanted)return q*fromInfo[1]/amountIn[1];
  // Prefer the catalogue's selling unit and capacity over inherited package metadata.
  if(p&&root.BazarCatalogueFamille?.selectable(p)){
   const measure=physical(fromDimension)&&sameSellingUnit(to)?fromInfo:physical(wanted)&&sameSellingUnit(from)?amountIn:null;
@@ -39,7 +42,7 @@ function convert(q,from,to,p,row,tools=root.BazarStockTools){
     const [dimension,factor]=tools.unitInfo(size.unit);
     return dimension===measure[0]&&Math.abs(size.quantity*factor-capacity)>1e-8;
    });
-   if(capacity&&!disagrees)return physical(wanted)?q*capacity/measure[1]:q*measure[1]/capacity;
+   if(capacity&&!disagrees)return physical(wanted)?q*capacity/amountIn[1]:q*fromInfo[1]/capacity;
    // An explicit stock measurement can still be counted. A commercial conversion must be documented on the card.
    if(!row)return null;
   }

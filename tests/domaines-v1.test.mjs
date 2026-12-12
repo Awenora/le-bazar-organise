@@ -476,3 +476,28 @@ test('deux appareils et une réponse perdue ne créditent qu’un achat dans le 
  assert.equal(stale.checkoutConflict(),true);
  assert.throws(()=>stale.resolve('local'),/achat ou son stock/);
 });
+
+test('les formats vendus au poids ou au volume ne multiplient pas les mesures ni les réceptions',()=>{
+ const state=base();
+ const loose={...official,id:'loose',name:'Aubergines',purchaseUnit:'Au kilo',purchaseFormat:'1 kg',store:'Lidl'};
+ const liquid={...official,id:'liquid',name:'Liquide test',purchaseUnit:'litre',purchaseFormat:'1 L'};
+ const bag={...official,id:'bag',name:'Farine',purchaseUnit:'sachet',purchaseFormat:'500 g'};
+ for(const [product,amount,from,to,expected] of [
+  [loose,900,'g','kg',.9],[loose,900,'g','Au kilo',.9],[loose,.9,'kg','g',900],
+  [loose,900000,'mg','grammes',900],[liquid,35,'cl','L',.35],[liquid,.35,'L','ml',350],
+  [bag,1,'sachet','kg',.5],[bag,250,'g','sachet',.5],[bag,30,'ml','g',null]
+ ])assert.equal(routing.convert(amount,from,to,product,null,tools),expected,`${from} → ${to}`);
+ state.shoppingCatalog=[loose];
+ state.inventory.items=[{...stockRow,name:'Aubergines',catalogId:'loose',quantity:200,unit:'g'}];
+ const [row]=stock.apply(state,recipeRows(state,['900 g Aubergine']),week,tools);
+ assert.equal(row.purchaseDisplay.quantity,.7);
+ assert.deepEqual(checkout.defaults(state,row,state.inventory.items[0]),{quantity:700,unit:'g'});
+ const oldReceipt={applied:true,finalized:true,quantity:1,unit:'kg',stockId:'historique'};
+ state.shoppingStockReceipts={'2026-11-23':{historique:structuredClone(oldReceipt)}};
+ checks.setChecked(state,week,row,true);
+ assert.equal(checkout.validate(state,week,[row],{[row.identity]:{stockId:'a-stock',quantity:700,unit:'g'}}),1);
+ assert.equal(state.inventory.items[0].quantity,900);
+ assert.equal(state.shoppingStockReceipts[week][row.identity].quantity,700);
+ assert.deepEqual(state.shoppingStockReceipts['2026-11-23'].historique,oldReceipt);
+ assert.equal(checkout.validate(state,week,[row],{}),0);
+});
