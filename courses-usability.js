@@ -222,6 +222,19 @@ if(page==='Courses')shopping();else readableButtons();
 /* Existing purchase dialogs close on the backdrop as well as Escape. */
 document.querySelector('#dialog').addEventListener('click',e=>{const d=e.currentTarget;if(e.target!==d||!d.querySelector('#ingredientReplacementForm,#courseAssignForm'))return;const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();});
 
+const courseDisplayNumber=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:12});
+const courseCountUnits=new Set(['article','pièce','unité','pack','lot','paquet','sachet','boîte','bouteille','barquette','brique','pot','carton','rouleau','bouquet','botte','plaque','dosette','portion','cube','tranche','conserve','filet']);
+function courseQuantityLabel(quantity,unit){
+ const key=window.BazarCommercialCourses.unitKey(unit);
+ if(!Number.isFinite(quantity))return '—';
+ if(key==='g'&&quantity>=1000)return courseDisplayNumber.format(quantity/1000)+' kg';
+ if(key==='ml'&&quantity>=1000)return courseDisplayNumber.format(quantity/1000)+' L';
+ let label=({g:'g',kg:'kg',ml:'ml',cl:'cl',l:'L',piece:'pièce',boite:'boîte'})[key]||unit;
+ const count=label.toLocaleLowerCase('fr').replace(/([sx])$/,'');
+ if(courseCountUnits.has(count))label=count+(quantity>1?(count==='rouleau'?'x':'s'):'');
+ return courseDisplayNumber.format(quantity)+(label?(/^\d/.test(label)?' × ':' ')+label:'');
+}
+
 /* Compact Stock-style cells inside the existing Courses tables. */
 function courseStockStyleRows(){
  const items=shoppingItems(),wk=datekey(coursesWeek());
@@ -237,10 +250,29 @@ function courseStockStyleRows(){
   quantity.querySelectorAll('.course-inline-unit').forEach(el=>{el.hidden=true;el.setAttribute('aria-hidden','true');});
   const names=[...new Set((item.uses||[]).map(u=>u.name))],headline=document.createElement('span');headline.className='course-product-headline';const name=document.createElement('span');name.className='course-product-name';name.textContent=item.name;const brand=document.createElement('input');brand.className='course-product-brand';brand.type='text';brand.placeholder='Marque';brand.value=meta.brand??p?.brand??item.purchaseDisplay?.brand??'';brand.setAttribute('aria-label','Marque : '+item.name);brand.onchange=()=>saveField('brand',brand.value.trim(),brand);brand.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();brand.blur();}};headline.append(name,brand);product.replaceChildren(headline);if(names.length){const from=document.createElement('small');from.className='courses-recipe-provenance';from.textContent='Pour : '+names.join(', ');product.append(from);}
   const format=document.createElement('input');format.className='course-product-format';format.type='text';format.value=meta.format??item.purchaseDisplay?.format??p?.purchaseFormat??(unit||'');format.placeholder='Format';format.setAttribute('aria-label','Format : '+item.name);format.onchange=()=>saveField('format',format.value.trim(),format);format.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();format.blur();}};
-  const pack=item.purchaseDisplay?.format;
-  if(unit||pack){const info=document.createElement('small');info.className='course-package-summary';
-   if(unit){const label=document.createElement('span');label.className='course-visible-unit';label.textContent=unit;info.append(label);}
-   if(pack&&pack!==unit){const label=document.createElement('span');label.textContent=pack;info.append(label);}
+  const quantityValue=document.createElement('span');
+  quantityValue.className='course-quantity-value';
+  const display=document.createElement('span');
+  display.className='course-quantity-display';
+  display.setAttribute('aria-hidden','true');
+  const editingUnit=document.createElement('span');
+  editingUnit.className='course-quantity-edit-unit';
+  editingUnit.setAttribute('aria-hidden','true');
+  editingUnit.textContent=unit;
+  const refreshQuantityLabel=()=>{
+   display.textContent=courseQuantityLabel(stockTools.amount(number.value),unit);
+   display.title=display.textContent;
+  };
+  number.before(quantityValue);
+  quantityValue.append(number,display,editingUnit);
+  number.addEventListener('input',refreshQuantityLabel);
+  refreshQuantityLabel();
+  const pack=item.purchaseDisplay?.format||p?.purchaseFormat||meta.format||'';
+  if(pack&&stockTools.norm(pack)!==stockTools.norm(unit)){
+   const info=document.createElement('small');
+   info.className='course-package-summary';
+   info.textContent=pack;
+   info.title=pack;
    product.append(info);
   }
   const remove=row.querySelector('.courses-delete'),check=row.querySelector('.courses-cart-check');

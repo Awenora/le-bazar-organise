@@ -34,13 +34,26 @@
 /* Le champ Marque est retiré des lignes, sans modifier les marques enregistrées. */
 .courses-primary-table .course-product-brand{display:none!important}
 
-/* Keep the purchase unit next to its quantity within the existing column. */
-.courses-workspace .course-package-summary{display:flex;flex-wrap:wrap;gap:0 .45rem;font-size:.78em;line-height:1.15;min-width:0;}
-.courses-workspace .course-package-summary span{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal;word-break:normal;}
+/* Show the buying quantity together with its unit. The input retains its original unit. */
+.courses-workspace .course-package-summary{
+ display:block; min-width:0; font-size:.78em; line-height:1.15; overflow-wrap:normal; word-break:normal;
+}
+.courses-workspace .course-quantity-value{
+ position:relative; flex:1 1 auto; width:100%; min-width:0; display:flex; align-items:center;
+}
+.courses-workspace .restock-purchase-row .course-quantity-value>input{flex:1 1 0!important}
+.courses-workspace .course-quantity-value>input:not(:focus){opacity:0}
+.courses-workspace .course-quantity-value>.course-quantity-display{
+ position:absolute; inset-inline:0; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+ font-size:clamp(11px,var(--course-font,14px),14px); font-weight:600; line-height:1.2;
+}
+.courses-workspace .course-quantity-value:focus-within>.course-quantity-display,
+.courses-workspace .course-quantity-value:not(:focus-within)>.course-quantity-edit-unit{display:none}
+.courses-workspace .course-quantity-edit-unit{flex:none; max-width:65%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px}
 
 .courses-workspace .courses-line.course-stock-line.course-simple-line,
 .courses-workspace .course-column-labels.course-simple-columns {
- grid-template-columns:var(--course-checkbox,30px) var(--course-quantity,40px) var(--course-product-track,minmax(0,1fr)) var(--course-purchase-menu-width,30px)!important;
+ grid-template-columns:var(--course-checkbox,30px) max(96px,var(--course-quantity,96px)) var(--course-product-track,minmax(0,1fr)) var(--course-purchase-menu-width,30px)!important;
 }
 .courses-workspace .course-simple-line>.course-product-format,
 .courses-workspace .course-simple-columns>[data-course-header="format"],
