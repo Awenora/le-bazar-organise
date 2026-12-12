@@ -9,7 +9,7 @@
  let reconciling=false;const issues=new Map();
  function reportIssue(p,info){if(info.incompatible||info.blocked){const card=familyShop.officialReference(data,p.id);issues.set(p.id,{name:card?.name||p.name,courseNote:info.reason,catalogId:card?.id});}}
  model.review=()=>[...issues.values()];
- function reconcile(wk){if(reconciling||visualEditSession)return false;reconciling=true;issues.clear();try{return familyShop.withProductReadCache(()=>model.reconcile(data,wk,{items:itemsFor,product:familyProduct,issue:reportIssue,quantity:(wk,item,n,unit)=>{if(item.habitualProduct&&item.buyKey)habitualTools.setBuy(data,wk,item,n,stockTools,unit);else courseList.setQuantity(data,wk,item,n,stockTools,unit);}}));}finally{reconciling=false;}}
+ function reconcile(wk){if(reconciling||visualEditSession)return false;reconciling=true;issues.clear();try{return familyShop.withProductReadCache(()=>model.reconcile(data,wk,{items:itemsFor,product:familyProduct,issue:reportIssue,invalidate:()=>window.invalidateCourseReadCache?.(),quantity:(wk,item,n,unit)=>{if(item.habitualProduct&&item.buyKey)habitualTools.setBuy(data,wk,item,n,stockTools,unit);else courseList.setQuantity(data,wk,item,n,stockTools,unit);}}));}finally{reconciling=false;}}
  let checkedData,checkedWeek;
  function invalidate(){checkedData=undefined;}
  model.invalidate=invalidate;

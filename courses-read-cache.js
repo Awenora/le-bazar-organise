@@ -23,6 +23,7 @@
   }
  }
  window.withCourseReadPhase=fn=>phase(fn,null,[]);
+ window.invalidateCourseReadCache=()=>reads?.clear();
  const beforeShopping=shopping;shopping=function(...args){return build(beforeShopping,this,args);};
  const beforeRender=render;render=function(...args){return page==='Courses'?build(beforeRender,this,args):beforeRender.apply(this,args);};
  const beforeApply=applyVisualPreferences;applyVisualPreferences=function(...args){if(buildingCourses){applyPending=true;return;}return phase(beforeApply,this,args);};

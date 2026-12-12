@@ -512,3 +512,39 @@ test('une Pause cuisine réutilisée le midi et le soir ne produit aucun besoin'
  const rows=needs.aggregate(needs.collect(state,week,date,tools,today),{tools,storeOf:()=> 'Autres',familyOf:()=> 'Autres'});
  assert.deepEqual(rows,normal);
 });
+
+test('un achat Restock coché passe au lundi dans le caddie et ne crédite le stock qu’à sa validation',()=>{
+ const state=base(),next='2026-12-07',later='2026-12-14';
+ const card={...official,id:'coffee',name:'Café caramel',store:'Intermarché',purchaseUnit:'Paquet',
+  restock:{mode:'automatic',threshold:0,quantity:2,unit:'Paquet'}};
+ state.shoppingCatalog=[card];
+ state.inventory.items=[{...stockRow,name:card.name,catalogId:card.id,quantity:0,unit:'Paquet'}];
+ const key='automatic-restock:coffee:1',identity=JSON.stringify(['manual:'+key,'Intermarché','Restock']);
+ const source={key,catalogId:card.id,shoppingWeek:week,automaticRestock:{catalogId:card.id,cycle:1}};
+ const item={...source,identity,name:card.name,manual:true,unit:'Paquet',sourceKeys:[key]};
+ state.manualShopping=[source];
+ state.automaticRestock={[card.id]:{key,identity,week,cycle:1,armed:true,adopted:false}};
+ const row=wk=>({...item,purchaseDisplay:{quantity:state.shoppingQuantities?.[wk]?.[identity]?.quantity??2,unit:'Paquet'}});
+ const api={items:wk=>source.shoppingWeek===wk?checkout.listed(state,wk,[row(wk)]):[],
+  quantity:(wk,item,quantity,unit)=>checks.setQuantity(state,wk,item,quantity,tools,unit)};
+ checks.setQuantity(state,week,item,3,tools,'Paquet');
+ checks.setChecked(state,week,{...item,coordinatedIds:['repas-ancien']},true);
+ assert.equal(autoRestock.reconcile(state,next,api),true);
+ assert.equal(autoRestock.reconcile(state,next,api),false);
+ assert.deepEqual(state.manualShopping.map(x=>x.shoppingWeek),[next]);
+ assert.equal(state.shoppingCaddie[week][identity],undefined);
+ assert.equal(state.shoppingStockReceipts[week][identity],undefined);
+ assert.equal(state.shoppingQuantities[week][identity],undefined);
+ assert.equal(state.shoppingCaddie[next][identity],true);
+ assert.ok(!state.shoppingStockReceipts[next][identity].coordinatedIds);
+ assert.equal(state.shoppingQuantities[next][identity].quantity,3);
+ assert.equal(state.shoppingQuantities[next][identity].stockPurchaseOverride,true);
+ assert.equal(state.inventory.items[0].quantity,0);
+ const choices={[identity]:{stockId:'a-stock',quantity:3,unit:'Paquet'}};
+ assert.equal(checkout.validate(state,next,[row(next)],choices),1);
+ assert.equal(checkout.validate(state,next,[row(next)],choices),0);
+ autoRestock.reconcile(state,later,api);
+ assert.ok(!state.manualShopping.some(x=>x.shoppingWeek===later));
+ assert.equal(state.inventory.items[0].quantity,3);
+ assert.equal(state.shoppingStockReceipts[next][identity].quantity,3);
+});
