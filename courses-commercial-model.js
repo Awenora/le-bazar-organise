@@ -11,14 +11,14 @@ const wrapperUnits = new Map([
 function unitKey(value) {
   const cleaned = value?.trim().toLowerCase() || '';
   const wrapper = /^(pack|lot|paquet|sachet|bo[iî]te|barquette|carton)s?\s+de\s+\d+/.exec(cleaned);
-  return normal(wrapper?.[1] || cleaned).replace(/s$/, '').replace(/^aukilo$/,'kg').replace(/^(alapiece|alunite|unite)$/,'piece');
+  return normal(wrapper?.[1] || cleaned).replace(/s$/, '').replace(/^aukilo$/,'kg').replace(/^(alapiece|alunite|unite|tete)$/,'piece');
 }
 
 const allowsFraction=unit=>Boolean(measureOf(unitKey(unit)));
 const validQuantity = (quantity,unit) => Number.isFinite(quantity) && quantity>=0 &&
   (allowsFraction(unit) || Number.isSafeInteger(quantity));
 
-const countedContents='briques?|bouteilles?|bo[iî]tes?|pots?|rouleaux?|pi[eè]ces?|unit[eé]s?|tranches?|sachets?|barres?|doses?|cubes?|portions?|feuilles?|quartiers?|rondelles?|lamelles?|gousses?';
+const countedContents='briques?|bouteilles?|bo[iî]tes?|pots?|rouleaux?|pi[eè]ces?|unit[eé]s?|tranches?|sachets?|barres?|doses?|cubes?|portions?|feuilles?|quartiers?|rondelles?|lamelles?|gousses?|t[eê]tes?';
 const packCount=new RegExp('(?:^|[\\s(–—-])(?:(\\d+)\\s*[×x]\\s*)?(\\d+)\\s+('+countedContents+')\\b','i');
 function contents(product) {
   const pack = product.pack?.trim() || '';

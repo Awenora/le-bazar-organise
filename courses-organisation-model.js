@@ -17,7 +17,26 @@ function size(p,row){
 }
 function count(unit){return /^(paquets?|bo[iî]tes?|bouteilles?|sachets?|pots?|barquettes?|briques?|flacons?|tubes?|packs?|lots?|cartons?|pi[eè]ces?)$/i.test(String(unit||'').trim());}
 const piecesPerWhole=new Map([['demi',2],['quartier',4]]);
-function convert(q,from,to,p,row,tools=root.BazarStockTools,ingredient){
+function convert(q,from,to,p,row,tools=root.BazarStockTools,context){
+ const ingredient=typeof context==='string'?context:context?.ingredient;
+ const exact=convertExact(q,from,to,p,row,tools,ingredient);
+ if(exact!==null||!ingredient||!Number.isFinite(q)||!context?.estimate)return exact;
+ const bridge=(fromUnit,toUnit)=>convertExact(1,fromUnit,toUnit,p,row,tools,ingredient);
+ for(const [,source,target,typical,low,high,note] of root.BazarRecipeMeasures.culinaryReferencesFor(ingredient,context.spoons)){
+  const intoSource=bridge(from,source),fromTarget=bridge(target,to);
+  const intoTarget=bridge(from,target),fromSource=bridge(source,to);
+  if(intoSource&&fromTarget){
+   context.notes?.add(note);
+   return q*intoSource*(context.estimate==='stock'?low:typical)*fromTarget;
+  }
+  if(intoTarget&&fromSource){
+   context.notes?.add(note);
+   return q*intoTarget/(context.estimate==='stock'?high:typical)*fromSource;
+  }
+ }
+ return null;
+}
+function convertExact(q,from,to,p,row,tools,ingredient){
  if(!Number.isFinite(q)||!from||!to)return null;
  const commercial=root.BazarCommercialCourses;
  const info=unit=>root.BazarRecipeMeasures?.measureOf(unit)||tools.unitInfo(unit);
@@ -61,7 +80,7 @@ function rememberOccasional(d,name,store,rayon){d.shoppingOccasionalProducts??={
 function coordinate(d,items,week,tools=root.BazarStockTools){const result=[...items],checked=i=>d.shoppingCaddie?.[week]?.[i.identity],excluded=i=>d.shoppingExcluded?.[week]?.[i.identity],finalized=i=>d.shoppingStockReceipts?.[week]?.[i.identity]?.finalized;for(const auto of result.filter(i=>i.automaticRestock&&!excluded(i)&&!finalized(i))){const p=root.BazarFamilyShopping.officialPurchase(d,auto,tools);if(!p)continue;const matches=result.filter(i=>i!==auto&&!i.automaticRestock&&!i.manual&&!finalized(i)&&(checked(auto)?excluded(i)?.reason==='covered'&&excluded(i).by===auto.identity:!checked(i)&&!excluded(i))&&i.uses?.length&&!d.shoppingWeeklyDestinations?.[week]?.[i.identity]&&root.BazarFamilyShopping.officialPurchase(d,i,tools)?.id===p.id);if(!matches.length||matches.some(i=>i.stockIssue))continue;const unit=auto.purchaseDisplay?.unit||auto.unit,base=auto.purchaseDisplay?.quantity??auto.purchase;if(!Number.isFinite(base)||auto.stockIssue)continue;const quantities=matches.map(i=>convert(i.purchaseDisplay?.quantity??i.purchase,i.purchaseDisplay?.unit||i.unit,unit,p,null,tools));if(quantities.some(q=>q===null))continue;/* Explicit manual purchase quantities stay separate, never silently increased. */
  if(matches.some(i=>i.buyManual||i.adjustment))continue;
  const total=quantities.reduce((a,b)=>a+b,0),manual=auto.adjustment?.stockPurchaseOverride||auto.buyManual;if(manual&&base<total)continue;
- const quantity=manual?base:Math.max(base,count(unit)?Math.ceil(total-1e-8):Math.round(total*1e8)/1e8),index=result.indexOf(auto);result[index]={...auto,purchase:quantity,purchaseDisplay:{...(auto.purchaseDisplay||{}),quantity,unit},uses:[...(auto.uses||[]),...matches.flatMap(i=>i.uses||[])],coordinatedIds:[...new Set([...(auto.coordinatedIds||[]),...matches.flatMap(i=>[i.identity,...(i.coordinatedIds||[])])])],coordinatedSources:matches.map(i=>({identity:i.identity,uses:i.uses,quantity:i.purchase,unit:i.unit})),purchaseOrigins:['Restock','Recettes']};for(const match of matches)result.splice(result.indexOf(match),1);
+ const quantity=manual?base:Math.max(base,count(unit)?Math.ceil(total-1e-8):Math.round(total*1e8)/1e8),index=result.indexOf(auto);result[index]={...auto,purchase:quantity,purchaseDisplay:{...(auto.purchaseDisplay||{}),quantity,unit},uses:[...(auto.uses||[]),...matches.flatMap(i=>i.uses||[])],coordinatedIds:[...new Set([...(auto.coordinatedIds||[]),...matches.flatMap(i=>[i.identity,...(i.coordinatedIds||[])])])],coordinatedSources:matches.map(i=>({identity:i.identity,uses:i.uses,quantity:i.purchase,unit:i.unit})),culinaryEstimateNotes:[...new Set(matches.flatMap(i=>i.culinaryEstimateNotes||[]))],purchaseOrigins:['Restock','Recettes']};for(const match of matches)result.splice(result.indexOf(match),1);
  }return result;}
 const api={norm,family,families,addFamily,purchaseUnit,size,convert,classify,rememberOccasional,coordinate};root.BazarCoursesOrganisation=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

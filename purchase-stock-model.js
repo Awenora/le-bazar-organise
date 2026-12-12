@@ -80,8 +80,12 @@ function apply(data,items,week,tools){
   const freshAisle=aisles.length&&aisles.every(aisle=>aisle===aisles[0])?aisles[0]:'';
   const candidates=commercial?family.matchingIngredientProducts(data,item,tools):catalogue.filter(p=>compatible(name,p.name,p));
   const explicit=!!item.replacementTarget||!!item.habitualProduct||family?.hasIngredientChoice(data,item,tools);
-  const culinary=root.BazarRecipeMeasures.isCulinaryUnit(item.unit);
-  const looseUnit=culinary&&freshAisle==='Fruits et légumes'?'pièce':'';
+  const measures=root.BazarRecipeMeasures,culinary=measures.isCulinaryUnit(item.unit);
+  const spoons=item.unit==='ml'&&measures.levelSpoons(item.uses);
+  const unitKey=commercial.unitKey(item.unit);
+  const references=measures.culinaryReferencesFor(name,spoons);
+  const grams=references.some(([,from,to])=>commercial.unitKey(from)===unitKey&&to==='g');
+  const looseUnit=grams&&(culinary||spoons)?'g':culinary&&freshAisle==='Fruits et légumes'?'pièce':'';
   const option=p=>{const desc=commercial?.describe(p),unit=(desc?commercial.purchaseUnit(desc):p?.purchaseUnit)||looseUnit;
    const quantity=unit&&organisation.convert(item.required,item.unit,unit,p,null,tools,name);
    return {p,unit,quantity:Number.isFinite(quantity)&&quantity>0?quantity:null,format:desc?.pack||p?.purchaseFormat||''};};
@@ -110,8 +114,9 @@ function apply(data,items,week,tools){
    results.set(index,{...item,...choice,...(freshRoute?{freshRoute,freshWithoutReference:!explicit&&!card}:{})});
    continue;
   }
-  let remaining=item.required,used=0,uncertain=false;const stockNotes=[];
-  const spoonBound=root.BazarRecipeMeasures.spoonStockBound(item,name);
+  let remaining=item.required,used=0,uncertain=false;
+  const stockNotes=[],estimateNotes=new Set();
+  const estimate=(mode,notes)=>({ingredient:name,spoons,estimate:mode,notes});
   if(Number.isFinite(remaining)&&item.unit){
    for(const record of matches){
     const {row,left}=record;
@@ -119,13 +124,7 @@ function apply(data,items,week,tools){
     if(left===null){uncertain=true;stockNotes.push('Renseigne la quantité en stock pour '+row.name+'.');continue;}
     const stockProduct=record.commercial,stockUnit=unitOf(row,stockProduct);
     const conflicting=root.BazarCatalogueFamille.conflictingStockMeasurement(row);
-    let capacity=row.stockCountReview||conflicting?null:organisation.convert(1,stockUnit,item.unit,stockProduct,row,tools,name);
-    if(!capacity&&spoonBound&&!row.stockCountReview&&!conflicting){
-     const grams=organisation.convert(1,stockUnit,'g',stockProduct,row,tools);
-     // A culinary estimate can establish that stock covers this need. Partial
-     // approximate conversions must not become a precise shortage.
-     if(grams&&left*grams>=remaining*spoonBound)capacity=grams/spoonBound;
-    }
+    const capacity=row.stockCountReview||conflicting?null:organisation.convert(1,stockUnit,item.unit,stockProduct,row,tools,estimate('stock',estimateNotes));
     if(!Number.isFinite(capacity)||capacity<=0){
      uncertain=true;
      const recorded=unitLabel(left,stockUnit)+' en stock pour '+row.name;
@@ -146,7 +145,7 @@ function apply(data,items,week,tools){
   if(!matches.length&&!explicit&&!verified(resolved)&&(item.baseKeys||[]).some(key=>data.confirmedIngredients?.[key]&&data.stock?.[key]!==false)){results.set(index,null);continue;}
   const needed=Number.isFinite(remaining)?remaining:null;
   const purchase=(chosen&&common||option(resolved)),buyIn=purchase.unit||'';
-  const converted=needed===null||!buyIn?null:organisation.convert(needed,item.unit,buyIn,purchase.p,null,tools,name);
+  const converted=needed===null||!buyIn||uncertain?null:organisation.convert(needed,item.unit,buyIn,purchase.p,null,tools,estimate('purchase',estimateNotes));
   const loose=produce(name)||/^(?:mass|volume)$/.test(tools.unitInfo(buyIn||item.unit)[0])||!purchase.p&&/^(?:bouquet|botte)s?$/i.test(item.unit||'');
   const recipeUnitAllowed=!culinary&&(loose||!buyIn||tools.unitInfo(item.unit)[0]==='count');
   const rawUnit=recipeUnitAllowed?item.unit:'';
@@ -175,6 +174,7 @@ function apply(data,items,week,tools){
   const route=common?.p||resolved;
   const freshWithoutReference=!!freshRoute&&!explicit&&!resolved;
   results.set(index,{...item,...(resolved?{catalogId:resolved.id}:{}),purchase:quantity,unroundedPurchase:requestedPackages??raw,stockAvailable:used,stockRemainder:needed,stockUncertain:uncertain,courseNote,reviewOnly,purchaseNeedsInput,purchaseEstimate,
+   culinaryEstimateNotes:[...estimateNotes],
    ...(quantity===null?{reviewAction:uncertain?'stock':needed===null?'recipe':'purchase'}:{}),
    purchaseDisplay:{...item.purchaseDisplay,quantity,unit:unit||(!culinary&&purchaseNeedsInput?item.unit:''),format:purchase.format,...(purchase.p?.brand?{brand:purchase.p.brand}:{})},
    ...(!item.routingStore&&route?.store?{purchaseStore:route.store}:{}),...(freshRoute?{freshRoute,freshWithoutReference}:{}),stockContextOnly,
@@ -237,6 +237,7 @@ function apply(data,items,week,tools){
    old.purchase=old.purchaseDisplay.quantity=old.purchaseNeedsInput?null:
     old.unroundedPurchase===null&&old.purchaseEstimate?1:buyQuantity(old.unroundedPurchase,old.purchaseDisplay.unit,tools);
   }
+  old.culinaryEstimateNotes=[...new Set([...(old.culinaryEstimateNotes||[]),...(row.culinaryEstimateNotes||[])])];
   old.uses=[...old.uses,...row.uses];
   old.coordinatedIds=[...new Set([...(old.coordinatedIds||[]),row.identity,...(row.coordinatedIds||[])])];
   skip.add(row);

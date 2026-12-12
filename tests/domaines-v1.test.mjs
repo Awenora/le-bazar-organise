@@ -566,29 +566,30 @@ test('un ingrédient compté utilise le contenu de la barquette et le Stock rée
  assert.deepEqual([withoutCard.purchaseDisplay.quantity,withoutCard.purchaseDisplay.unit],[12,'pièce']);
 });
 
-test('la couverture des cuillères est prudente et reste distincte d’une conversion commerciale',()=>{
+test('les cuillères rases donnent une estimation avec une déduction prudente du stock',()=>{
  const d=base();
  d.inventory.items=[{...stockRow,quantity:1,unit:'kg',name:'Farine'}];
  const rows=recipeRows(d,['2 cuillères à soupe de farine']);
  assert.deepEqual(stock.apply(d,rows,week,tools),[]);
  d.inventory.items[0].quantity=.001;
- const [uncertain]=stock.apply(d,rows,week,tools);
- assert.equal(uncertain.purchaseDisplay.quantity,null);
- assert.equal(uncertain.purchaseNeedsInput,true);
+ const [estimated]=stock.apply(d,rows,week,tools);
+ assert.deepEqual([estimated.purchaseDisplay.quantity,estimated.purchaseDisplay.unit],[15.2,'g']);
+ assert.equal(estimated.culinaryEstimateNotes.length,1);
+ assert.equal(d.inventory.items[0].quantity,.001);
  d.inventory.items[0].quantity=1;
  const [notSpoons]=stock.apply(d,recipeRows(d,['30 ml de farine']),week,tools);
  assert.equal(notSpoons.purchaseDisplay.quantity,null);
 });
 
-test('le stock déduit les légumes comptés et le besoin en gousses reste visible sans rendement connu',()=>{
+test('le stock déduit les légumes comptés et les gousses deviennent une estimation en têtes',()=>{
  const d=base();
  d.inventory.items=[{...stockRow,quantity:1,unit:'pièce',name:'Oignon jaune'}];
  const rows=recipeRows(d,['2 oignons','3 gousses d’ail']);
  const get=()=>stock.apply(d,rows,week,tools);
  const [onion,garlic]=get();
  assert.deepEqual([onion.purchaseDisplay.quantity,onion.purchaseDisplay.unit],[1,'pièce']);
- assert.deepEqual([garlic.purchaseDisplay.quantity,garlic.purchaseDisplay.unit,garlic.freshRoute.store],[null,'pièce','Lidl']);
- assert.deepEqual([garlic.required,garlic.unit,garlic.purchaseNeedsInput],[3,'gousse',true]);
+ assert.deepEqual([garlic.purchaseDisplay.quantity,garlic.purchaseDisplay.unit,garlic.freshRoute.store],[1,'pièce','Lidl']);
+ assert.deepEqual([garlic.required,garlic.unit,garlic.culinaryEstimateNotes.length],[3,'gousse',1]);
  d.inventory.items[0].unit='';
  const [unknown]=get();
  assert.equal(unknown.purchaseDisplay.quantity,null);
@@ -626,6 +627,38 @@ test('les fractions de fruits donnent des pièces et déduisent le Stock avant a
  assert.equal(routing.convert(1,'pièce','quartier',null,{unit:'quartier'},tools,'Citron jaune'),4);
  assert.equal(routing.convert(3,'gousse','boîte',{...official,name:'Ail',purchaseUnit:'Boîte',purchaseFormat:'12 gousses'},null,tools,'Ail'),.25);
  assert.deepEqual(checkout.defaults(d,lemon,{...stockRow,name:'Citron jaune',unit:'quartier',quantity:4}),{unit:'quartier',quantity:8});
+});
+
+test('les conversions précises et les choix confirmés passent avant un repère culinaire',()=>{
+ const d=base();
+ const card={...official,id:'ail',name:'Ail',purchaseUnit:'Boîte',purchaseFormat:'12 gousses',store:'Lidl',family:'Fruits et légumes'};
+ d.shoppingCatalog=[card];
+ const line='12 gousses d’ail';
+ const memory={kind:'association',target:{type:'catalog',id:card.id},from:{quantity:6,unit:'gousse'},to:{quantity:1,unit:'Boîte'}};
+ associations.put(d,'recette',line,'habitual',memory,tools);
+ const get=()=>stock.apply(d,recipeRows(d,[line]),week,tools)[0];
+ assert.deepEqual([get().purchaseDisplay.quantity,get().culinaryEstimateNotes.length],[1,0]);
+ card.purchaseFormat='';
+ assert.deepEqual([get().purchaseDisplay.quantity,get().culinaryEstimateNotes.length],[2,0]);
+ assert.deepEqual(associations.find(d,'recette',line,tools).rule,memory);
+});
+
+test('les mesures nouvelles et les raccourcis Jow gardent leurs proportions',()=>{
+ for(const [line,quantity,unit] of [['1 càc de moutarde',5,'cuillère à cafe'],['2 càs de farine',30,'cuillère à soupe'],
+  ['1,5 douzaine d’œufs',18,'pièce'],['une demi-douzaine d’œufs',6,'pièce'],['un quart de litre de lait',250,'litre'],
+  ['½ tomate',.5,''],['2 cuillères à soupe bombées de farine',null,'cuillère à soupe']]){
+  const parsed=parser.parseIngredient(line);
+  assert.deepEqual([parsed.quantity,parsed.unit],[quantity,unit],line);
+ }
+ const d=base();
+ const [hand]=stock.apply(d,recipeRows(d,['2 poignées de mâche']),week,tools);
+ assert.deepEqual([hand.purchaseDisplay.quantity,hand.purchaseDisplay.unit,hand.culinaryEstimateNotes.length],[50,'g',1]);
+ const card={...official,id:'mache',name:'Mâche',purchaseUnit:'Barquette',purchaseFormat:'100 g',store:'Lidl',family:'Fruits et légumes'};
+ d.shoppingCatalog=[card];
+ const [packed]=stock.apply(d,recipeRows(d,['5 poignées de mâche']),week,tools);
+ assert.deepEqual([packed.purchaseDisplay.quantity,packed.purchaseDisplay.unit,packed.culinaryEstimateNotes.length],[2,'Barquette',1]);
+ const [dried]=stock.apply(d,recipeRows(d,['2 poignées d’épinards surgelés']),week,tools);
+ assert.deepEqual([dried.purchaseDisplay.quantity,dried.culinaryEstimateNotes.length],[null,0]);
 });
 
 test('un ancien Restock en pièces ne devient pas arbitrairement un achat en paquets',()=>{

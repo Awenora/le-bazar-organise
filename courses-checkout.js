@@ -86,12 +86,14 @@
   const items=shoppingItems();
   for(const row of document.querySelectorAll('.courses-line[data-course-index]')){
    const item=items[Number(row.dataset.courseIndex)],product=row.querySelector('.courses-product');
-   if(!item||!product||!pendingMeasurement(item))continue;
+   if(!item||!product)continue;
+   const pending=pendingMeasurement(item),estimates=item.culinaryEstimateNotes||[];
+   if(!pending&&!estimates.length)continue;
    const details=document.createElement('details'),label=document.createElement('summary'),note=document.createElement('small');
    details.className='course-measurement-note';
-   label.textContent='À vérifier';
-   label.setAttribute('aria-label','À vérifier : '+item.name);
-   note.textContent=measurementNote(item);
+   label.textContent=pending?'À vérifier':'Estimation';
+   label.setAttribute('aria-label',label.textContent+' : '+item.name);
+   note.textContent=[pending?measurementNote(item):'',estimates.length?'Repères culinaires : '+estimates.join(' · '):''].filter(Boolean).join(' · ');
    details.append(label,note);
    product.append(details);
   }

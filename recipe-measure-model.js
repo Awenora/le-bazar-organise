@@ -4,7 +4,7 @@ const ingredientMeasurementKey=(recipeId,text)=>recipeId+'|'+text.trim().replace
 
 const measures={
  mg:['mass',.001],g:['mass',1],gr:['mass',1],kg:['mass',1000],ml:['volume',1],cl:['volume',10],dl:['volume',100],l:['volume',1000],
- gramme:['mass',1],kilogramme:['mass',1000],kilo:['mass',1000],litre:['volume',1000],
+ gramme:['mass',1],kilogramme:['mass',1000],kilo:['mass',1000],litre:['volume',1000],cuillereasoupe:['volume',15],cuillereacafe:['volume',5],cas:['volume',15],cac:['volume',5],
  milligramme:['mass',.001],millilitre:['volume',1],centilitre:['volume',10],decilitre:['volume',100],
  aukilo:['mass',1000],aukg:['mass',1000],augramme:['mass',1],aulitre:['volume',1000]
 };
@@ -14,15 +14,15 @@ const symbols={'¼':.25,'½':.5,'¾':.75,'⅓':1/3,'⅔':2/3,'⅛':.125};
 const numeric=/(?:\d+\s+\d+\s*\/\s*\d+|\d+\s*\/\s*\d+|\d+\s*[¼½¾⅓⅔⅛]|[¼½¾⅓⅔⅛]|\d+(?:[,.]\d+)?)/.source;
 const leading=new RegExp('^('+numeric+')(?:\\s*(?:à|[-–])\\s*('+numeric+'))?\\s*','i');
 const tupleUnit=/^(mg|kg|grs?|g|ml|cl|dl|l|milligrammes?|grammes?|kilogrammes?|kilos?|millilitres?|centilitres?|decilitres?|litres?)\b\s*/i;
-const spoon=/^(?:c\.?|cuil\.|cuilleres?)\s*(?:a)\s*(soupe|cafe)(?=\s|$)\s*/i;
+const spoon=/^(?:(?:c\.?|cuil\.|cuilleres?)\s*a\s*(soupe|cafe)|c\.?\s*a\s*([sc])\.?)(?=\s|$)\s*/i;
 // A ratio notes how to cook the ingredient without identifying a commercial format.
 const cookingRatio=new RegExp('^'+numeric+'\\s*(?:vol(?:\\.|umes?)?|parts?)$','i');
 const trailingRatio=new RegExp('[\\s,:–—-]+(?:env\\.?\\s*)?'+numeric+'\\s*(?:vol(?:\\.|umes?)?|parts?)$','i');
-const portions=/^(pieces?|unites?|gousses?|tranches?|tran\.|quartiers?|rondelles?|lamelles?|feuilles?|cubes?|portions?|doses?|barres?|tiges?|brins?|pots?|briques?|bouteilles?|flacons?|sachets?|boites?|paquets?|packs?|lots?|barquettes?|bocaux|bocal|bouquets?|bou\.|poignees?|pincees?|pinc\.)(?![a-z])\s*/i;
+const portions=/^(douzaines?|pieces?|unites?|gousses?|tetes?|tranches?|tran\.|quarts?|quartiers?|rondelles?|lamelles?|feuilles?|cubes?|portions?|doses?|barres?|tiges?|brins?|pots?|briques?|bouteilles?|flacons?|sachets?|boites?|paquets?|packs?|lots?|barquettes?|bocaux|bocal|bouquets?|bou\.|poignees?|pincees?|pinc\.)(?![a-z])\s*/i;
 // Where the noun itself denotes the counted item, the number describes pieces.
 const inherentlyCountable=/^(?:avocats?|aubergines?|bananes?|carottes?|citron(?:s)?|concombres?|courgettes?|echalotes?|endives?|galettes?|laitues?|oignons?|oeufs?|oranges?|nems?|samoussas?|beignets?|raviolis?|pains? a burger|filets? de|escalopes? de|cuisses? de|aiguillettes? de|brochettes? de|patates?|poireaux?|poivrons?|pommes? de terre|pommes?|radis|steaks? haches?|tomates?|tortillas?)(?:\s|$)/;
 const cutPieces=/^(quartiers?|rondelles?|lamelles?)\s+/i;
-const halfPiece=/^demi(?:e)?[\s-]+/i;
+const fractionPiece=/^(demi(?:e)?|quarts?)[\s-]+/i;
 const isCulinaryUnit=unit=>/^(?:quartier|demi|rondelle|lamelle|tranche|gousse|poignee|pincee|brin|feuille|portion)$/.test(ingredientTextKey(unit).trim().replace(/s$/,''));
 function decimal(text){
  const value=text.trim(),fraction=/^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/.exec(value),symbol=/^(\d+)?\s*([¼½¾⅓⅔⅛])$/.exec(value);
@@ -44,20 +44,35 @@ function parseIngredient(raw){
  const wording=source.slice(approximate?.[0].length??0);
  const single=/^une?\s+/i.exec(wording);
  const noun=single?ingredientTextKey(wording.slice(single[0].length)):'';
- const halfOfWhole=halfPiece.test(ingredientTextKey(wording))&&inherentlyCountable.test(ingredientTextKey(wording).replace(halfPiece,''));
- const text=halfOfWhole?'1 '+wording:single&&(spoon.test(noun)||isCulinaryUnit(portions.exec(noun)?.[1])||halfPiece.test(noun)||inherentlyCountable.test(noun))?'1 '+wording.slice(single[0].length):wording;
+ const fractionTail=stripArticle(ingredientTextKey(wording).replace(fractionPiece,''));
+ const fractionOfWhole=fractionPiece.test(ingredientTextKey(wording))&&
+  (tupleUnit.test(fractionTail)||/^douzaine\s/i.test(fractionTail)||inherentlyCountable.test(fractionTail));
+ const text=fractionOfWhole?'1 '+wording:single&&(spoon.test(noun)||isCulinaryUnit(portions.exec(noun)?.[1])||/^douzaine\s/i.test(noun)||fractionPiece.test(noun)||inherentlyCountable.test(noun))?'1 '+wording.slice(single[0].length):wording;
  const amount=leading.exec(text);
  let body=amount?text.slice(amount[0].length):text;
  let quantity=amount?decimal(amount[1]):null,dimension=null,unit='',multiplier=1,explicitUnit=false;
- const plain=ingredientTextKey(body),measured=tupleUnit.exec(plain),kitchen=spoon.exec(plain),count=portions.exec(plain),half=halfPiece.exec(plain);
+ const plain=ingredientTextKey(body),measured=tupleUnit.exec(plain),kitchen=spoon.exec(plain),count=portions.exec(plain),fraction=fractionPiece.exec(plain);
  if(amount&&measured){
   [dimension,multiplier]=measureOf(measured[1]);unit=measured[1];explicitUnit=true;body=body.slice(measured[0].length);
  }else if(amount&&kitchen){
-  dimension='volume';multiplier=kitchen[1]==='soupe'?15:5;unit='cuillère à '+kitchen[1];explicitUnit=true;body=body.slice(kitchen[0].length);
- }else if(amount&&half){
-  unit=dimension='demi';explicitUnit=true;body=body.slice(half[0].length);
+  const kind=kitchen[1]||(kitchen[2]==='s'?'soupe':'cafe');
+  dimension='volume';multiplier=kind==='soupe'?15:5;unit='cuillère à '+kind;explicitUnit=true;
+  body=body.slice(kitchen[0].length).replace(/^rases?\s+/i,'');
+  const heaped=/^bomb[ée]es?\s+/i.exec(body);
+  if(heaped){quantity=null;body=body.slice(heaped[0].length);}
+ }else if(amount&&fraction){
+  explicitUnit=true;body=stripArticle(body.slice(fraction[0].length));
+  const factor=fraction[1].startsWith('demi')?.5:.25,tail=ingredientTextKey(body),fractionMeasure=tupleUnit.exec(tail);
+  const dozen=/^douzaines?\s+/i.exec(tail);
+  if(fractionMeasure){
+   unit=fractionMeasure[1];[dimension,multiplier]=measureOf(unit);multiplier*=factor;body=body.slice(fractionMeasure[0].length);
+  }else if(dozen){
+   unit='pièce';dimension='count';multiplier=12*factor;body=body.slice(dozen[0].length);
+  }else unit=dimension=factor===.5?'demi':'quartier';
+ }else if(amount&&/^douzaines?$/.test(count?.[1])){
+  unit='pièce';dimension='count';multiplier=12;explicitUnit=true;body=body.slice(count[0].length);
  }else if(amount&&count){
-  unit=({'tran.':'tranche','bou.':'bouquet','pinc.':'pincee'})[count[1]]||count[1].replace(/s$/,'');dimension=/^(piece|unite)$/.test(unit)?'count':unit;explicitUnit=true;body=body.slice(count[0].length);
+  unit=({'tran.':'tranche','bou.':'bouquet','pinc.':'pincee'})[count[1]]||count[1].replace(/s$/,'');dimension=/^(piece|unite|tete)$/.test(unit)?'count':unit;explicitUnit=true;body=body.slice(count[0].length);
  }
  // These cooking expressions identify an ingredient without specifying a measurable amount.
  const informal=/^(?:(?:un|une|quelques)\s+)?(?:(?:petites?\s+)?(?:noisettes?|noix|poignees?|pincees?)\s+(?=de\s|d['’])|filets?\s+(?=d['’]huile\b|de\s+(?:creme|jus|sirop|vinaigre)\b))/i.exec(ingredientTextKey(body));
@@ -132,18 +147,45 @@ function excludeFromMenuCourses({head,qualifiers}){
 }
 
 
-// Conservative stock coverage only, for level culinary spoons. Never a purchase conversion.
-// Ingredient weights: https://www.kingarthurbaking.com/learn/ingredient-weight-chart
-const spoonStockBounds=[
- [/^farine(?: de ble| complete| blanche| t(?:45|55|65|80|110|150))?$/,0.75],
- [/^sucre(?: blanc| en poudre| semoule| glace| roux)?$/,1.1],
- [/^cacao(?: en poudre| non sucre)?$/,0.6]
+// Reference values with working ranges, in edible weight. Ranges account for normal
+// household variation; they are used for planning only, never for inventory writes.
+// FDA: https://www.fda.gov/food/nutrition-food-labeling-and-critical-foods/nutrition-information-raw-vegetables
+// Health Canada: https://food-nutrition.canada.ca/cnf-fce/serving-portion?id=2225
+// Ontario: https://www.ontario.ca/page/garlic-production
+// King Arthur: https://www.kingarthurbaking.com/learn/ingredient-weight-chart
+// USDA: https://fdc.nal.usda.gov/food-details/168877/nutrients
+const culinaryReferences=[
+ [/^oignons?(?: (?:jaunes?|rouges?|blancs?|doux))?$/,'pièce','g',150,110,190,'un oignon moyen ≈ 150 g'],
+ [/^echalotes?$/,'pièce','g',30,20,40,'une échalote ≈ 30 g'],
+ [/^carottes?(?: (?:oranges?|jaunes?|violettes?))?$/,'pièce','g',80,60,120,'une carotte moyenne ≈ 80 g'],
+ [/^courgettes?$/,'pièce','g',200,150,260,'une courgette moyenne ≈ 200 g'],
+ [/^aubergines?$/,'pièce','g',300,200,460,'une aubergine courante ≈ 300 g'],
+ [/^poivrons?(?: (?:verts?|rouges?|jaunes?|oranges?|doux))?$/,'pièce','g',150,110,200,'un poivron moyen ≈ 150 g'],
+ [/^pommes? de terre(?: (?:classiques?|a salade|a chair ferme))?$/,'pièce','g',150,110,200,'une pomme de terre moyenne ≈ 150 g'],
+ [/^tomates?(?: (?:rondes?|en grappes?|grappes?))?$/,'pièce','g',150,110,185,'une tomate moyenne ≈ 150 g'],
+ [/^ail(?: blanc| rose| violet)?$/,'pièce','gousse',10,4,20,'une tête d’ail ≈ 10 gousses'],
+ [/^(?:jeunes pousses? de )?maches?$/,'poignée','g',25,15,35,'une poignée de mâche ≈ 25 g'],
+ [/^(?:jeunes pousses? d['’])?epinards?(?: fraiches?)?$/,'poignée','g',30,20,40,'une poignée d’épinards ≈ 30 g'],
+ [/^salade(?: (?:melangee?|verte|verte melangee|mache))?$/,'poignée','g',25,15,35,'une poignée de salade ≈ 25 g'],
+ [/^farine(?: de ble| complete| blanche| t(?:45|55|65|80|110|150))?$/,'ml','g',8/15,6.5/15,10/15,'une cuillère à soupe rase de farine ≈ 8 g',true],
+ [/^sucre(?: blanc| en poudre| semoule| roux)?$/,'ml','g',13/15,11/15,16/15,'une cuillère à soupe rase de sucre ≈ 13 g',true],
+ [/^sucre glace$/,'ml','g',7/15,5/15,10/15,'une cuillère à soupe rase de sucre glace ≈ 7 g',true],
+ [/^beurre(?: doux| demi[ -]sel| gateau)?$/,'ml','g',14/15,12/15,16/15,'une cuillère à soupe de beurre ≈ 14 g',true],
+ [/^huile(?: d['’]olive| de colza| de tournesol| vegetale)?$/,'ml','g',13.5/15,12.5/15,14.5/15,'une cuillère à soupe d’huile ≈ 13 à 14 g'],
+ [/^riz(?: blanc| long| rond| basmati| thai| cru| complet| pour risotto)*(?: cru)?$/,'ml','g',12/15,10/15,15/15,'une cuillère à soupe rase de riz cru ≈ 12 g',true],
+ [/^cacao(?: en poudre| non sucre)?$/,'ml','g',5/15,4/15,7/15,'une cuillère à soupe rase de cacao ≈ 5 g',true],
+ [/^creme fraiche(?: epaisse| entiere| legere)*(?: \d+\s*%)?$/,'ml','g',14/15,11/15,17/15,'une cuillère à soupe de crème fraîche ≈ 14 g'],
+ [/^parmesan(?: rape)?$/,'ml','g',6/15,4/15,9/15,'une cuillère à soupe rase de parmesan râpé ≈ 6 g',true]
 ];
-function spoonStockBound(item,name){
- if(item.unit!=='ml'||!item.uses?.length||
-    !item.uses.every(use=>parseIngredient(use.originalText||use.text||'').unit.startsWith('cuillère')))return null;
- const plain=ingredientTextKey(name).trim().replace(/\s+/g,' ');
- return spoonStockBounds.find(([pattern])=>pattern.test(plain))?.[1]??null;
+function levelSpoons(uses){
+ return !!uses?.length&&uses.every(use=>{
+  const text=use.originalText||use.text||'';
+  return parseIngredient(text).unit.startsWith('cuillère')&&!/\b(?:bombees?|comblees?|bien pleines?)\b/.test(ingredientTextKey(text));
+ });
 }
-const api={ingredientParts,ingredientAlternatives,ingredientTextKey,excludeFromMenuCourses,measureOf,isCulinaryUnit,parseIngredient,spoonStockBound};root.BazarRecipeMeasures=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+function culinaryReferencesFor(name,spoons=false){
+ const plain=ingredientTextKey(name).trim().replace(/[()]/g,' ').replace(/\b(?:frais|crue?s?|moyennes?|moyens?|ecrasee?s?|pressee?s?|bio)\b/g,'').replace(/\s+/g,' ').trim();
+ return culinaryReferences.filter(([label,,,,,,,spoon])=>label.test(plain)&&(!spoon||spoons));
+}
+const api={ingredientParts,ingredientAlternatives,ingredientTextKey,excludeFromMenuCourses,measureOf,isCulinaryUnit,parseIngredient,culinaryReferencesFor,levelSpoons};root.BazarRecipeMeasures=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
