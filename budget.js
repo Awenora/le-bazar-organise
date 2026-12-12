@@ -44,7 +44,29 @@ function budgetManageEntities(kind,afterSave=null){const b=budgetCurrent(),isCat
 const budgetRenderBefore=render;
 render=function(){budgetRenderBefore();budgetNavigation();if(page==='Budget')budgetRender();};
 function budgetNavigation(){const nav=$('#globalNav');if(!nav||nav.querySelector('[data-page="Budget"]'))return;const button=document.createElement('button');button.id='budgetNavButton';button.dataset.page='Budget';button.textContent='Budget';button.classList.toggle('active',page==='Budget');if(page==='Budget')button.setAttribute('aria-current','page');button.onclick=()=>{page='Budget';render();};nav.append(button);requestAnimationFrame(budgetPlaceNavButton);}
-function budgetPlaceNavButton(){const button=$('#budgetNavButton'),brand=document.querySelector('body>header .brand'),nav=$('#globalNav');if(!button||!brand||!nav)return;const cfg=(visualEditSession?.draft||data.visualPreferences)?.sharedCommandGroups?.navigation?.modes?.[sharedMode()];if(cfg?.layout==='free'||cfg?.items?.budgetNavButton)return;for(const key of ['position','left','top','right','bottom'])button.style.removeProperty(key);if(innerWidth<=950)return;const r=button.getBoundingClientRect(),title=brand.getBoundingClientRect(),box=nav.getBoundingClientRect(),profiles=document.querySelector('#familyProfiles')?.getBoundingClientRect();if(r.left<title.right&&r.right>title.left&&r.top<title.bottom&&r.bottom>title.top){const left=title.right+12;if(left+r.width<(profiles?.left||innerWidth-210)){button.style.position='fixed';button.style.left=left+'px';button.style.top=box.top+'px';}}}
+function budgetPlaceNavButton(){
+ /* L'onglet Budget reste un onglet comme les autres, dans le flux de la barre : plus de position fixe
+    qui le faisait chevaucher le titre. Les réglages de disposition libre enregistrés restent respectés. */
+ const button=$('#budgetNavButton');if(!button)return;
+ const cfg=(visualEditSession?.draft||data.visualPreferences)?.sharedCommandGroups?.navigation?.modes?.[sharedMode()];
+ const header=button.closest('header'),nav=button.closest('#globalNav'),brand=header?.querySelector('.brand');
+ if(!header||!nav||!brand)return;
+ header.classList.remove('budget-inline-nav');
+ if(cfg?.layout==='free'||innerWidth<951)return;
+ if(!cfg?.items?.budgetNavButton)for(const key of ['position','left','top','right','bottom'])button.style.removeProperty(key);
+ const title=brand.getBoundingClientRect(),bar=nav.getBoundingClientRect();
+ const minTitleLeft=bar.left+nav.scrollWidth+12;
+ if(minTitleLeft<=title.left)return;
+ const profiles=header.querySelector('#familyProfiles'),boundary=(profiles?.getBoundingClientRect().width?profiles:header.querySelector('#settings'))?.getBoundingClientRect().left||innerWidth;
+ const right=boundary-12-title.width;
+ const titleLeft=Math.max(title.left,Math.min(minTitleLeft,right));
+ const width=Math.max(60,titleLeft-bar.left-12);
+ header.style.setProperty('--budget-nav-space',width+'px');
+ header.style.setProperty('--budget-title-center',titleLeft+title.width/2-header.getBoundingClientRect().left+'px');
+ header.classList.add('budget-inline-nav');
+ const active=nav.querySelector('.active')?.getBoundingClientRect(),visible=nav.getBoundingClientRect();
+ if(active&&active.right>visible.right)nav.scrollLeft+=active.right-visible.right;
+}
 window.addEventListener('resize',()=>requestAnimationFrame(budgetPlaceNavButton));
 budgetNavigation();
 

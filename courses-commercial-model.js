@@ -18,14 +18,17 @@ const allowsFraction=unit=>Boolean(measureOf(unitKey(unit)));
 const validQuantity = (quantity,unit) => Number.isFinite(quantity) && quantity>=0 &&
   (allowsFraction(unit) || Number.isSafeInteger(quantity));
 
+const countedContents='briques?|bouteilles?|bo[iî]tes?|pots?|rouleaux?|pi[eè]ces?|unit[eé]s?|tranches?|sachets?|barres?|doses?|cubes?|portions?|feuilles?';
+const packCount=new RegExp('(?:^|[\\s(–—-])(?:(\\d+)\\s*[×x]\\s*)?(\\d+)\\s+('+countedContents+')\\b','i');
 function contents(product) {
   const pack = product.pack?.trim() || '';
   const format = product.format?.trim() || '';
   const explicitCount = /\b(?:lot|pack|paquet|sachet|bo[iî]te|barquette|carton)s?\s+de\s+(\d+)\b\s*([a-zà-ÿ]+)?/i;
-  const unitCount = /(?:^|[-–—]\s*)(\d+)\s+(briques?|bouteilles?|bo[iî]tes?|pots?|rouleaux?|pi[eè]ces?|unit[eé]s?|tranches?|sachets?|barres?|doses?)\b/i;
+  const namedCount=packCount.exec(pack);
+  const unitCount=namedCount?[namedCount[0],Number(namedCount[1]||1)*Number(namedCount[2]),namedCount[3]]:null;
   const measuredPack = /^(\d+)\s*[×x]\s*\d+(?:[,.]\d+)?\s*(?:mg|kg|g|ml|cl|dl|l)\b/i;
   const candidates = [
-    pack.match(explicitCount), pack.match(unitCount), pack.match(measuredPack),
+    pack.match(explicitCount), unitCount, pack.match(measuredPack),
     /^\s*[x×]\s*(\d+)\s*$/i.exec(pack),
     format.match(explicitCount), /(?:^|\s)[x×]\s*(\d+)\s*$/i.exec(product.name || '')
   ].filter(Boolean);
@@ -34,14 +37,16 @@ function contents(product) {
   if (!Number.isSafeInteger(quantity) || quantity <= 1) return null;
   const formatKey = unitKey(format);
   const namedUnit = candidates.find(match => match[2])?.[2];
+  if(new Set(candidates.map(match=>unitKey(match[2])).filter(Boolean)).size>1)return null;
   return { quantity, innerUnit: unitKey(namedUnit) || (wrapperUnits.has(formatKey) && !/s$/i.test(format) ? '' : formatKey) };
 }
 
 function commercialUnit(product) {
   const format = product.format?.trim() || '';
-  const pack = contents(product);
-  if (!pack) return unitKey(format)==='kg'?'kg':unitKey(format)==='piece'?'pièce':format;
   const formatKey = unitKey(format);
+  if(measureOf(formatKey))return formatKey;
+  const pack = contents(product);
+  if (!pack) return formatKey==='piece'?'pièce':format;
   if (formatKey === pack.innerUnit) return 'packs';
   return wrapperUnits.get(formatKey) || 'packs';
 }
@@ -60,16 +65,18 @@ function unitCapacity(product,dimension,unit){
  if(dimension==='count'&&['alunite','alapiece','piece','unite'].includes(unitKey(unit)))return 1;
  const pack=product.pack||'';
  if(!['mass','volume'].includes(dimension)){
-  const sizes=[...pack.matchAll(/(\d+)\s+(pi[eè]ces?|unit[eé]s?|tranches?|briques?|bouteilles?|bo[iî]tes?|pots?|doses?|sachets?)\b/gi)];
-  const compatible=sizes.filter(([, ,name])=>dimension==='count'?['piece','unite'].includes(unitKey(name)):unitKey(name)===unitKey(dimension));
-  return compatible.length===1?Number(compatible[0][1]):null;
+  const count=contents(product);
+  return count?.innerUnit===(dimension==='count'?'piece':unitKey(dimension))?count.quantity:null;
  }
- const measured=[...pack.matchAll(/(?:(\d+)\s*[×x]\s*)?(\d+(?:[,.]\d+)?)\s*(mg|kg|g|ml|cl|dl|l)\b/gi)]
+ const namedMultiplier=new RegExp('\\b(\\d+)\\s+(?:'+countedContents+')\\s+(?:de\\s+|d[’\'])(?=\\s*\\d)','gi');
+ const measured=[...pack.replace(namedMultiplier,'$1 × ').matchAll(/(?:(\d+)\s*[×x]\s*)?(\d+(?:[,.]\d+)?)\s*(mg|kg|g|ml|cl|dl|l)\b/gi)]
   .flatMap(([,multiplier,value,mass])=>{
    const measure=measureOf(mass);return measure[0]===dimension?[(Number(multiplier)||1)*Number(value.replace(',','.'))*measure[1]]:[];
   });
  // Multiple different amounts in the same dimension are not interchangeable (net / drained, for example).
- return new Set(measured).size===1?measured[0]:null;
+ if(measured.length)return new Set(measured).size===1?measured[0]:null;
+ const structured=product.purchasePack,structuredUnit=measureOf(structured?.unit);
+ return structuredUnit?.[0]===dimension&&structured.quantity>0?structured.quantity*structuredUnit[1]:null;
 }
 
 function stockIncrement(product, stock, unit) {
@@ -105,11 +112,22 @@ const folded=value=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').rep
 const tokens=value=>folded(value).match(/[a-z0-9]+/g)||[];
 const filler=new Set(['de','du','des','d','l','le','la','les','au','aux','a']);
 const key=value=>tokens(value).filter(word=>!filler.has(word)).map(word=>word.length>3?word.replace(/[sx]$/,''):word).join(' ');
-const forms=new Map([['hachee','hache'],['hachees','hache'],['rapee','rape'],['fumees','fume'],['fumee','fume'],['sechee','seche'],['sechees','seche']]);
+const forms=new Map([['hachee','hache'],['hachees','hache'],['rapee','rape'],['fumees','fume'],['fumee','fume'],['sechee','seche'],['sechees','seche'],['marinee','marine'],['espagnole','espagnol'],['mexicaine','mexicain'],['orientale','oriental']]);
 const species=['boeuf','porc','poulet','veau','dinde','agneau','mouton','canard','soja','vegetal','vegetale'];
 const groundTerms=new Set(['steak','viande','hache',...species]);
 const ingredientWords=text=>key(text).split(' ').filter(Boolean).map(word=>forms.get(word)||word);
 const phraseKey=text=>[...ingredientWords(text)].sort().join(' ');
+function preparedAlias(text){
+ const words=ingredientWords(text);
+ const modifier=words.find(word=>word==='marine'||word==='marinee');
+ const hasStyle=/\b(?:a l['’]|a la |au |aux |facon |style )/i.test(folded(text));
+ return modifier&&hasStyle?words.filter(word=>word!==modifier).sort().join(' '):'';
+}
+function namesComponent(productName,alias){
+ const parts=String(productName||'').split(/\s+(?:et|avec|accompagn[ée]s? de)\s+/i);
+ const term=phraseKey(labelWithoutSize(alias));
+ return parts.slice(1).some(part=>phraseKey(labelWithoutSize(part))===term);
+}
 const namedSize=/[\s(–—-]+(\d+(?:[,.]\d+)?\s*(?:mg|kg|g|ml|cl|dl|l))\)?$/i;
 const labelWithoutSize=value=>String(value??'').replace(namedSize,'').trim();
 function packageMeasure(product){
@@ -124,6 +142,11 @@ function packageMeasure(product){
 function historicalEquivalent(owner,catalogue){
  const model=root.BazarCatalogueFamille;
  if(!['historical','household'].includes(owner?.catalogueSection))return null;
+ const barcode=product=>String(product.commercialReference||'').trim().match(/^\d{8,14}$/)?.[0];
+ const url=product=>{try{const u=new URL(product.commercialUrl);return u.hostname.replace(/^www\./,'')+u.pathname.replace(/\/$/,'');}catch{return '';}};
+ const comparable=catalogue.filter(product=>model.selectable(product));
+ const coded=comparable.filter(product=>barcode(owner)&&barcode(owner)===barcode(product)||url(owner)&&url(owner)===url(product));
+ if(coded.length)return coded.length===1?coded[0]:null;
  const size=packageMeasure(owner);
  if(!size)return null;
  const phrase=phraseKey(labelWithoutSize(owner.name));
@@ -133,8 +156,7 @@ function historicalEquivalent(owner,catalogue){
  const compatibleUnit=unit=>!oldUnit||!unit||oldUnit===unit||
   (oldUnit==='paquet'&&singleWrapping.includes(unit));
  const count=product=>Number(/^\s*(\d+)\s*[x×]/i.exec(product.purchaseFormat||'')?.[1]||1);
- const barcode=product=>String(product.commercialReference||'').trim().match(/^\d{8,14}$/)?.[0];
- const matches=catalogue.filter(product=>model.selectable(product)&&packageMeasure(product)===size&&count(owner)===count(product)&&
+ const matches=comparable.filter(product=>packageMeasure(product)===size&&count(owner)===count(product)&&
   (!barcode(owner)||!barcode(product)||barcode(owner)===barcode(product))&&
   (!owner.store||!product.store||normal(owner.store)===normal(product.store))&&
   (!owner.brand||!product.brand||normal(owner.brand)===normal(product.brand))&&
@@ -161,7 +183,7 @@ function catalogueIndex(products,aliasesFromLinks){
  const terms=new Map(),entries=[],legacyTerms=new Map();
  for(const product of products){
   if(product.active===false)continue;
-  const aliases=String(product.aliases||'').split(/[,;\n]/),names=[product.name,...aliases];
+  const aliases=String(product.aliases||'').split(/[,;\n]/).filter(alias=>!namesComponent(product.name,alias)),names=[product.name,...aliases];
   const entry={product,terms:names.map(name=>ingredientWords(labelWithoutSize(name))),ground:commercialGroundProduct(product)};
   entries.push(entry);
   for(const name of names){
@@ -176,7 +198,7 @@ function catalogueIndex(products,aliasesFromLinks){
   if(!product)continue;
   for(const name of names){
    const phrase=phraseKey(labelWithoutSize(name));
-   if(!phrase)continue;
+   if(!phrase||namesComponent(product.name,name))continue;
    if(!legacyTerms.has(phrase))legacyTerms.set(phrase,new Map());
    legacyTerms.get(phrase).set(target,product);
   }
@@ -238,6 +260,8 @@ function compatibleProducts({head,qualifiers},{terms,entries,legacyTerms}){
  const add=products=>{for(const product of products??[])candidates.set(product.id,product);};
  const exact=text=>terms.get(phraseKey(text))?.values();
  add(exact(combined));
+ const prepared=preparedAlias(combined);
+ if(!candidates.size&&prepared)add(terms.get(prepared)?.values());
  const standard=commonWording.get(key(combined))||commonWording.get(key(head));
  if(standard)add(exact(standard));
  if(ground){
@@ -293,5 +317,5 @@ function candidates(ingredient,catalogue){
  });
  return [...new Map(matches.map(p=>[p.id,p])).values()];
 }
-const api={unitKey,unitCapacity,stockIncrement,commercialUnit,purchaseUnit,describe,index,candidates,historicalEquivalent,sameIngredientLabel:(a,b)=>{const label=phraseKey(labelWithoutSize(a));return !!label&&label===phraseKey(labelWithoutSize(b));},freshIngredient,isFreshProduce,freshAisle,groundSpecies};root.BazarCommercialCourses=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={unitKey,unitCapacity,stockIncrement,commercialUnit,purchaseUnit,describe,index,candidates,historicalEquivalent,matchKey:text=>root.BazarRecipeMeasures.ingredientAlternatives(text).map(({head,qualifiers})=>phraseKey(equivalentWords(head,qualifiers))).filter(Boolean).sort().join('|'),sameIngredientLabel:(a,b)=>{const label=phraseKey(labelWithoutSize(a));return !!label&&label===phraseKey(labelWithoutSize(b));},freshIngredient,isFreshProduce,freshAisle,groundSpecies};root.BazarCommercialCourses=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

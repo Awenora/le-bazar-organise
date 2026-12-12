@@ -64,9 +64,29 @@ function ingredientKeys(product,tools){
  return new Set([product.name,...String(product.aliases||'').split(',')]
   .filter(Boolean).map(name=>ingredientName(name,tools)).filter(Boolean));
 }
+function ingredientChoiceTexts(item){
+ return [...(item.texts||[]),...(item.uses||[]).map(use=>use.originalText||use.text),item.text,item.name].filter(Boolean);
+}
+function rememberedKeys(item,tools){
+ const texts=ingredientChoiceTexts(item);
+ return texts.map(text=>{
+  const normalized=tools?.parseIngredient?.(text)?.normalized||norm(text),key=root.BazarCommercialCourses?.matchKey(text);
+  return key?['ingredient:'+key,normalized]:[normalized];
+ });
+}
+function rememberIngredient(d,item,id){
+ const product=officialReference(d,id);
+ d.shoppingIngredientProducts??={};
+ for(const text of ingredientChoiceTexts(item)){
+  const key=root.BazarCommercialCourses?.matchKey(text);
+  if(!key)continue;
+  d.shoppingIngredientProducts['ingredient:'+key]=product?.id||null;
+ }
+ invalidateProductReadCache();
+}
 function rememberedIngredient(d,item,tools){
- const texts=[...(item.texts||[]),...(item.uses||[]).map(use=>use.originalText||use.text),item.text,item.name].filter(Boolean);
- const ids=new Set(texts.map(text=>d.shoppingIngredientProducts?.[tools?.parseIngredient?.(text)?.normalized||norm(text)]).filter(Boolean));
+ const saved=d.shoppingIngredientProducts||{};
+ const ids=new Set(rememberedKeys(item,tools).map(keys=>saved[keys.find(key=>Object.hasOwn(saved,key))]).filter(Boolean));
  if(!ids.size)return null;
  const candidates=matchingIngredientProducts(d,item,tools);
  const matches=new Map([...ids].map(id=>officialReference(d,id)).filter(card=>card&&
@@ -246,5 +266,5 @@ function routeFor(d,item,tools=root.BazarStockTools,legacyKey=root.shoppingProdu
 function teamFor(d,item,week){const s=ensure(d),ref=reference(item),p=productFor(d,item),override=s.overrides[week]?.[ref]??(p?s.overrides[week]?.['catalog:'+p.id]:undefined);const teamId=override?.teamId??p?.teamId??s.habits?.[ref]?.teamId??'';return s.teams.find(t=>t.id===teamId&&t.active!==false)||null;}
 function transfer(d,item,week,teamId){const s=ensure(d),team=s.teams.find(t=>t.id===teamId&&t.active!==false);if(teamId&&!team)throw Error('Équipe introuvable.');s.overrides[week]??={};s.overrides[week][reference(item)]={teamId:team?.id||'',store:team?.store||''};}
 function saveTeam(d,values,teamId){const s=ensure(d),existing=s.teams.find(t=>t.id===teamId),name=String(values.name||'').trim(),store=String(values.store||'').trim(),day=Number(values.day);if(!name||!store||!Number.isInteger(day)||day<0||day>6)throw Error('Renseigne le nom, le jour et le magasin.');const row=existing||{id:id('team')};Object.assign(row,{name,store,day,participants:[...new Set(values.participants||[])],notes:String(values.notes||''),active:values.active!==false});if(!existing)s.teams.push(row);return row;}
-const api={officialStock,officialOwner,officialReference,officialPurchase,matchingIngredientProducts,norm,productKey,family,resolveFamily,id,ensure,renameFamilies,productKeys,importCatalog,reference,productFor,ingredientName,recipeIngredient,hasIngredientChoice,routeFor,withProductReadCache,invalidateProductReadCache,teamFor,transfer,saveTeam};root.BazarFamilyShopping=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={officialStock,officialOwner,officialReference,officialPurchase,matchingIngredientProducts,norm,productKey,family,resolveFamily,id,ensure,renameFamilies,productKeys,importCatalog,reference,productFor,ingredientName,recipeIngredient,hasIngredientChoice,rememberIngredient,rememberedIngredient,routeFor,withProductReadCache,invalidateProductReadCache,teamFor,transfer,saveTeam};root.BazarFamilyShopping=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -25,6 +25,25 @@ function convert(q,from,to,p,row,tools=root.BazarStockTools){
  if(!Number.isFinite(q)||!from||!to)return null;
  const commercial=root.BazarCommercialCourses;
  const amountIn=tools.unitInfo(to),wanted=amountIn[0];
+ const details=commercial?.describe(p),sellingUnit=details&&commercial.purchaseUnit(details);
+ const sameSellingUnit=unit=>sellingUnit&&commercial.unitKey(sellingUnit)===commercial.unitKey(unit);
+ const fromInfo=tools.unitInfo(from),fromDimension=fromInfo[0];
+ const physical=dimension=>['mass','volume'].includes(dimension);
+ // Prefer the catalogue's selling unit and capacity over inherited package metadata.
+ if(p&&root.BazarCatalogueFamille?.selectable(p)){
+  const measure=physical(fromDimension)&&sameSellingUnit(to)?fromInfo:physical(wanted)&&sameSellingUnit(from)?amountIn:null;
+  if(measure){
+   const capacity=commercial.unitCapacity(details,measure[0],sellingUnit);
+   const legacy=[row?.packSize,root.BazarCatalogueFamille.packSize(row?.format)].filter(Boolean);
+   const disagrees=legacy.some(size=>{
+    const [dimension,factor]=tools.unitInfo(size.unit);
+    return dimension===measure[0]&&Math.abs(size.quantity*factor-capacity)>1e-8;
+   });
+   if(capacity&&!disagrees)return physical(wanted)?q*capacity/measure[1]:q*measure[1]/capacity;
+   // An explicit stock measurement can still be counted. A commercial conversion must be documented on the card.
+   if(!row)return null;
+  }
+ }
  const measured=option=>{
   if(!option||!['mass','volume'].includes(wanted))return null;
   const [dimension,factor]=tools.unitInfo(option.unit);

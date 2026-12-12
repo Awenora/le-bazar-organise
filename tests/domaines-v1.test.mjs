@@ -113,10 +113,125 @@ test('les quantités indéterminées restent dans le détail sans devenir des ac
  state.shoppingCatalog=[{...official,id:'oil',name:'Huile d’olive',purchaseFormat:'1 L',purchaseUnit:'Bouteille',catalogueSection:'commercial',store:'Intermarché',family:'Épicerie salée'}];
  state.inventory.items=[{name:"Huile d'olive — Lidl",quantity:1,unit:''}];
  const result=stock.apply(state,groups,week,tools);
- assert.equal(result.length,1);assert.equal(result[0].reviewOnly,true);assert.equal(result[0].purchase,null);
- assert.equal(result[0].purchaseDisplay.format,'1 L');
- assert.equal(result[0].purchaseFamily,'Épicerie salée');
+ assert.equal(result.length,2);
+ const measured=result.find(item=>item.required===15),unmeasured=result.find(item=>item.required===null);
+ assert.equal(unmeasured.reviewOnly,true);
+ assert.equal(measured.reviewOnly,false);
+ assert.equal(measured.purchaseNeedsInput,true);
+ assert.equal(measured.purchase,null);
+ assert.equal(measured.purchaseDisplay.format,'1 L');
+ assert.equal(measured.purchaseFamily,'Épicerie salée');
 });
+test('une nouvelle fiche garde un besoin visible si le rendement en volume est inconnu',()=>{
+ const state=base();state.inventory.items=[];
+ const rows=recipeRows(state,['1 L de bouillon de bœuf','300 ml de bouillon préparé']);
+ const get=()=>stock.apply(state,rows,week,tools);
+ assert.equal(get().find(item=>item.required===1000).purchaseDisplay.quantity,1000);
+ const card={...official,id:'broth',name:'Bouillon de bœuf',aliases:'bouillon préparé',store:'Intermarché',
+  family:'Épicerie salée',purchaseUnit:'Boîte',purchaseFormat:'180 g – 18 cubes',purchasePack:{quantity:180,unit:'g'}};
+ state.shoppingCatalog.push(card);
+ let result=get();
+ assert.equal(result.length,1);
+ let [item]=result;
+ assert.equal(item.reviewOnly,false);
+ assert.deepEqual([item.purchaseEstimate,item.purchaseDisplay.quantity,item.catalogId,item.purchaseStore,item.purchaseFamily],
+  [true,1,card.id,card.store,card.family]);
+ assert.equal(item.uses.length,2);
+ checks.setQuantity(state,week,item,3,tools,item.purchaseDisplay.unit);
+ const edit=state.shoppingQuantities[week][item.identity];
+ const updated=stock.apply(state,rows.map(row=>row.identity===item.identity?{...row,adjustment:edit}:row),week,tools);
+ assert.equal(updated.length,1);
+ assert.equal(updated[0].purchaseDisplay.quantity,3);
+ assert.equal(updated[0].uses.length,2);
+ checks.automatic(state,week,item);
+ assert.equal(routing.convert(1,'Boîte','ml',card,null),null);
+ assert.equal(routing.convert(1,'Boîte','cube',card,null),18);
+ state.inventory.items=[{...stockRow,name:card.name,catalogId:card.id,quantity:1,unit:'Boîte'}];
+ [item]=get();
+ assert.deepEqual([item.reviewOnly,item.purchaseNeedsInput,item.purchaseDisplay.quantity],[false,true,null]);
+ assert.match(item.courseNote,/à confirmer/);
+ state.inventory.items[0].quantity=0;
+ assert.equal(get()[0].purchaseDisplay.quantity,1);
+ state.inventory.items[0].unit='ml';
+ state.inventory.items[0].quantity=1300;
+ assert.deepEqual(get(),[]);
+ state.inventory.items=[];
+ state.shoppingCatalog[0]={...card,purchaseUnit:'kg'};
+ [item]=get();
+ assert.deepEqual([item.reviewOnly,item.purchaseNeedsInput,item.purchaseDisplay.quantity],[false,true,null]);
+});
+test('les multipacks et portions utilisent leurs capacités documentées',()=>{
+ const state=base();
+ const milk={...official,id:'milk',name:'Lait X6',aliases:'lait',store:'Lidl',purchaseUnit:'Pack',purchaseFormat:'6 × 1 L'};
+ state.shoppingCatalog=[milk];
+ const row={...stockRow,name:milk.name,catalogId:milk.id,quantity:3,unit:'Paquet'};
+ state.inventory.items=[row];
+ assert.deepEqual(stock.apply(state,recipeRows(state,['300 ml de lait']),week,tools),[]);
+ assert.equal(routing.convert(1,'Pack','ml',{...milk,purchaseFormat:'6 bouteilles de 1 L'},null),6000);
+ const [need]=stock.apply(state,recipeRows(state,['17 L de lait','2 L de lait']),week,tools);
+ assert.deepEqual([need.stockAvailable,need.stockRemainder,need.purchaseDisplay.quantity,need.purchaseDisplay.unit],[18000,1000,1,'packs']);
+ milk.purchaseFormat='6 briques';
+ const [unknown]=stock.apply(state,recipeRows(state,['300 ml de lait']),week,tools);
+ assert.deepEqual([unknown.purchaseNeedsInput,unknown.purchaseDisplay.quantity],[true,null]);
+ const cheese={...official,purchaseUnit:'Boîte',purchaseFormat:'32 portions – 512 g'};
+ const snack={...official,purchaseUnit:'Paquet',purchaseFormat:'10 × 2 barres'};
+ assert.equal(routing.convert(32,'portion','boîte',cheese,null),1);
+ assert.equal(routing.convert(20,'barre','paquet',snack,null),1);
+ assert.equal(routing.convert(1,'boîte','g',{...cheese,purchaseFormat:'400 g net – 240 g égoutté',purchasePack:{quantity:400,unit:'g'}},null),null);
+ assert.equal(parser.parseIngredient('3 portions de fromage').unit,'portion');
+ const [loose]=stock.apply(base(),recipeRows(base(),['2 cubes de bouillon inconnu']),week,tools);
+ assert.deepEqual([loose.purchaseDisplay.quantity,loose.purchaseDisplay.unit],[2,'cube']);
+});
+
+test('le besoin de plusieurs repas est cumulé avant l’arrondi et suit les modifications du Catalogue',()=>{
+ const state=base();
+ const card={...official,id:'rice-new',name:'Riz thaï',store:'Lidl',family:'Épicerie salée',purchaseUnit:'Sachet',purchaseFormat:'500 g'};
+ state.shoppingCatalog=[card];
+ state.inventory.items=[{...stockRow,name:card.name,catalogId:card.id,quantity:1,unit:'Sachet',format:'500 g'}];
+ state.recipes=[{id:'one',name:'Premier repas',ingredients:['600 g de riz thaï']},{id:'two',name:'Second repas',ingredients:['250 g de riz thaï']}];
+ state.plans={'2026-12-05':{midi:{recipeId:'one'}},'2026-12-06':{soir:{recipeId:'two'}}};
+ const rows=needs.aggregate(needs.collect(state,week,'2026-12-06',tools,today),{tools,storeOf:()=> 'Autres',familyOf:()=> 'Autres'});
+ const buy=()=>stock.apply(state,rows,week,tools);
+ let [item]=buy();
+ assert.deepEqual([item.required,item.stockAvailable,item.stockRemainder,item.purchaseDisplay.quantity,item.uses.length],[850,500,350,1,2]);
+ catalogue.saveCard(state,{...card,store:'Intermarché',purchaseFormat:'250 g',purchasePack:{quantity:250,unit:'g'}},card);
+ [item]=buy();
+ assert.deepEqual([item.stockAvailable,item.purchaseDisplay.quantity,item.purchaseDisplay.format,item.purchaseStore],[500,2,'250 g','Intermarché']);
+ assert.equal(state.inventory.items[0].format,'500 g');
+});
+
+test('une recette qui compte des emballages exploite leur nombre et le conditionnement officiel',()=>{
+ const state=base();state.inventory.items=[];
+ const card={...official,id:'marinated',name:'Médaillons de volaille à l’espagnole',aliases:'volaille à l’espagnole',
+  store:'Lidl',family:'Viandes',purchaseUnit:'Boîte',purchaseFormat:'500 g'};
+ state.shoppingCatalog=[card];
+ const rows=recipeRows(state,['2 boîtes de volaille marinée à l’Espagnol']);
+ const get=()=>stock.apply(state,rows,week,tools);
+ const [exact]=get();
+ assert.deepEqual([exact.catalogId,exact.purchaseDisplay.quantity,exact.purchaseEstimate,exact.courseNote],[card.id,2,false,'']);
+ card.purchaseUnit='Barquette';
+ const [retail]=get();
+ assert.deepEqual([retail.purchaseDisplay.quantity,retail.purchaseDisplay.unit,retail.purchaseEstimate,retail.reviewOnly],[2,'Barquette',true,false]);
+ assert.match(retail.courseNote,/nombre d’emballages/);
+ state.inventory.items=[{...stockRow,name:'Ancien libellé',catalogId:'old',commercialCatalogId:card.id,quantity:2,unit:''}];
+ assert.equal(stock.unitOf(state.inventory.items[0],card),'Barquette');
+ const descriptive={...state.inventory.items[0],name:card.name,format:'grand format'};
+ assert.equal(stock.unitOf(descriptive,card),'Barquette');
+ assert.equal(stock.unitOf({...descriptive,format:'250 g'},card),'');
+ const [uncertain]=get();
+ assert.equal(uncertain.purchaseNeedsInput,true);
+ assert.match(uncertain.courseNote,/équivalence/);
+});
+test('un accompagnement ne sélectionne pas le plat complet qui le contient',()=>{
+ const state=base();state.inventory.items=[];
+ state.shoppingCatalog=[{...official,id:'meal',name:'Beignets de crevettes et sauce aigre-douce',
+  aliases:'beignets crevettes, sauce aigre douce',purchaseUnit:'Barquette',purchaseFormat:'160 g – 8 pièces'}];
+ const [sauce]=stock.apply(state,recipeRows(state,['2 c. à soupe de sauce aigre douce']),week,tools);
+ assert.equal(sauce.catalogId,undefined);
+ assert.deepEqual([sauce.purchaseDisplay.quantity,sauce.purchaseDisplay.unit],[30,'ml']);
+ assert.equal(parser.parseIngredient('2 filets de poulet panés').dimension,'count');
+});
+
 test('Restock convertit une quantité mesurée avec le conditionnement de la référence',()=>{
  const state=base(),p={...official,id:'rice',name:'Riz rond',purchaseUnit:'paquet',purchaseFormat:'250 g',catalogueSection:'commercial',restock:{mode:'automatic',unit:'paquet',threshold:1,quantity:4}};
  state.shoppingCatalog=[p];
@@ -177,6 +292,29 @@ test('un synonyme hérité mène à la référence officielle et à son comptage
  const [unknown]=stock.apply(state,recipeRows(state,['5 ml de sauce soja']),week,tools);
  assert.equal(unknown.stockUncertain,true);
  assert.equal(unknown.purchaseDisplay.quantity,null);
+});
+
+test('une association confirmée est mémorisée pour les variantes orthographiques sans changer la fiche commerciale',()=>{
+ const state=base();state.inventory.items=[];
+ const product={...official,id:'rice-chosen',name:'Riz rouge',purchaseUnit:'Sachet',purchaseFormat:'500 g'};
+ state.shoppingCatalog=[product];
+ const source={text:'250 g de grains de riz pour salade',uses:[{originalText:'250 g de grains de riz pour salade'}]};
+ family.rememberIngredient(state,source,product.id);
+ const later={text:'grain de riz pour salade',uses:[{originalText:'grain de riz pour salade'}]};
+ assert.equal(family.rememberedIngredient(state,later,tools)?.id,product.id);
+ assert.equal(product.aliases,undefined);
+ family.rememberIngredient(state,source,null);
+ assert.equal(family.rememberedIngredient(state,later,tools),null);
+});
+test('une quantité manquante ne duplique pas un achat mesuré et un ingrédient vide ne crée rien',()=>{
+ const state=base();state.inventory.items=[];
+ const product={...official,id:'sauce',name:'Sauce tomate',purchaseUnit:'Pot',purchaseFormat:'500 g',store:'Intermarché'};
+ state.shoppingCatalog=[product];
+ const result=stock.apply(state,recipeRows(state,['200 g de sauce tomate','sauce tomate','0']),week,tools);
+ assert.equal(result.length,1);
+ assert.equal(result[0].purchaseDisplay.quantity,1);
+ assert.equal(result[0].uses.length,2);
+ assert.match(result[0].courseNote,/dans la recette/);
 });
 
 test('deux formulations compatibles partagent une ligne de courses, même après la coche',()=>{

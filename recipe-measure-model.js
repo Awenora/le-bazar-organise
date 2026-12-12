@@ -18,9 +18,9 @@ const spoon=/^(?:c\.?|cuil\.|cuilleres?)\s*(?:a)\s*(soupe|cafe)(?=\s|$)\s*/i;
 // A ratio notes how to cook the ingredient without identifying a commercial format.
 const cookingRatio=new RegExp('^'+numeric+'\\s*(?:vol(?:\\.|umes?)?|parts?)$','i');
 const trailingRatio=new RegExp('[\\s,:–—-]+(?:env\\.?\\s*)?'+numeric+'\\s*(?:vol(?:\\.|umes?)?|parts?)$','i');
-const portions=/^(pieces?|unites?|gousses?|tranches?|tran\.|feuilles?|cubes?|tiges?|brins?|pots?|briques?|sachets?|boites?|bouquets?|bou\.|poignees?|pincees?|pinc\.)(?![a-z])\s*/i;
+const portions=/^(pieces?|unites?|gousses?|tranches?|tran\.|feuilles?|cubes?|portions?|doses?|barres?|tiges?|brins?|pots?|briques?|bouteilles?|flacons?|sachets?|boites?|paquets?|packs?|lots?|barquettes?|bocaux|bocal|bouquets?|bou\.|poignees?|pincees?|pinc\.)(?![a-z])\s*/i;
 // Where the noun itself denotes the counted item, the number describes pieces.
-const inherentlyCountable=/^(?:avocats?|aubergines?|bananes?|carottes?|citron(?:s)?|concombres?|courgettes?|echalotes?|endives?|galettes?|laitues?|oignons?|oeufs?|oranges?|pains? a burger|patates?|poireaux?|poivrons?|pommes? de terre|pommes?|radis|steaks? haches?|tomates?|tortillas?)(?:\s|$)/;
+const inherentlyCountable=/^(?:avocats?|aubergines?|bananes?|carottes?|citron(?:s)?|concombres?|courgettes?|echalotes?|endives?|galettes?|laitues?|oignons?|oeufs?|oranges?|pains? a burger|filets? de|escalopes? de|cuisses? de|aiguillettes? de|brochettes? de|patates?|poireaux?|poivrons?|pommes? de terre|pommes?|radis|steaks? haches?|tomates?|tortillas?)(?:\s|$)/;
 function decimal(text){
  const value=text.trim(),fraction=/^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/.exec(value),symbol=/^(\d+)?\s*([¼½¾⅓⅔⅛])$/.exec(value);
  if(fraction)return fraction[3]==='0'?null:Number(fraction[1]||0)+Number(fraction[2])/Number(fraction[3]);

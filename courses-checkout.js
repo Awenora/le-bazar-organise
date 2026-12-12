@@ -74,14 +74,14 @@
  }
  const beforeItems=shoppingItems;
  const pendingMeasurement=(item,wk)=>!data.shoppingCaddie?.[wk]?.[item.identity]&&
-  (item.reviewOnly||(!item.manual&&item.uses?.length&&!Number.isFinite(coursePurchaseValue(item))));
+  !item.purchaseNeedsInput&&(item.reviewOnly||(!item.manual&&item.uses?.length&&!Number.isFinite(coursePurchaseValue(item))));
  window.courseMeasurementReview=()=>{
   const wk=datekey(page==='Courses'?coursesWeek():week);
-  return beforeItems().filter(item=>pendingMeasurement(item,wk)&&!data.shoppingExcluded?.[wk]?.[item.identity]&&!model.settled(data,wk,item))
+  return beforeItems().filter(item=>(pendingMeasurement(item,wk)||item.purchaseNeedsInput&&!data.shoppingCaddie?.[wk]?.[item.identity])&&!data.shoppingExcluded?.[wk]?.[item.identity]&&!model.settled(data,wk,item))
    .map(item=>item.courseNote?item:{...item,courseNote:[
     Number.isFinite(item.required)&&item.unit?'Besoin : '+item.required+' '+item.unit:'',
     item.purchaseDisplay?.format?'Conditionnement du catalogue : '+item.purchaseDisplay.format:'',
-    'Quantité d’achat à préciser.'
+    Number.isFinite(item.required)?'Confirme le conditionnement ou saisis la quantité à acheter dans les Courses.':'Renseigne la quantité de cet ingrédient dans la recette.'
    ].filter(Boolean).join(' · ')});
  };
  function updateReview(){
@@ -102,17 +102,20 @@
   button.onclick=()=>{
    const action=(item,index,label)=>'<details><summary>'+esc(item.name)+'</summary><p>'+esc(item.courseNote||'Quantité à préciser.')+'</p>'+
     '<button type="button" data-course-review="'+index+'">'+label+'</button></details>';
-   familyModal('<h2>À vérifier</h2>'+[...needs,...pendingRules].map((item,index)=>action(item,index,index>=needs.length?'Voir le Stock':'Vérifier le produit')).join('')+
+   familyModal('<h2>À vérifier</h2>'+[...needs,...pendingRules].map((item,index)=>action(item,index,index>=needs.length||item.reviewAction==='stock'?'Voir le Stock':item.reviewAction==='recipe'?'Ouvrir la recette':'Vérifier le produit')).join('')+
     (plannedRules.length?'<details><summary>Achats déjà prévus · comptage à confirmer</summary>'+plannedRules.map((item,index)=>action(item,needs.length+pendingRules.length+index,'Voir le Stock')).join('')+'</details>':'')+
-    (context.length?'<details><summary>Recettes sans quantité précise · stock compté</summary>'+context.map((item,index)=>action(item,needs.length+rules.length+index,'Vérifier le produit')).join('')+'</details>':'')+
+    (context.length?'<details><summary>Recettes sans quantité précise · stock compté</summary>'+context.map((item,index)=>action(item,needs.length+rules.length+index,item.reviewAction==='recipe'?'Ouvrir la recette':'Vérifier le produit')).join('')+'</details>':'')+
     '<button data-family-close>Fermer</button>');
-   document.querySelectorAll('[data-course-review]').forEach(control=>control.onclick=()=>{
+   document.querySelectorAll('[data-course-review]').forEach(control=>control.onclick=event=>{
+    event.stopPropagation();
     const index=Number(control.dataset.courseReview),item=items[index];
-    if(index>=needs.length&&index<needs.length+rules.length){
+    if(item.reviewAction==='stock'||index>=needs.length&&index<needs.length+rules.length){
      familyClose();document.querySelector('#globalNav [data-page="Réserves"]')?.click();
      const search=document.getElementById('srSearch');if(search){search.value=item.name;search.dispatchEvent(new Event('input',{bubbles:true}));}
      return;
     }
+    const recipeId=item.reviewAction==='recipe'&&(item.uses||[]).find(use=>use.recipeId)?.recipeId;
+    if(recipeId){familyClose();openRecipe(recipeId);return;}
     window.BazarCourseUI.correct(item);
    });
   };

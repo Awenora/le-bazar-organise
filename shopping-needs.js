@@ -18,7 +18,7 @@ function collect(data,start,end,tools,asOf){
    if(!['midi','soir'].includes(slot))continue;
    const r=recipes.get(meal?.recipeId);if(!r)continue;
    for(const line of r.ingredients||[])for(const text of root.BazarRecipeMeasures?.ingredientParts(line)||[line]){
-    if(!String(text||'').trim()||/^pour\s+(?:la\s|le\s|les\s|l['’])/i.test(String(text).trim()))continue;
+    if(!/\p{L}/u.test(String(text||''))||/^pour\s+(?:la\s|le\s|les\s|l['’])/i.test(String(text).trim()))continue;
     const key=tools.key(text);
     const replacements=root.BazarIngredientReplacements,local=meal.ingredientReplacements?.[key];
     const mealRule=replacements?.validRule(data,local)?local:undefined;

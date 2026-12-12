@@ -37,3 +37,11 @@ select.profile{max-width:170px;cursor:pointer}
   max-width: 100%;
  }
 }
+
+/* Keep the default desktop tabs clear of the calendar title when the bar is crowded. */
+@media(min-width:951px){
+ header.budget-inline-nav #navigationHome{width:var(--budget-nav-space);max-width:var(--budget-nav-space)}
+ header.budget-inline-nav .brand{left:var(--budget-title-center)}
+ header.budget-inline-nav #globalNav{overflow-x:auto!important;scrollbar-width:thin}
+ header.budget-inline-nav #globalNav>button{padding-inline:6px}
+}

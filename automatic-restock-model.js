@@ -36,9 +36,9 @@ function inspect(data,p){
  });
  const quantity=counts.filter(Number.isFinite).reduce((sum,n)=>sum+n,0);
  if(quantity>p.restock.threshold)return {quantity,unit};
- if(counts.some(n=>!Number.isFinite(n)))return {quantity:null,reason:'Le Stock connu ne suffit pas à décider du renouvellement. Vérifie le comptage.',incompatible:true};
+ if(counts.some(n=>!Number.isFinite(n)))return {quantity:null,reason:'Le Stock connu ne suffit pas à décider du renouvellement. Confirme la quantité et le format réellement comptés dans le Stock.',incompatible:true};
  const order=purchaseSettings(p,commercial,fallback);
- if(!order)return {quantity:null,reason:'Le comptage et le conditionnement d’achat utilisent des unités différentes.',incompatible:true};
+ if(!order)return {quantity:null,reason:'L’unité du seuil (« '+unit+' ») et le conditionnement du Catalogue (« '+root.BazarCatalogueFamille.stockUnit(commercial)+' ») diffèrent. Si tu comptes des emballages entiers, utilise leur unité dans le Stock et dans le Restock.',incompatible:true};
  return norm(order.unit)===norm(unit)?{quantity,unit}:{quantity,unit,buyUnit:order.unit,buyQuantity:order.quantity};
 }
 function stock(data,p){return inspect(data,p).quantity;}
