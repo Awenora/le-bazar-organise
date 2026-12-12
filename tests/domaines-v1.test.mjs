@@ -501,3 +501,14 @@ test('les formats vendus au poids ou au volume ne multiplient pas les mesures ni
  assert.deepEqual(state.shoppingStockReceipts['2026-11-23'].historique,oldReceipt);
  assert.equal(checkout.validate(state,week,[row],{}),0);
 });
+
+test('une Pause cuisine réutilisée le midi et le soir ne produit aucun besoin',()=>{
+ const state=base();
+ const normal=recipeRows(state,['3 tomates']);
+ const recipeId='pause-familiale';
+ state.recipes.push({id:recipeId,name:'Soirée libre',freeMeal:true,pauseCuisine:true,portions:4,ingredients:['2 poivrons']});
+ const date='2026-12-06';
+ state.plans[date]={midi:{recipeId},soir:{recipeId}};
+ const rows=needs.aggregate(needs.collect(state,week,date,tools,today),{tools,storeOf:()=> 'Autres',familyOf:()=> 'Autres'});
+ assert.deepEqual(rows,normal);
+});

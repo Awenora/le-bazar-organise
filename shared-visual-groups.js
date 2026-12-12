@@ -31,7 +31,7 @@ function sharedMode(){return visualEditSession?.sharedMode||visualViewportMode;}
 function sharedPrefs(){return visualEditSession?.draft||data.visualPreferences||{};}
 function sharedNodes(entry){const root=document.querySelector(entry.selector);if(!root)return null;const seen=new Set(),items=[];
  for(const el of root.querySelectorAll(entry.items)){
-  const filterId=entry.id==='planning-recipes'&&el.closest('.recipe-category-tabs')?quickFilterConfig().items.find(i=>i.label===el.textContent.trim())?.id:null;
+  const filterId=entry.id==='planning-recipes'&&el.closest('.recipe-category-tabs')?el.dataset.quickFilterId||quickFilterConfig().items.find(i=>i.label===el.textContent.trim())?.id:null;
   let id=(entry.id==='courses-tools'&&el.id==='coursePendingOpen'?'coursePendingOpen':null)||(entry.id==='courses-tools'&&el.matches('.courses-arrow-nav')?'course:control-period':null)||(filterId?'filter:'+filterId:null)||(el.tagName==='SPAN'&&['courses-period','planning-week'].includes(entry.id)?'period-label':null)||el.id||el.dataset.stockBlock||el.dataset.sideCompactItem||el.dataset.recipeFilterId||el.dataset.courseTable||el.dataset.move||el.dataset.notebook||el.querySelector('[data-notebook]')?.dataset.notebook||el.dataset.siteVisualKey||el.getAttribute('aria-label')||el.textContent.trim();
   if(!id)continue;id=String(id).slice(0,180);if(seen.has(id))continue;seen.add(id);
   const label=(el.matches('.month-panel')?'Calendrier':el.matches('.side-panel')?'Panneau droit':el.matches('#plannerTools')?'Corbeille et idées':null)||el.dataset.sideCompactName||el.getAttribute('aria-label')||el.querySelector('h3,strong')?.textContent||el.textContent.trim()||id;

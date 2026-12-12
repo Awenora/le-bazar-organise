@@ -16,7 +16,7 @@ function collect(data,start,end,tools,asOf){
   if(date<start||date<asOf||date>end)continue;
   for(const [slot,meal] of Object.entries(slots)){
    if(!['midi','soir'].includes(slot))continue;
-   const r=recipes.get(meal?.recipeId);if(!r)continue;
+   const r=recipes.get(meal?.recipeId);if(!r||r.freeMeal)continue;
    for(const line of r.ingredients||[])for(const text of root.BazarRecipeMeasures?.ingredientParts(line)||[line]){
     if(!/\p{L}/u.test(String(text||''))||/^pour\s+(?:la\s|le\s|les\s|l['’])/i.test(String(text).trim()))continue;
     const key=tools.key(text);

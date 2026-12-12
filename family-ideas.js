@@ -5,7 +5,27 @@ function familyAvatarMarkup(id){const src=familyImage(id);return src?'<img class
 window.BazarFamilyAvatars={markup:familyAvatarMarkup};
 function chooseFamilyProfile(id){if(!people.some(p=>p[0]===id))return;const old=data.profile;data.profile=id;if(!save()){data.profile=old;return}render()}
 function renderFamilyProfiles(){const bar=$('#familyProfiles');if(!bar)return;bar.innerHTML=orderedFamilyPeople().map(([id])=>'<button type="button" class="family-profile-button '+(data.profile===id?'selected':'')+'" data-user-profile="'+esc(id)+'" aria-pressed="'+(data.profile===id)+'" aria-label="Choisir le profil '+esc(displayName(id))+'" title="'+esc(displayName(id))+'"><span class="family-profile-face">'+familyAvatarMarkup(id)+'</span><small>'+esc(displayName(id))+'</small></button>').join('');bar.querySelectorAll('[data-user-profile]').forEach(b=>b.onclick=()=>chooseFamilyProfile(b.dataset.userProfile))}
-function readFamilyPhoto(file){return new Promise((resolve,reject)=>{if(!file||!['image/png','image/jpeg','image/webp','image/gif'].includes(file.type))return reject(Error('Choisis une image PNG, JPEG ou WebP.'));if(file.size>8*1024*1024)return reject(Error('Choisis une image de moins de 8 Mo.'));const reader=new FileReader();reader.onerror=()=>reject(Error('Impossible de lire cette image.'));reader.onload=()=>{const image=new Image();image.onerror=()=>reject(Error('Cette image ne peut pas être ouverte.'));image.onload=()=>{const canvas=document.createElement('canvas');canvas.width=160;canvas.height=160;const ctx=canvas.getContext('2d'),side=Math.min(image.naturalWidth,image.naturalHeight);if(!ctx||!side)return reject(Error('Image non prise en charge.'));ctx.drawImage(image,(image.naturalWidth-side)/2,(image.naturalHeight-side)/2,side,side,0,0,160,160);resolve(canvas.toDataURL('image/png'))};image.src=reader.result};reader.readAsDataURL(file)})}
+async function readFamilyPhoto(file,{maxSide=160,square=true}={}){
+ if(!file||!['image/png','image/jpeg','image/webp','image/gif'].includes(file.type))throw Error('Choisis une image PNG, JPEG ou WebP.');
+ if(file.size>8*1024*1024)throw Error('Choisis une image de moins de 8 Mo.');
+ const url=URL.createObjectURL(file),image=new Image();
+ try{
+  image.src=url;
+  try{await image.decode();}catch{throw Error('Cette image ne peut pas être ouverte.');}
+  const {naturalWidth:w,naturalHeight:h}=image,canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  if(!ctx||!w||!h)throw Error('Image non prise en charge.');
+  if(square){
+   const side=Math.min(w,h);
+   canvas.width=canvas.height=maxSide;
+   ctx.drawImage(image,(w-side)/2,(h-side)/2,side,side,0,0,maxSide,maxSide);
+  }else{
+   const scale=Math.min(1,maxSide/Math.max(w,h));
+   canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+   ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  }
+  return square?canvas.toDataURL('image/png'):canvas.toDataURL('image/webp',.85);
+ }finally{URL.revokeObjectURL(url);}
+}
 function familyAvatarSettings(){modal('<h2>Avatars de la famille</h2><div class="family-avatar-settings">'+orderedFamilyPeople().map(([id])=>'<div class="family-avatar-row"><span class="family-settings-face">'+familyAvatarMarkup(id)+'</span><strong>'+esc(displayName(id))+'</strong><label class="family-file-choice">Changer l’image<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-family-file="'+esc(id)+'" hidden></label>'+(familyImage(id)?'<button type="button" data-family-reset="'+esc(id)+'">Avatar provisoire</button>':'')+'</div>').join('')+'</div>');document.querySelectorAll('[data-family-file]').forEach(input=>input.onchange=async()=>{const id=input.dataset.familyFile,file=input.files?.[0];if(!file)return;try{const photo=await readFamilyPhoto(file),previous=data.profileAvatars?.[id];data.profileAvatars??={};data.profileAvatars[id]=photo;if(!save()){if(previous)data.profileAvatars[id]=previous;else delete data.profileAvatars[id];return}render();familyAvatarSettings()}catch(err){toast(err.message)}});document.querySelectorAll('[data-family-reset]').forEach(button=>button.onclick=()=>{delete data.profileAvatars[button.dataset.familyReset];save();render();familyAvatarSettings()})}
 const settingsBeforeFamily=$('#settings').onclick;
 $('#settings').onclick=()=>{settingsBeforeFamily();const button=document.createElement('button');button.type='button';button.textContent='Avatars de la famille';button.onclick=familyAvatarSettings;$('#dialog').appendChild(button)};
