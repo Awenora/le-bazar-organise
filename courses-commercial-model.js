@@ -18,7 +18,7 @@ const allowsFraction=unit=>Boolean(measureOf(unitKey(unit)));
 const validQuantity = (quantity,unit) => Number.isFinite(quantity) && quantity>=0 &&
   (allowsFraction(unit) || Number.isSafeInteger(quantity));
 
-const countedContents='briques?|bouteilles?|bo[iî]tes?|pots?|rouleaux?|pi[eè]ces?|unit[eé]s?|tranches?|sachets?|barres?|doses?|cubes?|portions?|feuilles?';
+const countedContents='briques?|bouteilles?|bo[iî]tes?|pots?|rouleaux?|pi[eè]ces?|unit[eé]s?|tranches?|sachets?|barres?|doses?|cubes?|portions?|feuilles?|quartiers?|rondelles?|lamelles?|gousses?';
 const packCount=new RegExp('(?:^|[\\s(–—-])(?:(\\d+)\\s*[×x]\\s*)?(\\d+)\\s+('+countedContents+')\\b','i');
 function contents(product) {
   const pack = product.pack?.trim() || '';

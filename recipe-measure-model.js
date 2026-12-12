@@ -18,9 +18,12 @@ const spoon=/^(?:c\.?|cuil\.|cuilleres?)\s*(?:a)\s*(soupe|cafe)(?=\s|$)\s*/i;
 // A ratio notes how to cook the ingredient without identifying a commercial format.
 const cookingRatio=new RegExp('^'+numeric+'\\s*(?:vol(?:\\.|umes?)?|parts?)$','i');
 const trailingRatio=new RegExp('[\\s,:–—-]+(?:env\\.?\\s*)?'+numeric+'\\s*(?:vol(?:\\.|umes?)?|parts?)$','i');
-const portions=/^(pieces?|unites?|gousses?|tranches?|tran\.|quartiers?|feuilles?|cubes?|portions?|doses?|barres?|tiges?|brins?|pots?|briques?|bouteilles?|flacons?|sachets?|boites?|paquets?|packs?|lots?|barquettes?|bocaux|bocal|bouquets?|bou\.|poignees?|pincees?|pinc\.)(?![a-z])\s*/i;
+const portions=/^(pieces?|unites?|gousses?|tranches?|tran\.|quartiers?|rondelles?|lamelles?|feuilles?|cubes?|portions?|doses?|barres?|tiges?|brins?|pots?|briques?|bouteilles?|flacons?|sachets?|boites?|paquets?|packs?|lots?|barquettes?|bocaux|bocal|bouquets?|bou\.|poignees?|pincees?|pinc\.)(?![a-z])\s*/i;
 // Where the noun itself denotes the counted item, the number describes pieces.
 const inherentlyCountable=/^(?:avocats?|aubergines?|bananes?|carottes?|citron(?:s)?|concombres?|courgettes?|echalotes?|endives?|galettes?|laitues?|oignons?|oeufs?|oranges?|nems?|samoussas?|beignets?|raviolis?|pains? a burger|filets? de|escalopes? de|cuisses? de|aiguillettes? de|brochettes? de|patates?|poireaux?|poivrons?|pommes? de terre|pommes?|radis|steaks? haches?|tomates?|tortillas?)(?:\s|$)/;
+const cutPieces=/^(quartiers?|rondelles?|lamelles?)\s+/i;
+const halfPiece=/^demi(?:e)?[\s-]+/i;
+const isCulinaryUnit=unit=>/^(?:quartier|demi|rondelle|lamelle|tranche|gousse|poignee|pincee|brin|feuille|portion)$/.test(ingredientTextKey(unit).trim().replace(/s$/,''));
 function decimal(text){
  const value=text.trim(),fraction=/^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/.exec(value),symbol=/^(\d+)?\s*([¼½¾⅓⅔⅛])$/.exec(value);
  if(fraction)return fraction[3]==='0'?null:Number(fraction[1]||0)+Number(fraction[2])/Number(fraction[3]);
@@ -41,15 +44,18 @@ function parseIngredient(raw){
  const wording=source.slice(approximate?.[0].length??0);
  const single=/^une?\s+/i.exec(wording);
  const noun=single?ingredientTextKey(wording.slice(single[0].length)):'';
- const text=single&&(spoon.test(noun)||inherentlyCountable.test(noun))?'1 '+wording.slice(single[0].length):wording;
+ const halfOfWhole=halfPiece.test(ingredientTextKey(wording))&&inherentlyCountable.test(ingredientTextKey(wording).replace(halfPiece,''));
+ const text=halfOfWhole?'1 '+wording:single&&(spoon.test(noun)||isCulinaryUnit(portions.exec(noun)?.[1])||halfPiece.test(noun)||inherentlyCountable.test(noun))?'1 '+wording.slice(single[0].length):wording;
  const amount=leading.exec(text);
  let body=amount?text.slice(amount[0].length):text;
  let quantity=amount?decimal(amount[1]):null,dimension=null,unit='',multiplier=1,explicitUnit=false;
- const plain=ingredientTextKey(body),measured=tupleUnit.exec(plain),kitchen=spoon.exec(plain),count=portions.exec(plain);
+ const plain=ingredientTextKey(body),measured=tupleUnit.exec(plain),kitchen=spoon.exec(plain),count=portions.exec(plain),half=halfPiece.exec(plain);
  if(amount&&measured){
   [dimension,multiplier]=measureOf(measured[1]);unit=measured[1];explicitUnit=true;body=body.slice(measured[0].length);
  }else if(amount&&kitchen){
   dimension='volume';multiplier=kitchen[1]==='soupe'?15:5;unit='cuillère à '+kitchen[1];explicitUnit=true;body=body.slice(kitchen[0].length);
+ }else if(amount&&half){
+  unit=dimension='demi';explicitUnit=true;body=body.slice(half[0].length);
  }else if(amount&&count){
   unit=({'tran.':'tranche','bou.':'bouquet','pinc.':'pincee'})[count[1]]||count[1].replace(/s$/,'');dimension=/^(piece|unite)$/.test(unit)?'count':unit;explicitUnit=true;body=body.slice(count[0].length);
  }
@@ -57,7 +63,7 @@ function parseIngredient(raw){
  const informal=/^(?:(?:un|une|quelques)\s+)?(?:(?:petites?\s+)?(?:noisettes?|noix|poignees?|pincees?)\s+(?=de\s|d['’])|filets?\s+(?=d['’]huile\b|de\s+(?:creme|jus|sirop|vinaigre)\b))/i.exec(ingredientTextKey(body));
  if(informal)body=body.slice(informal[0].length);
  // A cutting instruction can identify the product without specifying the quantity to buy.
- const cut=!amount&&/^quartiers?\s+/i.exec(ingredientTextKey(body));
+ const cut=!amount&&cutPieces.exec(ingredientTextKey(body));
  if(cut)body=body.slice(cut[0].length);
  const qualifiers=[...body.matchAll(/\(([^()]*)\)/g)].map(match=>match[1].trim())
   .filter(word=>!/^(ou\b|environ\b|facultatif\b|optionnel\b)/i.test(word)&&!cookingRatio.test(word));
@@ -139,5 +145,5 @@ function spoonStockBound(item,name){
  const plain=ingredientTextKey(name).trim().replace(/\s+/g,' ');
  return spoonStockBounds.find(([pattern])=>pattern.test(plain))?.[1]??null;
 }
-const api={ingredientParts,ingredientAlternatives,ingredientTextKey,excludeFromMenuCourses,measureOf,parseIngredient,spoonStockBound};root.BazarRecipeMeasures=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={ingredientParts,ingredientAlternatives,ingredientTextKey,excludeFromMenuCourses,measureOf,isCulinaryUnit,parseIngredient,spoonStockBound};root.BazarRecipeMeasures=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

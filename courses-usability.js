@@ -223,7 +223,7 @@ if(page==='Courses')shopping();else readableButtons();
 document.querySelector('#dialog').addEventListener('click',e=>{const d=e.currentTarget;if(e.target!==d||!d.querySelector('#ingredientReplacementForm,#courseAssignForm'))return;const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();});
 
 const courseDisplayNumber=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:12});
-const courseCountUnits=new Set(['article','pièce','unité','pack','lot','paquet','sac','sachet','boîte','bouteille','barquette','brique','pot','carton','rouleau','bouquet','botte','plaque','plaquette','dosette','portion','cube','tranche','conserve','filet','gousse','bocal','bac','bûche','flacon','fromage','seau','tube','poignée','pincée','dose','barre','tige','brin','feuille']);
+const courseCountUnits=new Set(['article','pièce','unité','pack','lot','paquet','sac','sachet','boîte','bouteille','barquette','brique','pot','carton','rouleau','bouquet','botte','plaque','plaquette','dosette','portion','cube','tranche','quartier','rondelle','lamelle','demi','conserve','filet','gousse','bocal','bac','bûche','flacon','fromage','seau','tube','poignée','pincée','dose','barre','tige','brin','feuille']);
 const courseUnitNames={piece:'pièce',unite:'unité',boite:'boîte',poignee:'poignée',pincee:'pincée',buche:'bûche',bocaux:'bocal',rouleaux:'rouleau',seaux:'seau'};
 const courseUnitPlurals={rouleau:'rouleaux',seau:'seaux',bocal:'bocaux'};
 function courseUnitAndPack(unit){

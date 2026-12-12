@@ -48,12 +48,12 @@ function compatiblePackage(row,product,item){
 function defaults(d,item,row){
  const product=productOf(d,item);
  const commercialUnit=root.BazarCatalogueFamille.stockUnit(product);
- const from=item.purchaseDisplay?.unit||item.unit||commercialUnit;
+ const from=item.purchaseDisplay?.unit||commercialUnit||(!root.BazarRecipeMeasures.isCulinaryUnit(item.unit)?item.unit:'');
  const countUnit=row&&row.quantity!==0?root.BazarPurchaseStock.unitOf(row,product):'';
  const unit=countUnit||commercialUnit||from||'';
- const quantity=item.purchaseDisplay?.quantity??item.purchase;
+ const quantity=item.purchaseDisplay?item.purchaseDisplay.quantity:item.purchase;
  const source=root.BazarPurchaseStock.catalogueCountUnit(from,product);
- const converted=source===unit?quantity:root.BazarCoursesOrganisation.convert(quantity,source,unit,product,row?.quantity===0?null:row);
+ const converted=source===unit?quantity:root.BazarCoursesOrganisation.convert(quantity,source,unit,product,row?.quantity===0?null:row,root.BazarStockTools,item.uses?.[0]?.ingredientName||item.name);
  return {unit,quantity:Number.isFinite(converted)&&converted>0?converted:null};
 }
 function validate(d,wk,items,choices){

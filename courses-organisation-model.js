@@ -16,7 +16,8 @@ function size(p,row){
  return row?.packSize||formatSize(row?.format)||product?.purchasePack||formatSize(product?.pack);
 }
 function count(unit){return /^(paquets?|bo[iî]tes?|bouteilles?|sachets?|pots?|barquettes?|briques?|flacons?|tubes?|packs?|lots?|cartons?|pi[eè]ces?)$/i.test(String(unit||'').trim());}
-function convert(q,from,to,p,row,tools=root.BazarStockTools){
+const piecesPerWhole=new Map([['demi',2],['quartier',4]]);
+function convert(q,from,to,p,row,tools=root.BazarStockTools,ingredient){
  if(!Number.isFinite(q)||!from||!to)return null;
  const commercial=root.BazarCommercialCourses;
  const info=unit=>root.BazarRecipeMeasures?.measureOf(unit)||tools.unitInfo(unit);
@@ -32,7 +33,19 @@ function convert(q,from,to,p,row,tools=root.BazarStockTools){
   ?[from,to,toDimension,toFactor,true]:[to,from,fromDimension,fromFactor,false];
  const baseDimension=physical(dimension)?dimension:dimension==='count'?'count':key(inner);
  const capacity=key(outer)===sellingKey&&sellingKey?commercial.unitCapacity(product,baseDimension,outer):null;
- if(!physical(dimension))return capacity?multiply?q*capacity/factor:q*factor/capacity:null;
+ if(!physical(dimension)){
+  if(capacity)return multiply?q*capacity/factor:q*factor/capacity;
+  // Halves and quarters describe a fraction of a whole fresh ingredient.
+  // Other cuts, such as slices and cloves, have no fixed yield per piece.
+  if(!ingredient||!commercial.isFreshProduce(ingredient)||p&&!commercial.isFreshProduce(product.name))return null;
+  const parts=unit=>piecesPerWhole.get(key(unit));
+  const pieces=unit=>key(unit)==='piece'?1:key(unit)===sellingKey&&sellingKey?commercial.unitCapacity(product,'count',unit):null;
+  const sourceParts=parts(from),targetParts=parts(to);
+  const sourcePieces=pieces(from),targetPieces=pieces(to);
+  if(sourceParts&&targetPieces)return q/(sourceParts*targetPieces);
+  if(targetParts&&sourcePieces)return q*sourcePieces*targetParts;
+  return sourceParts&&targetParts?q*targetParts/sourceParts:null;
+ }
  function mass(option){
   const parsed=option&&info(option.unit);
   return parsed?.[0]===dimension&&Number.isFinite(option.quantity)&&option.quantity>0?option.quantity*parsed[1]:null;

@@ -580,14 +580,15 @@ test('la couverture des cuillères est prudente et reste distincte d’une conve
  assert.equal(notSpoons.purchaseDisplay.quantity,null);
 });
 
-test('les légumes comptés déduisent les pièces et l’ail sans fiche garde sa quantité',()=>{
+test('le stock déduit les légumes comptés et le besoin en gousses reste visible sans rendement connu',()=>{
  const d=base();
  d.inventory.items=[{...stockRow,quantity:1,unit:'pièce',name:'Oignon jaune'}];
  const rows=recipeRows(d,['2 oignons','3 gousses d’ail']);
  const get=()=>stock.apply(d,rows,week,tools);
  const [onion,garlic]=get();
  assert.deepEqual([onion.purchaseDisplay.quantity,onion.purchaseDisplay.unit],[1,'pièce']);
- assert.deepEqual([garlic.purchaseDisplay.quantity,garlic.purchaseDisplay.unit,garlic.freshRoute.store],[3,'gousse','Lidl']);
+ assert.deepEqual([garlic.purchaseDisplay.quantity,garlic.purchaseDisplay.unit,garlic.freshRoute.store],[null,'pièce','Lidl']);
+ assert.deepEqual([garlic.required,garlic.unit,garlic.purchaseNeedsInput],[3,'gousse',true]);
  d.inventory.items[0].unit='';
  const [unknown]=get();
  assert.equal(unknown.purchaseDisplay.quantity,null);
@@ -605,6 +606,26 @@ test('une indication de découpe permet de classer un ingrédient sans inventer 
  }
  const cut=parser.ingredientAlternatives('2 quartiers de citron jaune')[0];
  assert.deepEqual([cut.head,cut.quantity,cut.unit],['citron jaune',2,'quartier']);
+});
+
+test('les fractions de fruits donnent des pièces et déduisent le Stock avant arrondi',()=>{
+ const d=base();
+ const get=(...lines)=>stock.apply(d,recipeRows(d,lines),week,tools);
+ const [lemon]=get('6 quartiers de citron jaune');
+ assert.deepEqual([lemon.purchaseDisplay.quantity,lemon.purchaseDisplay.unit,lemon.freshRoute.store],[2,'pièce','Lidl']);
+ d.inventory.items=[{...stockRow,name:'Citron jaune',unit:'pièce',quantity:1}];
+ assert.equal(get('6 quartiers de citron jaune')[0].purchaseDisplay.quantity,1);
+ d.inventory.items[0].quantity=2;
+ assert.deepEqual(get('6 quartiers de citron jaune'),[]);
+ const [apple]=get('un demi-avocat','3 quartiers d’avocat');
+ assert.deepEqual([apple.unroundedPurchase,apple.purchaseDisplay.quantity],[1.25,2]);
+ const [slices]=get('3 rondelles de carotte');
+ assert.deepEqual([slices.required,slices.unit,slices.purchaseDisplay.quantity,slices.purchaseNeedsInput],[3,'rondelle',null,true]);
+ const pack={...official,id:'pack-citrons',name:'Citron jaune',store:'Lidl',purchaseUnit:'Sachet',purchaseFormat:'4 pièces'};
+ assert.equal(routing.convert(17,'quartiers','sachet',pack,null,tools,pack.name),17/16);
+ assert.equal(routing.convert(1,'pièce','quartier',null,{unit:'quartier'},tools,'Citron jaune'),4);
+ assert.equal(routing.convert(3,'gousse','boîte',{...official,name:'Ail',purchaseUnit:'Boîte',purchaseFormat:'12 gousses'},null,tools,'Ail'),.25);
+ assert.deepEqual(checkout.defaults(d,lemon,{...stockRow,name:'Citron jaune',unit:'quartier',quantity:4}),{unit:'quartier',quantity:8});
 });
 
 test('un ancien Restock en pièces ne devient pas arbitrairement un achat en paquets',()=>{
