@@ -37,22 +37,99 @@ shoppingItems=function(){
 };
 
 function ingredientReplacementDialog(recipeId,text,back,preferredTarget,mealContext){
- const r=recipe(recipeId);if(!r||!r.ingredients.includes(text))return;const key=stockTools.key(text),local=mealContext?.rules?.[key],found=ingredientReplacements.validRule(data,local)?{rule:local,scope:'meal'}:ingredientReplacements.find(data,recipeId,text,stockTools),existing=found.rule?.disabled?null:found.rule;
- const candidates=[...(data.shoppingCatalog||[]).filter(window.BazarCatalogueFamille.selectable).map(p=>({value:'catalog:'+p.id,target:{type:'catalog',id:p.id},product:p})),...(data.inventory?.items||[]).map(p=>({value:'stock:'+p.id,target:{type:'stock',id:p.id},product:p}))];
- modal('<h2>Choisir mon produit</h2><p>'+esc(r.name)+'<br>Besoin de la recette : <strong>'+esc(text)+'</strong></p><form id="ingredientReplacementForm"><label class="field">Mon choix<select id="replacementProduct" required><option value="">Choisir…</option><option value="home">Maison — rien à acheter</option>'+candidates.map(c=>'<option value="'+esc(c.value)+'">'+esc(c.product.name)+(c.target.type==='stock'?' · Stock':'')+'</option>').join('')+'<option value="new">＋ Ajouter un produit</option></select></label><div id="replacementPurchaseFields"><label class="field" id="replacementNew" hidden>Nom du produit<input id="replacementNewName"></label><label class="field">Marque (facultative)<input id="replacementBrand"></label><label class="field">Conditionnement<select id="replacementPackageKind" required><option value="">Choisir…</option>'+['barquette','paquet','sachet','bouteille','boîte','pièce','salade entière'].map(k=>'<option>'+esc(k)+'</option>').join('')+'</select></label><label class="field">Format habituel<input id="replacementFormat" required placeholder="500 g, 400 g, 1 salade…"></label><label class="field">Quantité à acheter<input id="replacementCount" type="number" min="0" step="1" required placeholder="Nombre de conditionnements"></label><details class="replacement-routing"><summary>Magasin et rayon</summary><label class="field">Magasin<select id="replacementStore" required><option value="">Choisir…</option>'+[...new Set(['Lidl','Intermarché','Autres',...(existing?.store?[existing.store]:[]),...candidates.map(candidate=>candidate.product.store).filter(Boolean)])].map(s=>'<option>'+esc(s)+'</option>').join('')+'</select></label><label class="field">Rayon<input id="replacementFamily" required list="replacementFamilies"></label><datalist id="replacementFamilies"></datalist></details></div><label><input type="checkbox" id="replacementRemember"> Mémoriser ce choix pour les prochaines recettes</label><small>'+(mealContext?'Sans cette coche, le choix concerne uniquement ce repas.':'Sans cette coche, le choix concerne uniquement cette recette.')+'</small><p id="replacementError" role="alert"></p><div class="actions"><button type="submit" class="primary">Enregistrer</button><button type="button" id="replacementCancel">Annuler</button>'+(existing?'<button type="button" id="replacementDelete">Retirer cette association</button>':'')+'</div></form>');
+ const r=recipe(recipeId);if(!r||!r.ingredients.some(line=>line===text||window.BazarRecipeMeasures.ingredientParts(line).includes(text)))return;const key=stockTools.key(text),local=mealContext?.rules?.[key],found=ingredientReplacements.validRule(data,local)?{rule:local,scope:'meal'}:ingredientReplacements.find(data,recipeId,text,stockTools),existing=found.rule?.disabled?null:found.rule;
+ const candidates=[...(data.shoppingCatalog||[]).filter(p=>window.BazarCatalogueFamille.selectable(p)||p.active!==false&&p.catalogueSection==='household').map(p=>({value:'catalog:'+p.id,target:{type:'catalog',id:p.id},product:p})),...(data.inventory?.items||[]).map(p=>({value:'stock:'+p.id,target:{type:'stock',id:p.id},product:p}))];
+ modal('<h2>Choisir mon produit</h2><p>'+esc(r.name)+'<br>Besoin de la recette : <strong>'+esc(text)+'</strong></p><form id="ingredientReplacementForm"><label class="field">Mon choix<select id="replacementProduct" required><option value="">Choisir…</option><option value="home">Maison — rien à acheter</option>'+candidates.map(c=>'<option value="'+esc(c.value)+'">'+esc(c.product.name)+(c.target.type==='stock'?' · Stock':'')+'</option>').join('')+'<option value="new">＋ Ajouter un produit</option></select></label><div id="replacementPurchaseFields"><label class="field" id="replacementNew" hidden>Nom du produit<input id="replacementNewName"></label><label class="field">Marque (facultative)<input id="replacementBrand"></label><label class="field">Conditionnement<select id="replacementPackageKind"><option value="">Choisir…</option>'+['barquette','paquet','sachet','bouteille','boîte','pièce','salade entière'].map(k=>'<option>'+esc(k)+'</option>').join('')+'</select></label><label class="field">Format habituel<input id="replacementFormat" placeholder="500 g, 400 g, 1 salade…"></label><label class="field">Quantité pour ce repas ou cette recette (facultatif)<input id="replacementCount" type="number" min="0" step="any"></label><details id="replacementEquivalence"><summary>Confirmer une équivalence</summary><label class="field">Quantité de recette<input id="replacementFromQuantity" type="number" min="0" step="any"></label><label class="field">Unité de recette<input id="replacementFromUnit" placeholder="g, ml, pièce…"></label><label class="field">Quantité équivalente dans l’unité d’achat<input id="replacementToQuantity" type="number" min="0" step="any"></label></details><details class="replacement-routing"><summary>Magasin et rayon</summary><label class="field">Magasin<select id="replacementStore"><option value="">Choisir…</option>'+[...new Set(['Lidl','Intermarché','Autres',...(existing?.store?[existing.store]:[]),...candidates.map(candidate=>candidate.product.store).filter(Boolean)])].map(s=>'<option>'+esc(s)+'</option>').join('')+'</select></label><label class="field">Rayon<input id="replacementFamily" list="replacementFamilies"></label><datalist id="replacementFamilies"></datalist></details></div><label><input type="checkbox" id="replacementRemember"> Mémoriser ce choix pour les prochaines recettes</label><small>'+(mealContext?'Sans cette coche, le choix concerne uniquement ce repas.':'Sans cette coche, le choix concerne uniquement cette recette.')+'</small><p id="replacementError" role="alert"></p><div class="actions"><button type="submit" class="primary">Enregistrer</button><button type="button" id="replacementCancel">Annuler</button>'+(existing?'<button type="button" id="replacementDelete">Retirer cette association</button>':'')+'</div></form>');
  const initial=preferredTarget||existing?.target,official=initial?.type==='catalog'?familyShop.officialReference(data,initial.id):null;
  const selected=official?{type:'catalog',id:official.id}:initial;$('#replacementProduct').value=preferredTarget?.type==='home'||existing?.kind==='home'?'home':selected?selected.type+':'+selected.id:'';$('#replacementRemember').checked=!!mealContext?.commonHabit||!!existing&&(found.scope==='habitual'||existing.habitual);if(mealContext?.commonHabit){$('#replacementRemember').closest('label').hidden=true;$('#replacementRemember').closest('label').nextElementSibling.hidden=true;}
  function families(){$('#replacementFamilies').innerHTML=[...new Set(storeCategories($('#replacementStore').value)||[])].map(f=>'<option value="'+esc(f)+'">').join('');}
- function select(){const value=$('#replacementProduct').value,c=candidates.find(c=>c.value===value),p=c?.product,route=data.shoppingProductRoutes?.[value],same=existing?.target&&value===(existing.target.type==='catalog'?'catalog:'+(familyShop.officialReference(data,existing.target.id)?.id||existing.target.id):existing.target.type+':'+existing.target.id),home=value==='home';$('#replacementPurchaseFields').hidden=home;$('#replacementPurchaseFields').querySelectorAll('input,select').forEach(el=>el.disabled=home);$('#replacementNew').hidden=value!=='new';$('#replacementNewName').required=value==='new';$('#replacementBrand').value=p?.brand??(same?existing.purchaseBrand:undefined)??'';const kind=p?.purchaseUnit||(same?existing.purchaseUnit:'')||'';if(kind&&![...$('#replacementPackageKind').options].some(o=>o.value===kind))$('#replacementPackageKind').insertAdjacentHTML('beforeend','<option>'+esc(kind)+'</option>');$('#replacementPackageKind').value=kind;const pack=p?.purchasePack||(same?existing.purchasePack:null);$('#replacementFormat').value=p?.purchaseFormat||(same?existing.purchaseFormat:'')||(pack?pack.quantity+' '+pack.unit:'');$('#replacementCount').value=same&&existing.kind==='purchase-choice'?existing.purchaseCount??'':'';$('#replacementStore').value=p?.store||route?.store||(same?existing.store:'')||'';$('#replacementFamily').value=p?.family||route?.family||(same?existing.family:'')||'';$('#ingredientReplacementForm .replacement-routing').open=!$('#replacementStore').value||!$('#replacementFamily').value;families();}
+ const ingredient=stockTools.parseIngredient(text);
+ function select(){
+  const value=$('#replacementProduct').value,c=candidates.find(c=>c.value===value),p=c?.product;
+  const route=data.shoppingProductRoutes?.[value],same=!!existing?.target&&value===existing.target.type+':'+(official?.id||existing.target.id);
+  const home=value==='home',isNew=value==='new',catalogue=c?.target.type==='catalog';
+  const descriptor=p&&window.BazarCommercialCourses.describe(p);
+  const kind=(catalogue?window.BazarCommercialCourses.purchaseUnit(descriptor):p?.unit)||p?.purchaseUnit||(same?existing.purchaseUnit:'')||'';
+  const box=$('#replacementPurchaseFields');
+  box.hidden=home;
+  box.querySelectorAll('input,select').forEach(el=>{el.disabled=home;});
+  $('#replacementNew').hidden=!isNew;
+  $('#replacementNewName').required=isNew;
+  $('#replacementBrand').value=p?.brand??(same?existing.purchaseBrand:undefined)??'';
+  if(kind&&![...$('#replacementPackageKind').options].some(o=>o.value===kind))$('#replacementPackageKind').add(new Option(kind));
+  $('#replacementPackageKind').value=kind;
+  const pack=p?.purchasePack||(same?existing.purchasePack:null);
+  $('#replacementFormat').value=(catalogue?descriptor?.pack:p?.purchaseFormat)||(same?existing.purchaseFormat:'')||(pack?pack.quantity+' '+pack.unit:'');
+  $('#replacementCount').value=same&&existing.kind==='purchase-choice'?existing.purchaseCount??'':'';
+  $('#replacementFromQuantity').value=same?existing.from?.quantity??'':'';
+  $('#replacementFromUnit').value=(same?existing.from?.unit:'')||ingredient.unit||'';
+  $('#replacementToQuantity').value=same?existing.to?.quantity??'':'';
+  $('#replacementStore').value=p?.store||route?.store||(same?existing.store:'')||'';
+  $('#replacementFamily').value=p?.family||route?.family||(same?existing.family:'')||'';
+  for(const id of ['replacementBrand','replacementPackageKind','replacementFormat','replacementStore','replacementFamily']){
+   const control=$('#'+id);control.disabled=home||catalogue&&!!control.value;
+  }
+  $('#ingredientReplacementForm .replacement-routing').open=isNew;
+  families();
+ }
  $('#replacementProduct').onchange=select;$('#replacementStore').onchange=families;select();
  function finish(){if(!mealContext)render();if(back)back();else openRecipe(recipeId);}
  $('#replacementCancel').onclick=finish;
  const fields=['ingredientReplacements','shoppingCatalog','shoppingProductRoutes','shoppingRouting','shoppingLinePresentation','plans'];
  function snapshot(){return Object.fromEntries(fields.map(k=>[k,structuredClone(data[k])]));}function rollback(before){for(const k of fields){if(before[k]===undefined)delete data[k];else data[k]=before[k];}}
- $('#replacementDelete')?.addEventListener('click',()=>{if(!confirm('Retirer cette association ? L’ingrédient original est conservé.'))return;const before=snapshot();try{if(mealContext?.liveMeal){mealContext.liveMeal.ingredientReplacements??={};mealContext.liveMeal.ingredientReplacements[key]={disabled:true};}else if(!mealContext)ingredientReplacements.remove(data,recipeId,text,found.scope,stockTools);if(!save())throw Error('Enregistrement impossible.');if(mealContext&&!mealContext.liveMeal)mealContext.onSave({disabled:true});finish();}catch(e){rollback(before);$('#replacementError').textContent=e.message;}});
- $('#ingredientReplacementForm').onsubmit=e=>{e.preventDefault();const before=snapshot();try{const value=$('#replacementProduct').value,habitual=$('#replacementRemember').checked;let rule;
- if(value==='home')rule={kind:'home',habitual};else{const c=candidates.find(c=>c.value===value),isNew=value==='new';if(!c&&!isNew)throw Error('Choisis un produit.');const p=isNew?{id:'purchase-product-'+toolId(),name:$('#replacementNewName').value.trim()}:structuredClone(c.product),target=isNew?{type:'catalog',id:p.id}:c.target,count=stockTools.amount($('#replacementCount').value),kind=$('#replacementPackageKind').value,format=$('#replacementFormat').value.trim(),pack=stockPacks.parseFormat(format),store=$('#replacementStore').value,family=$('#replacementFamily').value.trim();if(!p.name||count===null||!Number.isInteger(count)||!kind||!format)throw Error('Choisis le produit, son format et le nombre à acheter.');if(!store||!family)throw Error('Choisis le magasin et le rayon.');rule={kind:'purchase-choice',target,purchaseCount:count,purchaseUnit:kind,purchasePack:pack,purchaseFormat:format,purchaseBrand:$('#replacementBrand').value.trim(),store,family};if(data.shoppingLinePresentation?.['product:'+p.id]){data.shoppingLinePresentation['product:'+p.id].brand=rule.purchaseBrand;data.shoppingLinePresentation['product:'+p.id].format=format;}if(target.type==='catalog'){p.brand=$('#replacementBrand').value.trim();p.purchaseUnit=kind;p.purchaseFormat=format;p.store=store;p.family=family;if(pack)p.purchasePack=pack;else delete p.purchasePack;data.shoppingCatalog??=[];if(isNew)data.shoppingCatalog.push(p);else Object.assign(data.shoppingCatalog.find(p=>p.id===target.id),p);}data.shoppingProductRoutes??={};data.shoppingProductRoutes[target.type+':'+target.id]={store,family};data.shoppingRouting??={};data.shoppingRouting.stores=[...new Set([...(data.shoppingRouting.stores||[]),store])];data.shoppingRouting.families=[...new Set([...(data.shoppingRouting.families||[]),family])];}
- const scope=habitual?'habitual':'recipe';if(!mealContext||habitual)ingredientReplacements.put(data,recipeId,text,scope,rule,stockTools);if(habitual&&found.scope==='recipe')ingredientReplacements.remove(data,recipeId,text,'recipe',stockTools);if(mealContext?.liveMeal){mealContext.liveMeal.ingredientReplacements??={};mealContext.liveMeal.ingredientReplacements[key]=structuredClone(rule);}if(!save())throw Error('Enregistrement impossible.');if(mealContext&&!mealContext.liveMeal)mealContext.onSave(rule);finish();}catch(error){rollback(before);$('#replacementError').textContent=error.message;}};
+ $('#replacementDelete')?.addEventListener('click',()=>{if(!confirm('Retirer cette association ? L’ingrédient original est conservé.'))return;const before=snapshot();try{if(mealContext?.liveMeal){mealContext.liveMeal.ingredientReplacements??={};mealContext.liveMeal.ingredientReplacements[key]={disabled:true};}else if(!mealContext||mealContext.commonHabit)ingredientReplacements.remove(data,recipeId,text,found.scope,stockTools);if(!save())throw Error('Enregistrement impossible.');if(mealContext&&!mealContext.liveMeal)mealContext.onSave({disabled:true});finish();}catch(e){rollback(before);$('#replacementError').textContent=e.message;}});
+ $('#ingredientReplacementForm').onsubmit=event=>{
+  event.preventDefault();
+  const before=snapshot();
+  try{
+   const value=$('#replacementProduct').value,habitual=$('#replacementRemember').checked;
+   const candidate=candidates.find(c=>c.value===value),isNew=value==='new';
+   const count=stockTools.amount($('#replacementCount').value);
+   let rule;
+   if(value==='home')rule={kind:'home',habitual};
+   else{
+    if(!candidate&&!isNew)throw Error('Choisis un produit.');
+    const kind=$('#replacementPackageKind').value,format=$('#replacementFormat').value.trim();
+    const store=$('#replacementStore').value,family=$('#replacementFamily').value.trim();
+    const p=isNew?{id:'purchase-product-'+toolId(),name:$('#replacementNewName').value.trim()}:candidate.product;
+    if(!p.name)throw Error('Indique le nom du produit.');
+    if(isNew&&(!store||!family||!kind))throw Error('Indique le magasin, le rayon et l’unité d’achat.');
+    const target=isNew?{type:'catalog',id:p.id}:candidate.target;
+    rule={kind:'association',target};
+    if(target.type==='stock')Object.assign(rule,{purchaseUnit:kind,purchaseFormat:format,store,family});
+    const fromQuantity=stockTools.amount($('#replacementFromQuantity').value),toQuantity=stockTools.amount($('#replacementToQuantity').value);
+    if(fromQuantity!==null||toQuantity!==null){
+     const fromUnit=$('#replacementFromUnit').value.trim();
+     if(!(fromQuantity>0&&toQuantity>0&&fromUnit&&kind))throw Error('Renseigne les deux quantités positives et leurs unités pour confirmer l’équivalence.');
+     rule.from={quantity:fromQuantity,unit:fromUnit};
+     rule.to={quantity:toQuantity,unit:kind};
+    }
+    if(isNew){
+     const pack=stockPacks.parseFormat(format);
+     data.shoppingCatalog??=[];
+     data.shoppingCatalog.push({...p,purchaseUnit:kind,purchaseFormat:format,store,family,
+      brand:$('#replacementBrand').value.trim(),catalogueOrigin:'manuel',catalogueSection:'commercial',storeConfirmed:true,...(pack?{purchasePack:pack}:{})});
+    }
+   }
+   const localRule=rule.kind!=='home'&&count!==null?{...rule,kind:'purchase-choice',purchaseCount:count}:rule;
+   if(habitual)ingredientReplacements.put(data,recipeId,text,'habitual',rule,stockTools);
+   if(!mealContext&&(!habitual||localRule!==rule)){
+    ingredientReplacements.put(data,recipeId,text,'recipe',localRule,stockTools);
+   }else if(habitual&&found.scope==='recipe'){
+    ingredientReplacements.remove(data,recipeId,text,'recipe',stockTools);
+   }
+   const mealRule=habitual&&localRule===rule?undefined:localRule;
+   if(mealContext?.liveMeal){
+    mealContext.liveMeal.ingredientReplacements??={};
+    if(mealRule)mealContext.liveMeal.ingredientReplacements[key]=structuredClone(mealRule);
+    else delete mealContext.liveMeal.ingredientReplacements[key];
+   }
+   familyShop.invalidateProductReadCache();
+   if(!save())throw Error('Enregistrement impossible.');
+   if(mealContext&&!mealContext.liveMeal)mealContext.onSave(mealRule);
+   finish();
+  }catch(error){rollback(before);$('#replacementError').textContent=error.message;}
+ };
 }
 
 const recipeBeforeIngredientReplacement=openRecipe;

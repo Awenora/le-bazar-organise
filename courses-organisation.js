@@ -145,7 +145,7 @@
  }
  function correct(item){
   const product=productOf(item),rows=stockRows(item);
-  const use=(item.uses||[]).find(u=>u.recipeId&&u.originalText&&recipe(u.recipeId)?.ingredients.includes(u.originalText));
+  const use=(item.uses||[]).find(u=>u.recipeId&&u.originalText&&recipe(u.recipeId)?.ingredients.some(line=>line===u.originalText||window.BazarRecipeMeasures.ingredientParts(line).includes(u.originalText)));
   const stockUnits=[...new Set(rows.map(row=>BazarPurchaseStock.unitOf(row,product)).filter(Boolean))];
   const suggestedUnit=stockUnits.length===1?stockUnits[0]:'';
   const stockText=rows.length?rows.map(row=>row.name+' · '+(row.quantity??'à compter')+' '+(row.unit||'(unité à préciser)')).join(' / '):'Aucune ligne de Stock associée';

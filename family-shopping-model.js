@@ -67,30 +67,28 @@ function ingredientKeys(product,tools){
 function ingredientChoiceTexts(item){
  return [...(item.texts||[]),...(item.uses||[]).map(use=>use.originalText||use.text),item.text,item.name].filter(Boolean);
 }
-function rememberedKeys(item,tools){
- const texts=ingredientChoiceTexts(item);
- return texts.map(text=>{
-  const normalized=tools?.parseIngredient?.(text)?.normalized||norm(text),key=root.BazarCommercialCourses?.matchKey(text);
-  return key?['ingredient:'+key,normalized]:[normalized];
- });
-}
 function rememberIngredient(d,item,id){
- const product=officialReference(d,id);
- d.shoppingIngredientProducts??={};
+ const product=officialReference(d,id),model=root.BazarIngredientReplacements,tools=root.BazarStockTools;
  for(const text of ingredientChoiceTexts(item)){
-  const key=root.BazarCommercialCourses?.matchKey(text);
-  if(!key)continue;
-  d.shoppingIngredientProducts['ingredient:'+key]=product?.id||null;
+  if(!model.signature(text,tools))continue;
+  const previous=model.habitualRule(d,text,tools);
+  const target={type:'catalog',id:product?.id};
+  const effective=previous?.target?.type==='catalog'&&officialReference(d,previous.target.id);
+  const rule=!product?{disabled:true}:effective?.id===product.id&&previous.kind!=='catalog-choice'?{...previous,target}:
+   {kind:'catalog-choice',target};
+  model.put(d,null,text,'habitual',rule,tools);
  }
  invalidateProductReadCache();
 }
-function rememberedIngredient(d,item,tools){
- const saved=d.shoppingIngredientProducts||{};
- const ids=new Set(rememberedKeys(item,tools).map(keys=>saved[keys.find(key=>Object.hasOwn(saved,key))]).filter(Boolean));
- if(!ids.size)return null;
- const candidates=matchingIngredientProducts(d,item,tools);
- const matches=new Map([...ids].map(id=>officialReference(d,id)).filter(card=>card&&
-  (!candidates.length||candidates.some(candidate=>candidate.id===card.id))).map(card=>[card.id,card]));
+function rememberedIngredient(d,item,tools=root.BazarStockTools){
+ const model=root.BazarIngredientReplacements;
+ const entries=ingredientChoiceTexts(item).map(text=>model?.habitualRule(d,text,tools)).filter(Boolean);
+ if(!entries.length||entries.some(rule=>rule.disabled||rule.kind!=='catalog-choice'))return null;
+ const matches=new Map(),candidates=entries.some(rule=>rule.legacy)?matchingIngredientProducts(d,item,tools):[];
+ for(const rule of entries){
+  const card=officialReference(d,rule.target?.id);
+  if(card&&(!rule.legacy||!candidates.length||candidates.some(p=>p.id===card.id)))matches.set(card.id,card);
+ }
  return matches.size===1?[...matches.values()][0]:null;
 }
 function hasIngredientChoice(d,item,tools){
@@ -147,8 +145,6 @@ function productFor(d,item,tools=root.BazarStockTools){
  // A physical Stock product is not a recipe ingredient to substitute.
  if(item.name&&(!item.text&&!item.uses||item.manual)){const exact=index?indexMatches(index.exact,[productKey(item.name)]):catalogue.filter(p=>currentProduct(p)&&productKeys(p).includes(productKey(item.name)));if(exact.length)return exact.length===1?exact[0]:null;}
  const texts=[...(item.texts||[]),...(item.uses||[]).map(u=>u.originalText||u.text),item.text,item.name].filter(Boolean),names=[...new Set(texts.map(t=>tools?.parseIngredient?tools.parseIngredient(t).normalized:norm(t)))];
- const assigned=names.filter(n=>Object.hasOwn(d.shoppingIngredientProducts||{},n));
- if(assigned.length){const targets=[...new Set(assigned.map(n=>d.shoppingIngredientProducts[n]))];return targets.length===1&&targets[0]&&findId(targets[0])?.active!==false?byReference(targets[0]):null;}
  const linked=index?indexMatches(index.linked,names):catalogue.filter(p=>currentProduct(p)&&(p.ingredientLinks||[]).some(n=>names.includes(n)));if(linked.length)return linked.length===1?linked[0]:null;
  const exact=[item.name,item.text,...names].filter(Boolean).map(productKey),matches=index?indexMatches(index.exact,exact):catalogue.filter(p=>currentProduct(p)&&productKeys(p).some(k=>exact.includes(k)));
  if(matches.length)return matches.length===1?matches[0]:null;

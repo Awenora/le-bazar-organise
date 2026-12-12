@@ -8,6 +8,18 @@ function measured(text,tools,readings=root.BazarRecipeMeasures?.ingredientAltern
  const unit=({mass:'g',volume:'ml',count:'pièce'})[first.dimension]||first.unit||'';
  return {...legacy,name:name||legacy.name,normalized:tools.normalizeName(name||legacy.name),unit,quantity:same&&first.dimension?(first.quantity??first.range?.min??null):null};
 }
+function catalogueCount(data,text,readings,rule,tools){
+ if(readings.length!==1)return null;
+ const reading=readings[0];
+ if(reading.dimension||!Number.isFinite(reading.originalQuantity))return null;
+ const resolver=root.BazarFamilyShopping,commercial=root.BazarCommercialCourses;
+ if(!resolver||!commercial)return null;
+ const explicit=!rule?.legacy&&rule?.target?.type==='catalog'?resolver.officialReference(data,rule.target.id):null;
+ const candidates=explicit?[explicit]:resolver.matchingIngredientProducts(data,{text},tools);
+ if(candidates.length!==1)return null;
+ const p=commercial.describe(candidates[0]),unit=commercial.purchaseUnit(p);
+ return commercial.unitCapacity(p,'count',unit)?reading.originalQuantity:null;
+}
 function collect(data,start,end,tools,asOf){
  if(!asOf){const now=new Date();asOf=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');}
  const rows=new Map(),recipes=new Map((data.recipes||[]).map(r=>[r.id,r]));
@@ -26,6 +38,8 @@ function collect(data,start,end,tools,asOf){
     const alternatives=root.BazarRecipeMeasures?.ingredientAlternatives(text)||[];
     if(alternatives.length&&alternatives.every(p=>p.optional||root.BazarRecipeMeasures.excludeFromMenuCourses(p)))continue;
     const p=measured(text,tools,alternatives);
+    const counted=catalogueCount(data,text,alternatives,replacementRule,tools);
+    if(counted!==null&&p.quantity===null)Object.assign(p,{unit:'pièce',quantity:counted});
     const reference=Number(r.portions),selected=Number(meal.portions),portions=Number.isFinite(selected)&&selected>0?selected:reference,quantity=p.quantity===null?null:Number.isFinite(reference)&&reference>0&&Number.isFinite(portions)&&portions>0?p.quantity*portions/reference:p.quantity;
     const from=replacementRule?.from;
     const inferredCount=p.quantity===null&&!p.unit&&alternatives.length===1&&tools.unitInfo(from?.unit||'')[0]==='count'
@@ -36,7 +50,7 @@ function collect(data,start,end,tools,asOf){
     const mapped=replacement&&!replacement.issue;
     const actualText=mapped?replacement.quantity+' '+replacement.unit+' '+replacement.name:text;
     const actualKey=mapped?key+'::produit:'+replacement.targetKey:replacement?.issue?key+'::a-verifier:'+r.id:key;
-    if(!rows.has(actualKey))rows.set(actualKey,{key:actualKey,baseKey:key,text:actualText,uses:[],...(mapped?{replacementTarget:replacement.targetKey,replacementIdentityUnit:replacement.identityUnit,replacementName:replacement.name,replacementStockIds:replacement.stockIds,replacementPurchasePack:replacement.purchasePack,replacementPurchaseUnit:replacement.purchaseUnit,replacementPurchaseFormat:replacement.purchaseFormat,replacementBrand:replacement.brand,replacementStore:replacement.store,replacementFamily:replacement.family}:{}),...(replacement?.issue?{replacementIssue:replacement.issue}:{})});
+    if(!rows.has(actualKey))rows.set(actualKey,{key:actualKey,baseKey:key,text:actualText,uses:[],...(!mapped&&counted!==null?{recipeMeasure:p}:{}),...(mapped?{replacementTarget:replacement.targetKey,replacementIdentityUnit:replacement.identityUnit,replacementName:replacement.name,replacementStockIds:replacement.stockIds,replacementPurchasePack:replacement.purchasePack,replacementPurchaseUnit:replacement.purchaseUnit,replacementPurchaseFormat:replacement.purchaseFormat,replacementBrand:replacement.brand,replacementStore:replacement.store,replacementFamily:replacement.family}:{}),...(replacement?.issue?{replacementIssue:replacement.issue}:{})});
     rows.get(actualKey).uses.push({date,slot,name:r.name,recipeId:r.id,portions,referencePortions:r.portions,text:actualText,originalText:text,purchaseCount:mapped?replacement.purchaseCount:null,quantity:mapped?replacement.quantity:quantity,unit:mapped?replacement.unit:p.unit,ingredientName:mapped?replacement.name:p.name});
    }
   }
@@ -52,7 +66,7 @@ function collect(data,start,end,tools,asOf){
 function aggregate(rows,{tools,storeOf,familyOf}){
  const groups=new Map();
  for(const item of rows){
-  const p=item.manual?tools.parseIngredient(item.text):measured(item.text,tools),dimension=tools.unitInfo(p.unit)[0];
+  const p=item.manual?tools.parseIngredient(item.text):item.recipeMeasure||measured(item.text,tools),dimension=tools.unitInfo(p.unit)[0];
   const product=item.replacementTarget?'replacement:'+item.replacementTarget+'|'+(item.replacementIdentityUnit!=null?tools.unitInfo(item.replacementIdentityUnit)[0]:dimension):item.replacementIssue?'uncertain:'+item.key:p.quantity===null?'text:'+tools.key(item.text):p.normalized+'|'+dimension;
   const store=storeOf(item),family=familyOf(item);
   const identity=JSON.stringify([item.manual?'manual:'+item.key:product,store,family]);

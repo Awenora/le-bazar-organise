@@ -11,6 +11,7 @@ const official={catalogueSection:'commercial',catalogueOrigin:'excel'};
 require('../courses-commercial-model.js');
 const tools=require('../reserve-stock.js');
 const family=require('../family-shopping-model.js');
+const associations=require('../ingredient-replacements-model.js');
 const routing=require('../courses-organisation-model.js');
 const stock=require('../purchase-stock-model.js');
 const needs=require('../shopping-needs.js');
@@ -604,4 +605,37 @@ test('un ancien Restock en pièces ne devient pas arbitrairement un achat en paq
  assert.equal(d.inventory.items[0].unit,'pièce');
  const documented={...p,purchaseFormat:'200 g – 2 pièces'};
  assert.deepEqual(autoRestock.purchaseSettings(documented,documented),{quantity:2,unit:'paquets'});
+});
+
+test('une équivalence et une association confirmées partagent une mémoire et remplacent les anciens choix',()=>{
+ const d=base();
+ const first={...official,id:'premier',name:'Crème de céleri',purchaseUnit:'Pot',purchaseFormat:'250 g'};
+ const target={...official,id:'nouveau',name:'Crème de panais',purchaseUnit:'Barquette',purchaseFormat:'250 g'};
+ d.shoppingCatalog=[first,target];
+ const source='250 ml de velours de panais violet',variant='125 mL de Velours de panais violet';
+ d.shoppingIngredientProducts={[associations.signature(source,tools)]:first.id};
+ assert.equal(associations.find(d,'ancienne',variant,tools).rule.target.id,first.id);
+ const confirmed={kind:'association',target:{type:'catalog',id:target.id},from:{quantity:250,unit:'ml'},to:{quantity:1,unit:'Barquette'}};
+ associations.put(d,'nouvelle',source,'habitual',confirmed,tools);
+ const use=associations.apply(d,'autre',variant,125,'ml',tools);
+ assert.deepEqual([use.targetKey,use.quantity,use.unit,use.purchaseCount],['catalog:nouveau',.5,'Barquette',null]);
+ assert.deepEqual(Object.keys(d.ingredientReplacements.habitual),[associations.signature(source,tools)]);
+ family.rememberIngredient(d,{text:variant,uses:[{originalText:variant}]},target.id);
+ assert.deepEqual(associations.find(d,'autre',variant,tools).rule,confirmed);
+ associations.put(d,'exception',variant,'recipe',{disabled:true},tools);
+ assert.equal(associations.apply(d,'exception',variant,125,'ml',tools),null);
+ associations.remove(d,'nouvelle',source,'habitual',tools);
+ assert.equal(associations.apply(d,'autre',variant,125,'ml',tools),null);
+ assert.equal(family.rememberedIngredient(d,{text:variant,uses:[{originalText:variant}]},tools),null);
+});
+
+test('une fiche comptée révèle une quantité existante sans inventer un conditionnement absent',()=>{
+ const d=base();d.inventory.items=[];
+ const recipeText='2 kakis fumés';
+ const initial=recipeRows(d,[recipeText]);
+ assert.equal(initial[0].required,null);
+ const card={...official,id:'kaki',name:'Kaki fumé nature',aliases:'kakis fumés',purchaseUnit:'Pièce',purchaseFormat:'',store:'Lidl'};
+ d.shoppingCatalog=[card];
+ const [need]=stock.apply(d,recipeRows(d,[recipeText]),week,tools);
+ assert.deepEqual([need.required,need.purchaseDisplay.quantity,need.purchaseDisplay.unit,need.purchaseDisplay.format],[2,2,'pièce','']);
 });
