@@ -108,7 +108,7 @@ test('le stock hérité avec magasin et le conditionnement d’une référence v
  const [empty]=stock.apply(state,rows,week,tools);
  assert.deepEqual([empty.purchaseDisplay.quantity,empty.purchaseDisplay.unit,empty.purchaseDisplay.format],[1,'Bouteille','1 L']);
 });
-test('les quantités indéterminées restent dans le détail sans devenir des achats',()=>{
+test('les besoins indéterminés sont conservés sans inventer de quantité d’achat',()=>{
  const state=base();state.inventory.items=[];
  const groups=recipeRows(state,['1 c. à soupe d’huile d’olive','huile d’olive']);
  state.shoppingCatalog=[{...official,id:'oil',name:'Huile d’olive',purchaseFormat:'1 L',purchaseUnit:'Bouteille',catalogueSection:'commercial',store:'Intermarché',family:'Épicerie salée'}];
@@ -592,6 +592,19 @@ test('les légumes comptés déduisent les pièces et l’ail sans fiche garde s
  const [unknown]=get();
  assert.equal(unknown.purchaseDisplay.quantity,null);
  assert.equal(unknown.required,2);
+});
+
+test('une indication de découpe permet de classer un ingrédient sans inventer sa quantité',()=>{
+ const d=base();
+ const results=stock.apply(d,recipeRows(d,['Quartiers Citron jaune','Quartiers de pommes']),week,tools);
+ assert.equal(results.length,2);
+ for(const row of results){
+  assert.equal(row.freshRoute.store,'Lidl');
+  assert.equal(row.freshRoute.family,'Fruits et légumes');
+  assert.equal(row.purchaseDisplay.quantity,null);
+ }
+ const cut=parser.ingredientAlternatives('2 quartiers de citron jaune')[0];
+ assert.deepEqual([cut.head,cut.quantity,cut.unit],['citron jaune',2,'quartier']);
 });
 
 test('un ancien Restock en pièces ne devient pas arbitrairement un achat en paquets',()=>{

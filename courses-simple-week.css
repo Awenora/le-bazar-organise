@@ -66,3 +66,9 @@
 }
 .courses-workspace .course-simple-actions>.course-purchase-menu {min-width:24px; font-size:17px}
 .courses-workspace .course-purchase-issue {font:inherit; text-align:left; text-decoration:underline; min-height:0}
+
+.courses-workspace .course-measurement-note{
+ font-size:.78em; line-height:1.2; white-space:normal; overflow-wrap:anywhere;
+}
+.courses-workspace .course-measurement-note summary{width:fit-content; cursor:pointer}
+.courses-workspace .course-measurement-note small{font-size:inherit}

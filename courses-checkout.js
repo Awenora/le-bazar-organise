@@ -73,54 +73,58 @@
   };
  }
  const beforeItems=shoppingItems;
- const pendingMeasurement=(item,wk)=>!data.shoppingCaddie?.[wk]?.[item.identity]&&
-  !item.purchaseNeedsInput&&(item.reviewOnly||(!item.manual&&item.uses?.length&&!Number.isFinite(coursePurchaseValue(item))));
+ const pendingMeasurement=item=>item.purchaseNeedsInput||item.reviewOnly||
+  (!item.manual&&item.uses?.length&&!Number.isFinite(coursePurchaseValue(item)));
+ const measurementNote=item=>item.courseNote||'Quantité à acheter à confirmer.';
  window.courseMeasurementReview=()=>{
   const wk=datekey(page==='Courses'?coursesWeek():week);
-  return beforeItems().filter(item=>(pendingMeasurement(item,wk)||item.purchaseNeedsInput&&!data.shoppingCaddie?.[wk]?.[item.identity])&&!data.shoppingExcluded?.[wk]?.[item.identity]&&!model.settled(data,wk,item))
-   .map(item=>item.courseNote?item:{...item,courseNote:[
-    Number.isFinite(item.required)&&item.unit?'Besoin : '+item.required+' '+item.unit:'',
-    item.purchaseDisplay?.format?'Conditionnement du catalogue : '+item.purchaseDisplay.format:'',
-    Number.isFinite(item.required)?'Confirme le conditionnement ou saisis la quantité à acheter dans les Courses.':'Renseigne la quantité de cet ingrédient dans la recette.'
-   ].filter(Boolean).join(' · ')});
+  return beforeItems().filter(item=>pendingMeasurement(item)&&!data.shoppingCaddie?.[wk]?.[item.identity]&&
+   !data.shoppingExcluded?.[wk]?.[item.identity]&&!model.settled(data,wk,item))
+   .map(item=>({...item,courseNote:measurementNote(item)}));
  };
+ function showLineNotes(){
+  const items=shoppingItems();
+  for(const row of document.querySelectorAll('.courses-line[data-course-index]')){
+   const item=items[Number(row.dataset.courseIndex)],product=row.querySelector('.courses-product');
+   if(!item||!product||!pendingMeasurement(item))continue;
+   const details=document.createElement('details'),label=document.createElement('summary'),note=document.createElement('small');
+   details.className='course-measurement-note';
+   label.textContent='À vérifier';
+   label.setAttribute('aria-label','À vérifier : '+item.name);
+   note.textContent=measurementNote(item);
+   details.append(label,note);
+   product.append(details);
+  }
+ }
  function updateReview(){
   if(page!=='Courses')return;
   const toolbar=document.querySelector('.courses-list-toolbar');if(!toolbar)return;
-  const review=window.courseMeasurementReview(),rules=window.BazarAutomaticRestock?.review?.()||[];
-  const needs=review.filter(item=>!item.stockContextOnly),context=review.filter(item=>item.stockContextOnly);
+  const rules=window.BazarAutomaticRestock?.review?.()||[];
   const planned=new Set(shoppingItems().filter(item=>item.automaticRestock&&Number.isFinite(item.purchaseDisplay?.quantity)&&item.purchaseDisplay.unit)
    .map(item=>item.catalogId).filter(Boolean));
   const pendingRules=rules.filter(item=>!planned.has(item.catalogId));
   const plannedRules=rules.filter(item=>planned.has(item.catalogId));
-  const items=[...needs,...pendingRules,...plannedRules,...context];
+  const items=[...pendingRules,...plannedRules];
   let button=document.getElementById('courseReviewButton');
   if(!items.length){button?.remove();return;}
   if(!button){button=document.createElement('button');button.type='button';button.id='courseReviewButton';
    button.dataset.siteVisualKey='course:control-review';toolbar.append(button);}
-  button.textContent=needs.length+pendingRules.length?'À vérifier ('+(needs.length+pendingRules.length)+')':'Détails des quantités';
+  button.textContent='Comptages Restock';
   button.onclick=()=>{
    const action=(item,index,label)=>'<details><summary>'+esc(item.name)+'</summary><p>'+esc(item.courseNote||'Quantité à préciser.')+'</p>'+
     '<button type="button" data-course-review="'+index+'">'+label+'</button></details>';
-   familyModal('<h2>À vérifier</h2>'+[...needs,...pendingRules].map((item,index)=>action(item,index,index>=needs.length||item.reviewAction==='stock'?'Voir le Stock':item.reviewAction==='recipe'?'Ouvrir la recette':'Vérifier le produit')).join('')+
-    (plannedRules.length?'<details><summary>Achats déjà prévus · comptage à confirmer</summary>'+plannedRules.map((item,index)=>action(item,needs.length+pendingRules.length+index,'Voir le Stock')).join('')+'</details>':'')+
-    (context.length?'<details><summary>Recettes sans quantité précise · stock compté</summary>'+context.map((item,index)=>action(item,needs.length+rules.length+index,item.reviewAction==='recipe'?'Ouvrir la recette':'Vérifier le produit')).join('')+'</details>':'')+
+   familyModal('<h2>Comptages Restock</h2>'+pendingRules.map((item,index)=>action(item,index,'Voir le Stock')).join('')+
+    (plannedRules.length?'<details><summary>Achats déjà prévus · comptage à confirmer</summary>'+plannedRules.map((item,index)=>action(item,pendingRules.length+index,'Voir le Stock')).join('')+'</details>':'')+
     '<button data-family-close>Fermer</button>');
    document.querySelectorAll('[data-course-review]').forEach(control=>control.onclick=event=>{
     event.stopPropagation();
     const index=Number(control.dataset.courseReview),item=items[index];
-    if(item.reviewAction==='stock'||index>=needs.length&&index<needs.length+rules.length){
-     familyClose();document.querySelector('#globalNav [data-page="Réserves"]')?.click();
-     const search=document.getElementById('srSearch');if(search){search.value=item.name;search.dispatchEvent(new Event('input',{bubbles:true}));}
-     return;
-    }
-    const recipeId=item.reviewAction==='recipe'&&(item.uses||[]).find(use=>use.recipeId)?.recipeId;
-    if(recipeId){familyClose();openRecipe(recipeId);return;}
-    window.BazarCourseUI.correct(item);
+    familyClose();document.querySelector('#globalNav [data-page="Réserves"]')?.click();
+    const search=document.getElementById('srSearch');if(search){search.value=item.name;search.dispatchEvent(new Event('input',{bubbles:true}));}
    });
   };
  }
- shoppingItems=function(...args){const wk=datekey(page==='Courses'?coursesWeek():week),items=beforeItems.apply(this,args);return items.filter(item=>!pendingMeasurement(item,wk)&&!model.settled(data,wk,item,datekey(monday(today))));};
+ shoppingItems=function(...args){const wk=datekey(page==='Courses'?coursesWeek():week),items=beforeItems.apply(this,args);return items.filter(item=>(page==='Courses'||item.purchaseNeedsInput||data.shoppingCaddie?.[wk]?.[item.identity]||!pendingMeasurement(item))&&!model.settled(data,wk,item,datekey(monday(today))));};
  const beforeShopping=shopping;
- shopping=function(...args){return withCourseReadPhase(()=>{const result=beforeShopping.apply(this,args);updateCourseCheckout();updateReview();return result;});};
+ shopping=function(...args){return withCourseReadPhase(()=>{const result=beforeShopping.apply(this,args);updateCourseCheckout();updateReview();if(page==='Courses')showLineNotes();return result;});};
 })();
