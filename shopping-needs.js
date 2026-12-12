@@ -1,7 +1,6 @@
 /* Read-only planning calculation. Recipe quantities already describe recipe.portions. */
 (function(root){'use strict';
-function measured(text,tools){
- const readings=root.BazarRecipeMeasures?.ingredientAlternatives(text)||[];
+function measured(text,tools,readings=root.BazarRecipeMeasures?.ingredientAlternatives(text)||[]){
  const legacy=tools.parseIngredient(text);
  if(!readings.length)return legacy;
  const first=readings[0],same=readings.every(p=>p.dimension===first.dimension&&p.quantity===first.quantity&&p.range?.min===first.range?.min&&p.range?.max===first.range?.max);
@@ -26,7 +25,7 @@ function collect(data,start,end,tools,asOf){
     if(replacementRule?.kind==='home')continue;
     const alternatives=root.BazarRecipeMeasures?.ingredientAlternatives(text)||[];
     if(alternatives.length&&alternatives.every(p=>p.optional||root.BazarRecipeMeasures.excludeFromMenuCourses(p)))continue;
-    const p=measured(text,tools);
+    const p=measured(text,tools,alternatives);
     const reference=Number(r.portions),selected=Number(meal.portions),portions=Number.isFinite(selected)&&selected>0?selected:reference,quantity=p.quantity===null?null:Number.isFinite(reference)&&reference>0&&Number.isFinite(portions)&&portions>0?p.quantity*portions/reference:p.quantity;
     const from=replacementRule?.from;
     const inferredCount=p.quantity===null&&!p.unit&&alternatives.length===1&&tools.unitInfo(from?.unit||'')[0]==='count'

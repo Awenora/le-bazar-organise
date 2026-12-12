@@ -2,7 +2,19 @@
 (function(){'use strict';
  const model=window.BazarAutomaticRestock;
  const beforeItems=shoppingItems;
- shoppingItems=function(){return beforeItems().map(item=>{if(!item.automaticRestock)return item;const p=data.shoppingCatalog.find(p=>p.id===item.automaticRestock.catalogId);if(!p)return item;const catalogue=familyShop.officialReference(data,p.id),details=window.BazarCommercialCourses.describe(catalogue),order=model.purchaseSettings(p,catalogue),override=item.buyManual||item.adjustment?.stockPurchaseOverride&&item.adjustment;return {...item,catalogId:catalogue?.id||p.id,name:catalogue?.name||p.name,purchaseDisplay:{...item.purchaseDisplay,quantity:override?.quantity??order?.quantity??p.restock.quantity,unit:override?.unit||order?.unit||p.restock.unit||'',format:details.pack,brand:catalogue?.brand||''}};});};
+ shoppingItems=function(){return beforeItems().map(item=>{
+  if(!item.automaticRestock)return item;
+  const p=data.shoppingCatalog.find(p=>p.id===item.automaticRestock.catalogId);
+  if(!p)return item;
+  const catalogue=familyShop.officialReference(data,p.id),details=window.BazarCommercialCourses.describe(catalogue);
+  const order=model.purchaseSettings(p,catalogue),override=item.buyManual||item.adjustment?.stockPurchaseOverride&&item.adjustment;
+  const unresolved=!!catalogue&&!order&&!override;
+  const unit=override?.unit||order?.unit||window.BazarCatalogueFamille.stockUnit(catalogue)||p.restock.unit||'';
+  const quantity=unresolved?null:override?.quantity??order?.quantity??p.restock.quantity;
+  return {...item,catalogId:catalogue?.id||p.id,name:catalogue?.name||p.name,
+   ...(unresolved?{purchase:null,purchaseNeedsInput:true,courseNote:'Quantité Restock à confirmer en '+unit+' : l’ancien réglage est en '+p.restock.unit+'.'}:{}),
+   purchaseDisplay:{...item.purchaseDisplay,quantity,unit,format:details.pack,brand:catalogue?.brand||''}};
+ });};
  function itemsFor(wk){const priorPage=page,priorWeek=week,offset=data.shoppingWeekOffset;page='Courses';week=new Date(wk+'T12:00:00');const beforeCoursesWeek=coursesWeek;coursesWeek=()=>week;try{return window.BazarPurchaseCircuits?BazarPurchaseCircuits.all(()=>shoppingItems()):shoppingItems();}finally{coursesWeek=beforeCoursesWeek;page=priorPage;week=priorWeek;if(offset===undefined)delete data.shoppingWeekOffset;else data.shoppingWeekOffset=offset;}}
  const parisDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'});
  function currentWeek(){const parts=parisDate.format(new Date());return datekey(monday(new Date(parts+'T12:00:00')));}

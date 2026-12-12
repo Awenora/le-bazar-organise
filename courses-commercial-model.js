@@ -34,7 +34,7 @@ function contents(product) {
   ].filter(Boolean);
   if (!candidates.length || new Set(candidates.map(match => Number(match[1]))).size !== 1) return null;
   const quantity = Number(candidates[0][1]);
-  if (!Number.isSafeInteger(quantity) || quantity <= 1) return null;
+  if (!Number.isSafeInteger(quantity) || quantity < 1) return null;
   const formatKey = unitKey(format);
   const namedUnit = candidates.find(match => match[2])?.[2];
   if(new Set(candidates.map(match=>unitKey(match[2])).filter(Boolean)).size>1)return null;
@@ -46,7 +46,7 @@ function commercialUnit(product) {
   const formatKey = unitKey(format);
   if(measureOf(formatKey))return formatKey;
   const pack = contents(product);
-  if (!pack) return formatKey==='piece'?'pièce':format;
+  if (!pack||pack.quantity===1||formatKey==='piece') return formatKey==='piece'?'pièce':format;
   if (formatKey === pack.innerUnit) return 'packs';
   return wrapperUnits.get(formatKey) || 'packs';
 }
@@ -77,33 +77,6 @@ function unitCapacity(product,dimension,unit){
  if(measured.length)return new Set(measured).size===1?measured[0]:null;
  const structured=product.purchasePack,structuredUnit=measureOf(structured?.unit);
  return structuredUnit?.[0]===dimension&&structured.quantity>0?structured.quantity*structuredUnit[1]:null;
-}
-
-function stockIncrement(product, stock, unit) {
-  const counted = unitKey(stock.unit), purchased = unitKey(unit);
-  if (counted === purchased) return { multiplier: 1, unit: stock.unit };
-  const comparable=measureOf(unit),countMeasure=measureOf(stock.unit),commercial=unitKey(commercialUnit(product));
-  if(comparable||countMeasure){
-    if(comparable&&countMeasure&&comparable[0]===countMeasure[0])return {multiplier:comparable[1]/countMeasure[1],unit:stock.unit};
-    if(comparable&&counted===commercial){
-      const capacity=unitCapacity(product,comparable[0],stock.unit);
-      if(capacity)return {multiplier:comparable[1]/capacity,unit:stock.unit};
-    }
-    if(countMeasure&&purchased===commercial){
-      const capacity=unitCapacity(product,countMeasure[0],unit);
-      if(capacity)return {multiplier:capacity/countMeasure[1],unit:stock.unit};
-    }
-  }
-  const pack = contents(product);
-  if (pack?.innerUnit && purchased && counted &&
-      purchased===commercial && counted === pack.innerUnit) {
-    return { multiplier: pack.quantity, unit: stock.unit };
-  }
-  if (pack?.innerUnit && counted===commercial && purchased === pack.innerUnit) {
-    return { multiplier: 1 / pack.quantity, divisor: pack.quantity, unit: stock.unit };
-  }
-  // With an empty stock there is no previous quantity to reinterpret.
-  return stock.quantity === 0 ? { multiplier: 1, unit } : null;
 }
 
 // Keep old recorded data intact. Use a legacy count only when its physical amount
@@ -317,5 +290,5 @@ function candidates(ingredient,catalogue){
  });
  return [...new Map(matches.map(p=>[p.id,p])).values()];
 }
-const api={unitKey,unitCapacity,stockIncrement,commercialUnit,purchaseUnit,describe,index,candidates,historicalEquivalent,matchKey:text=>root.BazarRecipeMeasures.ingredientAlternatives(text).map(({head,qualifiers})=>phraseKey(equivalentWords(head,qualifiers))).filter(Boolean).sort().join('|'),sameIngredientLabel:(a,b)=>{const label=phraseKey(labelWithoutSize(a));return !!label&&label===phraseKey(labelWithoutSize(b));},freshIngredient,isFreshProduce,freshAisle,groundSpecies};root.BazarCommercialCourses=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={unitKey,unitCapacity,commercialUnit,purchaseUnit,describe,index,candidates,historicalEquivalent,matchKey:text=>root.BazarRecipeMeasures.ingredientAlternatives(text).map(({head,qualifiers})=>phraseKey(equivalentWords(head,qualifiers))).filter(Boolean).sort().join('|'),sameIngredientLabel:(a,b)=>{const label=phraseKey(labelWithoutSize(a));return !!label&&label===phraseKey(labelWithoutSize(b));},freshIngredient,isFreshProduce,freshAisle,groundSpecies};root.BazarCommercialCourses=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

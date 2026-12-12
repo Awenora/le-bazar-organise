@@ -20,7 +20,7 @@ const cookingRatio=new RegExp('^'+numeric+'\\s*(?:vol(?:\\.|umes?)?|parts?)$','i
 const trailingRatio=new RegExp('[\\s,:–—-]+(?:env\\.?\\s*)?'+numeric+'\\s*(?:vol(?:\\.|umes?)?|parts?)$','i');
 const portions=/^(pieces?|unites?|gousses?|tranches?|tran\.|feuilles?|cubes?|portions?|doses?|barres?|tiges?|brins?|pots?|briques?|bouteilles?|flacons?|sachets?|boites?|paquets?|packs?|lots?|barquettes?|bocaux|bocal|bouquets?|bou\.|poignees?|pincees?|pinc\.)(?![a-z])\s*/i;
 // Where the noun itself denotes the counted item, the number describes pieces.
-const inherentlyCountable=/^(?:avocats?|aubergines?|bananes?|carottes?|citron(?:s)?|concombres?|courgettes?|echalotes?|endives?|galettes?|laitues?|oignons?|oeufs?|oranges?|pains? a burger|filets? de|escalopes? de|cuisses? de|aiguillettes? de|brochettes? de|patates?|poireaux?|poivrons?|pommes? de terre|pommes?|radis|steaks? haches?|tomates?|tortillas?)(?:\s|$)/;
+const inherentlyCountable=/^(?:avocats?|aubergines?|bananes?|carottes?|citron(?:s)?|concombres?|courgettes?|echalotes?|endives?|galettes?|laitues?|oignons?|oeufs?|oranges?|nems?|samoussas?|beignets?|raviolis?|pains? a burger|filets? de|escalopes? de|cuisses? de|aiguillettes? de|brochettes? de|patates?|poireaux?|poivrons?|pommes? de terre|pommes?|radis|steaks? haches?|tomates?|tortillas?)(?:\s|$)/;
 function decimal(text){
  const value=text.trim(),fraction=/^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/.exec(value),symbol=/^(\d+)?\s*([¼½¾⅓⅔⅛])$/.exec(value);
  if(fraction)return fraction[3]==='0'?null:Number(fraction[1]||0)+Number(fraction[2])/Number(fraction[3]);
@@ -123,5 +123,18 @@ function excludeFromMenuCourses({head,qualifiers}){
 }
 
 
-const api={ingredientParts,ingredientAlternatives,ingredientTextKey,excludeFromMenuCourses,measureOf,parseIngredient};root.BazarRecipeMeasures=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+// Conservative stock coverage only, for level culinary spoons. Never a purchase conversion.
+// Ingredient weights: https://www.kingarthurbaking.com/learn/ingredient-weight-chart
+const spoonStockBounds=[
+ [/^farine(?: de ble| complete| blanche| t(?:45|55|65|80|110|150))?$/,0.75],
+ [/^sucre(?: blanc| en poudre| semoule| glace| roux)?$/,1.1],
+ [/^cacao(?: en poudre| non sucre)?$/,0.6]
+];
+function spoonStockBound(item,name){
+ if(item.unit!=='ml'||!item.uses?.length||
+    !item.uses.every(use=>parseIngredient(use.originalText||use.text||'').unit.startsWith('cuillère')))return null;
+ const plain=ingredientTextKey(name).trim().replace(/\s+/g,' ');
+ return spoonStockBounds.find(([pattern])=>pattern.test(plain))?.[1]??null;
+}
+const api={ingredientParts,ingredientAlternatives,ingredientTextKey,excludeFromMenuCourses,measureOf,parseIngredient,spoonStockBound};root.BazarRecipeMeasures=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

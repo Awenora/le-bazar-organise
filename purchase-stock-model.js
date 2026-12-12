@@ -32,10 +32,7 @@ function unitOf(row,product){
  return '';
 }
 function isRestock(item){return !!(item.automaticRestock||item.restockPresentation);}
-function produce(value){
- const m=/^(oignon|tomate|poivron|carotte)(?:s)?(?: (jaune|rouge|blanc|vert|orange|violet|cerise|grappe|primeur)(?:e?s?)?)?$/.exec(ingredient(value));
- return m&&{kind:m[1],variant:m[2]||''};
-}
+const produce=value=>root.BazarCommercialCourses?.freshIngredient(ingredient(value));
 function ingredient(value){return norm(value).replace(/\s+[–—-]\s+(?:lidl|intermarche|carrefour)$/,'').replace(/[’‘]/g,"'").replace(/œ/g,'oe').replace(/[()]/g,' ').replace(/\b(?:frais|fraiches?|bio|emincee?s?|pelee?s?|coupee?s?)\b/g,'').replace(/\s+/g,' ').trim();}
 function rice(value){return /^riz(?: (rond|long|basmati|thai|complet|pour risotto))?(?: (?:st eloi|saint eloi|intermarche|lidl))?$/.exec(ingredient(value));}
 function minced(value){
@@ -46,7 +43,7 @@ function names(product){return [product?.name,...String(product?.aliases||'').sp
 function compatible(wanted,label,product){
  const target=produce(wanted);
  if(target){
-  const variants=[label,...names(product)].map(produce).filter(p=>p?.kind===target.kind);
+  const variants=[label,...names(product)].map(produce).filter(p=>p?.family===target.family);
   const actual=variants.find(p=>p.variant);
   return !!variants.length&&(!target.variant||actual?.variant===target.variant);
  }
@@ -112,6 +109,7 @@ function apply(data,items,week,tools){
    continue;
   }
   let remaining=item.required,used=0,uncertain=false;const stockNotes=[];
+  const spoonBound=root.BazarRecipeMeasures.spoonStockBound(item,name);
   if(Number.isFinite(remaining)&&item.unit){
    for(const record of matches){
     const {row,left}=record;
@@ -119,7 +117,13 @@ function apply(data,items,week,tools){
     if(left===null){uncertain=true;stockNotes.push('Renseigne la quantité en stock pour '+row.name+'.');continue;}
     const stockProduct=record.commercial,stockUnit=unitOf(row,stockProduct);
     const conflicting=root.BazarCatalogueFamille.conflictingStockMeasurement(row);
-    const capacity=row.stockCountReview||conflicting?null:organisation.convert(1,stockUnit,item.unit,stockProduct,row,tools);
+    let capacity=row.stockCountReview||conflicting?null:organisation.convert(1,stockUnit,item.unit,stockProduct,row,tools);
+    if(!capacity&&spoonBound&&!row.stockCountReview&&!conflicting){
+     const grams=organisation.convert(1,stockUnit,'g',stockProduct,row,tools);
+     // A culinary estimate can establish that stock covers this need. Partial
+     // approximate conversions must not become a precise shortage.
+     if(grams&&left*grams>=remaining*spoonBound)capacity=grams/spoonBound;
+    }
     if(!Number.isFinite(capacity)||capacity<=0){
      uncertain=true;
      const recorded=unitLabel(left,stockUnit)+' en stock pour '+row.name;
@@ -195,8 +199,8 @@ function apply(data,items,week,tools){
   const row=results.get(index);
   if(!row?.automaticMeasurement||skip.has(row)||row.replacementTarget||item.routingStore||data.shoppingWeeklyDestinations?.[week]?.[row.identity])continue;
   const fresh=produce(wanted(item));
-  const possible=fresh&&!fresh.variant?[...new Set(ordered.map(({item})=>produce(wanted(item))).filter(p=>p?.kind===fresh.kind&&p.variant).map(p=>p.variant))]:[];
-  const name=fresh?fresh.kind+'|'+(fresh.variant||(possible.length===1?possible[0]:'')):ingredient(wanted(item));
+  const possible=fresh&&!fresh.variant?[...new Set(ordered.map(({item})=>produce(wanted(item))).filter(p=>p?.family===fresh.family&&p.variant).map(p=>p.variant))]:[];
+  const name=fresh?fresh.family+'|'+(fresh.variant||(possible.length===1?possible[0]:'')):ingredient(wanted(item));
   const key=JSON.stringify([row.catalogId||name,row.freshRoute?.store||(row.verifiedPurchaseRoute?row.purchaseStore:row.purchaseStore||row.store),
    row.freshRoute?.family||(row.verifiedPurchaseRoute?row.purchaseFamily:row.purchaseFamily||row.family),row.reviewOnly||false,row.reviewOnly?'':row.purchaseDisplay.unit]);
   const old=groups.get(key);

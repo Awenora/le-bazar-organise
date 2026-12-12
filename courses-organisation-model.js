@@ -12,83 +12,37 @@ function formatSize(format){
  return match?{quantity:Number(match[1].replace(',','.')),unit:match[2]}:null;
 }
 function size(p,row){
- const unit=purchaseUnit(p)||p?.restock?.unit;
- const sameContainer=!row||container(row.unit||row.format)===container(unit);
- const candidates=[row?.packSize,formatSize(row?.format)];
- if(sameContainer){
-  candidates.push(p?.purchasePack,formatSize(p?.purchaseFormat));
- }
- return candidates.find(v=>v&&Number.isFinite(v.quantity)&&v.quantity>0&&/^(kg|g|ml|cl|l)$/i.test(v.unit));
+ const product=root.BazarCommercialCourses?.describe(p);
+ return row?.packSize||formatSize(row?.format)||product?.purchasePack||formatSize(product?.pack);
 }
 function count(unit){return /^(paquets?|bo[iî]tes?|bouteilles?|sachets?|pots?|barquettes?|briques?|flacons?|tubes?|packs?|lots?|cartons?|pi[eè]ces?)$/i.test(String(unit||'').trim());}
 function convert(q,from,to,p,row,tools=root.BazarStockTools){
  if(!Number.isFinite(q)||!from||!to)return null;
  const commercial=root.BazarCommercialCourses;
  const info=unit=>root.BazarRecipeMeasures?.measureOf(unit)||tools.unitInfo(unit);
- const amountIn=info(to),wanted=amountIn[0];
- const details=commercial?.describe(p),sellingUnit=details&&commercial.purchaseUnit(details);
- const sameSellingUnit=unit=>sellingUnit&&commercial.unitKey(sellingUnit)===commercial.unitKey(unit);
- const fromInfo=info(from),fromDimension=fromInfo[0];
- const physical=dimension=>['mass','volume'].includes(dimension);
- // A price or reference format per kilo/litre is not a package conversion.
- if(physical(wanted)&&fromDimension===wanted)return q*fromInfo[1]/amountIn[1];
- // Prefer the catalogue's selling unit and capacity over inherited package metadata.
- if(p&&root.BazarCatalogueFamille?.selectable(p)){
-  const measure=physical(fromDimension)&&sameSellingUnit(to)?fromInfo:physical(wanted)&&sameSellingUnit(from)?amountIn:null;
-  if(measure){
-   const capacity=commercial.unitCapacity(details,measure[0],sellingUnit);
-   const legacy=[row?.packSize,root.BazarCatalogueFamille.packSize(row?.format)].filter(Boolean);
-   const disagrees=legacy.some(size=>{
-    const [dimension,factor]=tools.unitInfo(size.unit);
-    return dimension===measure[0]&&Math.abs(size.quantity*factor-capacity)>1e-8;
-   });
-   if(capacity&&!disagrees)return physical(wanted)?q*capacity/amountIn[1]:q*fromInfo[1]/capacity;
-   // An explicit stock measurement can still be counted. A commercial conversion must be documented on the card.
-   if(!row)return null;
-  }
+ const physical=dimension=>dimension==='mass'||dimension==='volume';
+ const [fromDimension,fromFactor]=info(from),[toDimension,toFactor]=info(to);
+ if(fromDimension===toDimension)return q*fromFactor/toFactor;
+ const key=commercial?.unitKey||container;
+ if(key(from)&&key(from)===key(to))return q;
+ if(!commercial)return null;
+ const product=commercial.describe(p),selling=commercial.purchaseUnit(product),sellingKey=key(selling);
+ const stockUnit=row&&(row.unit||row.format);
+ const [outer,inner,dimension,factor,multiply]=key(from)===sellingKey||stockUnit&&key(from)===key(stockUnit)
+  ?[from,to,toDimension,toFactor,true]:[to,from,fromDimension,fromFactor,false];
+ const baseDimension=physical(dimension)?dimension:dimension==='count'?'count':key(inner);
+ const capacity=key(outer)===sellingKey&&sellingKey?commercial.unitCapacity(product,baseDimension,outer):null;
+ if(!physical(dimension))return capacity?multiply?q*capacity/factor:q*factor/capacity:null;
+ function mass(option){
+  const parsed=option&&info(option.unit);
+  return parsed?.[0]===dimension&&Number.isFinite(option.quantity)&&option.quantity>0?option.quantity*parsed[1]:null;
  }
- const measured=option=>{
-  if(!option||!['mass','volume'].includes(wanted))return null;
-  const [dimension,factor]=tools.unitInfo(option.unit);
-  return dimension===wanted&&Number.isFinite(option.quantity)&&option.quantity>0?option.quantity*factor:null;
- };
- // A legacy '250 g' unit and a conflicting pack size are not interchangeable.
- if(row&&['mass','volume'].includes(wanted)){
-  const evidence=[row.packSize,formatSize(row.format),formatSize(from)].map(measured).filter(x=>x!==null);
-  if(new Set(evidence).size>1)return null;
-  if(evidence.length&&(count(from)||tools.unitInfo(from)[0].startsWith('custom:')))return q*evidence[0]/amountIn[1];
- }
- if(row&&['mass','volume'].includes(tools.unitInfo(from)[0])&&(count(to)||tools.unitInfo(to)[0].startsWith('custom:'))){
-  const perUnit=convert(1,to,from,p,row,tools);
-  return perUnit?q/perUnit:null;
- }
- if(commercial){
-  const product=commercial.describe(p),packUnit=commercial.purchaseUnit(product);
-  if(!row||!row.packSize){
-   const fromInfo=tools.unitInfo(from),toInfo=tools.unitInfo(to);
-   const matching=unit=>packUnit&&commercial.unitKey(packUnit)===commercial.unitKey(unit);
-   if(matching(from)&&['mass','volume'].includes(toInfo[0])){
-    const capacity=commercial.unitCapacity(product,toInfo[0],packUnit);
-    if(capacity)return q*capacity/toInfo[1];
-   }
-   if(matching(to)&&['mass','volume'].includes(fromInfo[0])){
-    const capacity=commercial.unitCapacity(product,fromInfo[0],packUnit);
-    if(capacity)return q*fromInfo[1]/capacity;
-   }
-   if(matching(from)||matching(to)){
-    const conversion=commercial.stockIncrement(product,{unit:to,quantity:1},from);
-    if(conversion?.multiplier)return q*conversion.multiplier;
-   }
-  }
- }
- if(container(from)===container(to))return q;
- const direct=tools.quantityIn({quantity:q,unit:from},to);
- if(direct!==null)return direct;
- const pack=size(p,row);
- if(!pack)return null;
- const samePack=unit=>count(unit)&&container(unit)===container(row?(row.unit||row.format):(purchaseUnit(p)||p?.restock?.unit));
- if(samePack(from))return tools.quantityIn({quantity:q*pack.quantity,unit:pack.unit},to);
- if(samePack(to)){const amount=tools.quantityIn({quantity:q,unit:from},pack.unit);return amount===null?null:amount/pack.quantity;}return null;}
+ const stored=row?[row.packSize,formatSize(row.format),formatSize(stockUnit)].map(mass).filter(Number.isFinite):[];
+ if(new Set(stored).size>1)return null;
+ const legacy=!p||!root.BazarCatalogueFamille?.selectable(p);
+ const known=stored[0]||capacity||(legacy&&key(outer)===sellingKey?mass(size(p,row)):null);
+ return known?multiply?q*known/factor:q*factor/known:null;
+}
 function classify(d,item,week,store,rayon,remember=false){if(!['Lidl','Intermarché','Autres','Carrefour'].includes(store))throw Error('Choisis un magasin.');const resolver=root.BazarFamilyShopping,official=resolver.officialPurchase(d,item),p=official||resolver.productFor(d,item);if(remember&&!p&&!item.oneOff)throw Error('Associe d’abord cet ingrédient à un produit pour mémoriser son classement.');rayon=family(rayon||'Sans catégorie');d.shoppingWeeklyDestinations??={};d.shoppingWeeklyDestinations[week]??={};d.shoppingWeeklyDestinations[week][item.identity]={store,family:rayon};if(remember&&official){root.BazarCatalogueFamille.saveCard(d,{...official,store,family:rayon,storeConfirmed:true},official);resolver.invalidateProductReadCache();}else if(remember&&p&&!item.oneOff){d.shoppingProductRoutes??={};d.shoppingProductRoutes['catalog:'+p.id]={...d.shoppingProductRoutes['catalog:'+p.id],store,family:rayon,confirmed:true};}if(remember&&item.oneOff){rememberOccasional(d,item.name,store,rayon);}return {store,family:rayon};}
 function rememberOccasional(d,name,store,rayon){d.shoppingOccasionalProducts??={};const key=norm(name);if(!key)throw Error('Indique un produit.');d.shoppingOccasionalProducts[key]={name:name.trim(),store,family:family(rayon)};}
 function coordinate(d,items,week,tools=root.BazarStockTools){const result=[...items],checked=i=>d.shoppingCaddie?.[week]?.[i.identity],excluded=i=>d.shoppingExcluded?.[week]?.[i.identity],finalized=i=>d.shoppingStockReceipts?.[week]?.[i.identity]?.finalized;for(const auto of result.filter(i=>i.automaticRestock&&!excluded(i)&&!finalized(i))){const p=root.BazarFamilyShopping.officialPurchase(d,auto,tools);if(!p)continue;const matches=result.filter(i=>i!==auto&&!i.automaticRestock&&!i.manual&&!finalized(i)&&(checked(auto)?excluded(i)?.reason==='covered'&&excluded(i).by===auto.identity:!checked(i)&&!excluded(i))&&i.uses?.length&&!d.shoppingWeeklyDestinations?.[week]?.[i.identity]&&root.BazarFamilyShopping.officialPurchase(d,i,tools)?.id===p.id);if(!matches.length||matches.some(i=>i.stockIssue))continue;const unit=auto.purchaseDisplay?.unit||auto.unit,base=auto.purchaseDisplay?.quantity??auto.purchase;if(!Number.isFinite(base)||auto.stockIssue)continue;const quantities=matches.map(i=>convert(i.purchaseDisplay?.quantity??i.purchase,i.purchaseDisplay?.unit||i.unit,unit,p,null,tools));if(quantities.some(q=>q===null))continue;/* Explicit manual purchase quantities stay separate, never silently increased. */

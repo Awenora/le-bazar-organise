@@ -548,3 +548,60 @@ test('un achat Restock coché passe au lundi dans le caddie et ne crédite le st
  assert.equal(state.inventory.items[0].quantity,3);
  assert.equal(state.shoppingStockReceipts[next][identity].quantity,3);
 });
+
+test('un ingrédient compté utilise le contenu de la barquette et le Stock réellement compatible',()=>{
+ const d=base();d.inventory.items=[];
+ const nems={...official,id:'nems',name:'Nems au poulet',aliases:'Nem poulet',store:'Intermarché',family:'Traiteur',purchaseUnit:'Barquette',purchaseFormat:'4 pièces'};
+ d.shoppingCatalog=[nems];
+ const rows=recipeRows(d,['12 Nem (poulet)']);
+ const [empty]=stock.apply(d,rows,week,tools);
+ assert.deepEqual([empty.required,empty.unit,empty.purchaseDisplay.quantity,empty.purchaseDisplay.unit,empty.purchaseDisplay.format],
+  [12,'pièce',3,'barquettes','4 pièces']);
+ d.inventory.items=[{...stockRow,catalogId:nems.id,name:nems.name,quantity:1,unit:'Barquette'}];
+ const [withStock]=stock.apply(d,rows,week,tools);
+ assert.deepEqual([withStock.stockAvailable,withStock.purchaseDisplay.quantity,withStock.purchaseStore],[4,2,'Intermarché']);
+ d.shoppingCatalog=[];d.inventory.items=[];
+ const [withoutCard]=stock.apply(d,rows,week,tools);
+ assert.deepEqual([withoutCard.purchaseDisplay.quantity,withoutCard.purchaseDisplay.unit],[12,'pièce']);
+});
+
+test('la couverture des cuillères est prudente et reste distincte d’une conversion commerciale',()=>{
+ const d=base();
+ d.inventory.items=[{...stockRow,quantity:1,unit:'kg',name:'Farine'}];
+ const rows=recipeRows(d,['2 cuillères à soupe de farine']);
+ assert.deepEqual(stock.apply(d,rows,week,tools),[]);
+ d.inventory.items[0].quantity=.001;
+ const [uncertain]=stock.apply(d,rows,week,tools);
+ assert.equal(uncertain.purchaseDisplay.quantity,null);
+ assert.equal(uncertain.purchaseNeedsInput,true);
+ d.inventory.items[0].quantity=1;
+ const [notSpoons]=stock.apply(d,recipeRows(d,['30 ml de farine']),week,tools);
+ assert.equal(notSpoons.purchaseDisplay.quantity,null);
+});
+
+test('les légumes comptés déduisent les pièces et l’ail sans fiche garde sa quantité',()=>{
+ const d=base();
+ d.inventory.items=[{...stockRow,quantity:1,unit:'pièce',name:'Oignon jaune'}];
+ const rows=recipeRows(d,['2 oignons','3 gousses d’ail']);
+ const get=()=>stock.apply(d,rows,week,tools);
+ const [onion,garlic]=get();
+ assert.deepEqual([onion.purchaseDisplay.quantity,onion.purchaseDisplay.unit],[1,'pièce']);
+ assert.deepEqual([garlic.purchaseDisplay.quantity,garlic.purchaseDisplay.unit,garlic.freshRoute.store],[3,'gousse','Lidl']);
+ d.inventory.items[0].unit='';
+ const [unknown]=get();
+ assert.equal(unknown.purchaseDisplay.quantity,null);
+ assert.equal(unknown.required,2);
+});
+
+test('un ancien Restock en pièces ne devient pas arbitrairement un achat en paquets',()=>{
+ const d=base(),p={...official,id:'cheese',name:'Gouda',purchaseUnit:'Paquet',purchaseFormat:'200 g',store:'Intermarché',
+  restock:{mode:'automatic',threshold:2,quantity:4,unit:'pièce'}};
+ d.shoppingCatalog=[p];
+ d.inventory.items=[{...stockRow,name:p.name,catalogId:p.id,quantity:2,unit:'pièce'}];
+ assert.equal(autoRestock.purchaseSettings(p,p),null);
+ assert.equal(autoRestock.inspect(d,p).incompatible,true);
+ assert.equal(d.inventory.items[0].quantity,2);
+ assert.equal(d.inventory.items[0].unit,'pièce');
+ const documented={...p,purchaseFormat:'200 g – 2 pièces'};
+ assert.deepEqual(autoRestock.purchaseSettings(documented,documented),{quantity:2,unit:'paquets'});
+});
