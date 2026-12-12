@@ -55,6 +55,13 @@
    if(stock&&menu){const actions=document.createElement('span');actions.className='course-simple-actions';const cross=document.createElement('button');cross.type='button';cross.className='course-simple-remove';cross.dataset.courseCell='menu';cross.dataset.listRemove=row.dataset.courseIndex;cross.textContent='×';cross.title='Retirer cet achat de la semaine';cross.setAttribute('aria-label','Retirer cet achat : '+item.name);cross.onclick=()=>remove(item);stock.before(actions);actions.append(stock,cross);const legacy=document.createElement('span');legacy.hidden=true;legacy.className='course-simple-legacy';menu.replaceWith(legacy);legacy.append(menu);}
    if(!product)continue;
    product.querySelectorAll('.courses-shop-provenance').forEach(el=>el.remove());
+   if(window.BazarPurchaseStock?.isRestock(item)){
+    const store=courseExplicitRoute(item).store;
+    const label=document.createElement('small');
+    label.className='courses-shop-provenance';
+    label.textContent=store&&store!=='Autres'?store:'Magasin à choisir';
+    product.append(label);
+   }
    const name=product.querySelector('.course-product-name');if(name){name.draggable=!visualEditSession;name.addEventListener('dragstart',event=>{if(visualEditSession){event.preventDefault();return;}dragged={item,wk};event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('application/x-bazar-purchase',item.identity);});name.addEventListener('dragend',()=>{dragged=null;document.querySelectorAll('.course-simple-drop').forEach(el=>el.classList.remove('course-simple-drop'));});}
    const send=document.createElement('button');send.type='button';send.className='course-simple-send';send.setAttribute('aria-label','Déplacer cet achat : '+item.name);send.setAttribute('aria-haspopup','menu');send.title='Déplacer pour cette semaine';send.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m21 3-6 18-4-8-8-4 18-6Z"/><path d="m11 13 10-10"/></svg>';send.onclick=()=>{if(!visualEditSession)chooseDestination(send,item);};row.querySelector('.course-simple-actions')?.insertBefore(send,row.querySelector('.course-simple-remove'));
   }
