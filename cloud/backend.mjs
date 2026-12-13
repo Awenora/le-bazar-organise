@@ -10,8 +10,9 @@ export function createBackend(client,household,{writes=false}={}){
       if(cachedRows||!Array.isArray(rows)||!rows.length||rows.some(r=>!Array.isArray(r.path)||!Number.isFinite(Number(r.revision))))return;
       cachedRows=structuredClone(rows);cachedRevision=rows.reduce((n,r)=>Math.max(n,Number(r.revision)),0);
     },
-    async read(){
-      const current=await head();if(cachedRows&&current===cachedRevision)return structuredClone(cachedRows);
+    async read(knownRevision){
+      const current=await head();
+      if(cachedRows&&current===cachedRevision)return knownRevision===current?null:structuredClone(cachedRows);
       if(cachedRows&&current>cachedRevision){
         const log=[];
         for(let start=0;;){

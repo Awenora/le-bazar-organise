@@ -99,7 +99,13 @@ export class CloudEngine {
       base:inflate(base,s.local),locale:this.view(),partagee:inflate(cells(s.incoming),s.local),
       conflits:clone(s.conflicts),revisionPartagee:s.incoming.reduce((n,r)=>Math.max(n,Number(r.revision)||0),0)};
   }
-  pending(){return changes(cells(this.state.rows),map(this.state.want));}
+  pending(){
+    const {rows,want}=this.state,past=this.pendingCache;
+    if(past?.rows===rows&&past.want===want)return past.diff;
+    const diff=changes(cells(rows),map(want));
+    this.pendingCache={rows,want,diff};
+    return diff;
+  }
   checkoutConflict(){
     const state=this.state;
     if(!state?.conflicts?.length)return false;
@@ -123,12 +129,22 @@ export class CloudEngine {
     next.rows=next.incoming;next.want=array(result);next.incoming=null;next.conflicts=[];delete next.conflictBase;delete next.conflictOrigin;
     this.persist(next);this.notify();
   }
+  async readRemote(){
+    const known=!this.state.attempt&&!this.state.conflicts.length&&this.confirmedRead?.rows===this.state.rows
+      ?this.confirmedRead.revision:undefined;
+    const rows=await this.remote.read(known);
+    if(rows===null)return;
+    this.receive(rows);
+    if(!this.state.attempt&&!this.state.conflicts.length){
+      this.confirmedRead={rows:this.state.rows,revision:rows.reduce((max,row)=>Math.max(max,Number(row.revision)),0)};
+    }
+  }
   async flush(){
     if(this.busy)return;this.busy=true;
     try{
       // Do not create a new request ID after a network timeout. Retry exactly.
       if(this.state.attempt)await this.sendAttempt();
-      this.receive(await this.remote.read());
+      await this.readRemote();
       if(this.state.conflicts.length)return;
       for(let loop=0;loop<5;loop++){
         const diff=this.pending();if(!diff.length)return;

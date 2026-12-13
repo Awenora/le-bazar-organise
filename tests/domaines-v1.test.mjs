@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {CloudEngine} from '../cloud/engine.mjs';
 import {flatten,inflate} from '../cloud/records.mjs';
+import {encodeCache,decodeCache} from '../cloud/cache-codec.mjs';
 const require=createRequire(import.meta.url);
 const parser=require('../recipe-measure-model.js');
 require('../stock-rooms-model.js');
@@ -26,6 +27,46 @@ const a=item('a','Poivron'),b=item('b','Gruyère');
 const stockRow={id:'a-stock',name:'Poivron',tableId:'table',unit:'pièce',quantity:1};
 const base=()=>({recipes:[],shoppingCatalog:[],inventory:{categories:[],items:[structuredClone(stockRow)]},familyShopping:{stockRooms:{tables:[{id:'table',locationId:'kitchen'}]}}});
 const picked={a:{stockId:'a-stock',quantity:2,unit:'pièce'}};
+
+test('le cache accéléré conserve le format et les octets de la sauvegarde locale',()=>{
+ const legacy='bazar-lzw-v1:'+String.fromCharCode(65,66,257,259,258);
+ assert.equal(decodeCache(legacy),'ABABABABA');
+ const raw=JSON.stringify({name:'Émincés 🍽️',history:'AB'.repeat(10000),items:Array.from({length:2000},(_,i)=>'recette '+i)});
+ const packed=encodeCache(raw);
+ assert.ok(packed.length<raw.length);
+ assert.equal(decodeCache(packed),raw);
+ assert.equal(decodeCache('{"texte":"ancien cache JSON"}'),'{"texte":"ancien cache JSON"}');
+});
+
+test('une révision stable peut ignorer la copie et une modification reçue ou locale invalide ce raccourci',async()=>{
+ const storage={getItem:()=>null,setItem(){}},snapshot=base(),seen=[];
+ const records=(state,revision)=>[...flatten(state)].map(([key,payload])=>({path:JSON.parse(key),payload,revision,deleted:false}));
+ let revision=1,rows=records(snapshot,revision),commits=0;
+ const engine=new CloudEngine({storage,remote:{
+  async read(known){seen.push(known);return known===revision?null:structuredClone(rows);},
+  async commit(attempt){
+   commits++;revision++;
+   return {accepted:true,records:attempt.changes.map(c=>({path:c.path,value:c.value,deleted:c.deleted,revision}))};
+  },
+ }});
+ engine.initialize(rows);
+ await engine.flush();
+ await engine.flush();
+ assert.deepEqual(seen,[undefined,1]);
+ const remote=structuredClone(snapshot);
+ remote.inventory.items[0].quantity=5;
+ rows=records(remote,++revision);
+ await engine.flush();
+ assert.equal(engine.view().inventory.items[0].quantity,5);
+ const before=engine.view(),edited=structuredClone(before);
+ edited.inventory.items[0].quantity=6;
+ engine.edit(before,edited);
+ await engine.flush();
+ assert.equal(seen.at(-1),undefined);
+ assert.equal(commits,1);
+ assert.equal(engine.view().inventory.items[0].quantity,6);
+ assert.equal(engine.pending().length,0);
+});
 
 test('caddie partiel dans la V1, sans modifier la ligne non cochée',()=>{
  const state=base();

@@ -86,6 +86,7 @@
   reserves=preservePosition(reserves);
   familyRenderStock=preservePosition(familyRenderStock);
   budgetRender=preservePosition(budgetRender);
+  let appliedState;
   cloud.tryApply=()=>{
     if(busy())return;
     if(cloud.authRequired&&navigator.onLine&&!cloud.reconnecting){
@@ -102,16 +103,20 @@
       $('#cloudCompare').onclick=exportComparison;
       $('#cloudLater').onclick=()=>{cloud.conflictMuted=true;$('#dialog').close();};return;
     }
+    const state=cloud.engine.state;
+    if(state===appliedState)return;
     if(performance.now()-lastViewScroll<300){
       clearTimeout(viewRefreshTimer);
       viewRefreshTimer=setTimeout(()=>cloud.tryApply(),320);
       return;
     }
-    const next=cloud.engine.view();if(same(data,next)||cloud.sameData(data,next))return;
+    const next=cloud.engine.view();
+    if(same(data,next)||cloud.sameData(data,next)){appliedState=state;return;}
     cloud.patch(data,next);cloud.applied(data);
     window.BazarAutomaticRestock?.invalidate?.();
     if(typeof budgetEmpty!=='undefined')budgetEmpty=null;
     render();
+    appliedState=state;
 
   };
   // Whole-database replacement breaks library revision protection even when

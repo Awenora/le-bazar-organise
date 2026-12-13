@@ -1,7 +1,7 @@
 import {config} from './config.mjs';
-import {CloudEngine} from './engine.mjs?v=synchronisation-comparaison-1';
+import {CloudEngine} from './engine.mjs?v=perf-sync';
 import {equal} from './records.mjs?v=synchronisation-comparaison-1';
-import {createBackend} from './backend.mjs?v=loading-20261102-1';
+import {createBackend} from './backend.mjs?v=perf-sync';
 import {PrivateMedia} from './media.mjs?v=avatar-reference-20261110-1';
 import {encodeCache,decodeCache} from './cache-codec.mjs?v=perf-cache';
 import {applyPublicationVisuals} from './publication-visuals.mjs';
@@ -128,6 +128,7 @@ try{
   const notebookLayoutKey='bazar-cloud-notebook-layout:'+household.id;
   try{const saved=native.get.call(localStorage,notebookLayoutKey);if(saved){const layout=JSON.parse(saved);if(layout&&typeof layout==='object'&&!Array.isArray(layout))engine.state.local.notebookLayout=layout;}}catch{} // Keep the existing layout if this optional preference is unreadable.
   uiSnapshot=engine.view();
+  let scannedMedia;
   const bridge=window.BazarCloud={engine,client,backend,household:household.id,patch,
     initialData:uiSnapshot,view:()=>engine.view(),uiSnapshot:()=>structuredClone(uiSnapshot),
     applied:value=>{uiSnapshot=structuredClone(value);},
@@ -163,9 +164,12 @@ try{
         bridge.authRequired=false;
         // Only newly referenced images are sent; migrated images are resolved,
         // never reimported. If offline, the original bytes/reference remain queued.
-        const current=engine.view(),images=[];
-        current.recipes?.forEach((r,i)=>{if(r.photo&&!media.sources.has(r.photo))images.push({value:r.photo,path:['recipes',String(i),'photo'],recipeId:r.id});});
-        for(const [id,value]of Object.entries(current.profileAvatars||{}))if(typeof value==='string'&&!media.sources.has(value))images.push({value,path:['profileAvatars',id]});
+        const snapshot=engine.state.want,images=[];
+        if(snapshot!==scannedMedia){
+          const current=engine.view();
+          current.recipes?.forEach((r,i)=>{if(r.photo&&!media.sources.has(r.photo))images.push({value:r.photo,path:['recipes',String(i),'photo'],recipeId:r.id});});
+          for(const [id,value]of Object.entries(current.profileAvatars||{}))if(typeof value==='string'&&!media.sources.has(value))images.push({value,path:['profileAvatars',id]});
+        }
         for(const image of images){
           if(!/^(data:image\/|https?:|assets\/)/.test(image.value)||image.value.startsWith('data:image/svg'))continue;
           let blob;
@@ -181,6 +185,7 @@ try{
           await backend.newImage(blob,[{path:image.path,recipeId:image.recipeId,originalReference:image.value.startsWith('data:')?'inline-preserved-in-shared-data':image.value}]);
         }
         if(images.length||!bridge.mediaRefresh||Date.now()-bridge.mediaRefresh>30000){await media.initialize();bridge.mediaRefresh=Date.now();}
+        scannedMedia=snapshot;
         await engine.flush();bridge.status=engine.state.conflicts.length?'conflict':engine.pending().length?'pending':'synced';
       }catch(e){bridge.status='pending';bridge.lastError=e.message;}
       bridge.tryApply?.();
