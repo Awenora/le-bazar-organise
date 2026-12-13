@@ -16,4 +16,4 @@ notebookMoving=function(e){const d=notebookMove;if(!d||e.pointerId!==d.pointer)r
 const beforeCollectionRender=render;
 render=function(){document.body.classList.toggle('fit-collections',page==='Réserves'||page==='Carnets'&&!openedNotebook);beforeCollectionRender()};
 if(typeof window.addEventListener==='function')window.addEventListener('resize',()=>{fitReserveCollection();fitNotebookCollection()});
-render();
+renderAfterBoot();

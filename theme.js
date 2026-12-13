@@ -8,4 +8,12 @@ window.BAZAR_THEME={
  /* Le cadrage d'octobre validé est conservé. */
  monthSettings:{10:{size:'100vw 100dvh',position:'center center'}}
 };
-function seasonalAsset(source){return window.BAZAR_SEASONAL_VARIANTS?.[source]||source;}
+function seasonalAsset(source,renderedWidth,renderedHeight){
+ const full=window.BAZAR_SEASONAL_VARIANTS?.[source]||source;
+ const spec=window.BAZAR_PHONE&&window.BAZAR_SEASONAL_MOBILE?.[source];
+ if(!spec||!renderedWidth||!renderedHeight)return full;
+ const [width,height,sizes]=spec,ratio=window.devicePixelRatio||1;
+ const minWidth=Math.min(width,Math.ceil(renderedWidth*ratio));
+ const minHeight=Math.min(height,Math.ceil(renderedHeight*ratio));
+ return sizes.find(([w,h])=>w>=minWidth&&h>=minHeight)?.[2]||full;
+}

@@ -65,4 +65,4 @@ const catalogBeforePlanningCommands=catalog;
 catalog=function(el){catalogBeforePlanningCommands(el);if(el?.id==='side')bindPlanningCommands();};
 const plannerToolsBeforeCommands=plannerTools;
 plannerTools=function(){plannerToolsBeforeCommands();bindPlanningCommands();};
-render();
+renderAfterBoot();

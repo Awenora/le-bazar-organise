@@ -116,9 +116,15 @@ function historicalEquivalent(owner,catalogue){
  const model=root.BazarCatalogueFamille;
  if(!['historical','household'].includes(owner?.catalogueSection))return null;
  const barcode=product=>String(product.commercialReference||'').trim().match(/^\d{8,14}$/)?.[0];
- const url=product=>{try{const u=new URL(product.commercialUrl);return u.hostname.replace(/^www\./,'')+u.pathname.replace(/\/$/,'');}catch{return '';}};
+ const url=product=>{
+  if(!product.commercialUrl)return '';
+  try{const u=new URL(product.commercialUrl);return u.hostname.replace(/^www\./,'')+u.pathname.replace(/\/$/,'');}
+  catch{return '';}
+ };
+ const ownerBarcode=barcode(owner),ownerUrl=url(owner);
  const comparable=catalogue.filter(product=>model.selectable(product));
- const coded=comparable.filter(product=>barcode(owner)&&barcode(owner)===barcode(product)||url(owner)&&url(owner)===url(product));
+ const coded=ownerBarcode||ownerUrl?comparable.filter(product=>
+  ownerBarcode&&ownerBarcode===barcode(product)||ownerUrl&&ownerUrl===url(product)):[];
  if(coded.length)return coded.length===1?coded[0]:null;
  const size=packageMeasure(owner);
  if(!size)return null;
@@ -130,7 +136,7 @@ function historicalEquivalent(owner,catalogue){
   (oldUnit==='paquet'&&singleWrapping.includes(unit));
  const count=product=>Number(/^\s*(\d+)\s*[x×]/i.exec(product.purchaseFormat||'')?.[1]||1);
  const matches=comparable.filter(product=>packageMeasure(product)===size&&count(owner)===count(product)&&
-  (!barcode(owner)||!barcode(product)||barcode(owner)===barcode(product))&&
+  (!ownerBarcode||!barcode(product)||ownerBarcode===barcode(product))&&
   (!owner.store||!product.store||normal(owner.store)===normal(product.store))&&
   (!owner.brand||!product.brand||normal(owner.brand)===normal(product.brand))&&
   compatibleUnit(unitKey(product.purchaseUnit))&&

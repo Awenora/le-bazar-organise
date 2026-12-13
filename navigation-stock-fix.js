@@ -34,4 +34,4 @@ const renderBeforeNavigationFix=render;
 render=function(){renderBeforeNavigationFix();trimDuplicateTitles();alignPlanningHeader();if(page==='Réserves')alignStockCommands();if(page==='Courses')syncTopCourseControls()};
 window.addEventListener('resize',()=>{alignPlanningHeader();alignStockCommands();syncTopCourseControls()});
 document.addEventListener('pointerup',()=>{if(page==='Courses')requestAnimationFrame(syncTopCourseControls)},true);
-render();
+renderAfterBoot();

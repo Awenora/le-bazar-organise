@@ -1,9 +1,8 @@
 // Approved Firefox appearance, applied once to this device's visual preferences.
 // No shared record, recipe, purchase or Supabase request is changed here.
 const revision='courses-october-firefox-20261030-v1';
-export function applyPublicationVisuals(engine){
-  if(engine.state.publicationVisualMigrations?.includes(revision))return false;
-  const next=structuredClone(engine.state);
+export function applyPublicationVisuals(next){
+  if(next.publicationVisualMigrations?.includes(revision))return false;
   const prefs=(next.local??={}).visualPreferences??={version:1};
   const months=prefs.seasonalDecorations??={};
   const october=months[10]??={};
@@ -28,6 +27,5 @@ export function applyPublicationVisuals(engine){
   };
   for(const [id,value]of Object.entries(localItems))organizers.items[id]={...organizers.items[id],...value};
   next.publicationVisualMigrations=[...(next.publicationVisualMigrations||[]),revision];
-  engine.persist(next);
   return true;
 }

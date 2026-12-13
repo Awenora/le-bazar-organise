@@ -38,6 +38,24 @@ test('le cache accéléré conserve le format et les octets de la sauvegarde loc
  assert.equal(decodeCache('{"texte":"ancien cache JSON"}'),'{"texte":"ancien cache JSON"}');
 });
 
+test('un premier affichage local permet de sauvegarder un achat avant la mise en cache du téléchargement',()=>{
+ let saved=null;
+ const storage={getItem:()=>saved,setItem:(_,value)=>{saved=value;}};
+ const state=base(),rows=[...flatten(state)].map(([key,payload])=>({path:JSON.parse(key),payload,revision:1,deleted:false}));
+ const engine=new CloudEngine({storage,remote:{},storageKey:'mobile'});
+ engine.initialize(rows,{},undefined,{deferDownloadCache:true});
+ assert.equal(saved,null);
+ const before=engine.view(),edited=structuredClone(before);
+ checks.setChecked(edited,week,a,true);
+ checkout.validate(edited,week,[a],picked);
+ engine.edit(before,edited,{page:'Courses'});
+ assert.ok(saved);
+ const reloaded=new CloudEngine({storage,remote:{},storageKey:'mobile'});
+ assert.equal(reloaded.view().inventory.items[0].quantity,3);
+ assert.equal(reloaded.view().shoppingStockReceipts[week].a.finalized,true);
+ assert.ok(reloaded.pending().length>0);
+});
+
 test('une révision stable peut ignorer la copie et une modification reçue ou locale invalide ce raccourci',async()=>{
  const storage={getItem:()=>null,setItem(){}},snapshot=base(),seen=[];
  const records=(state,revision)=>[...flatten(state)].map(([key,payload])=>({path:JSON.parse(key),payload,revision,deleted:false}));

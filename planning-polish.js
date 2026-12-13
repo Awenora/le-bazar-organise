@@ -12,4 +12,4 @@ catalog=function(el){beforePolishCatalog(el);if(el.id==='side'){
  const filters=el.querySelector('.filters'),add=el.querySelector('#sideCategories');
  if(add&&filters){const menu=document.createElement('details');menu.className='side-category-menu';menu.innerHTML='<summary aria-label="Gérer les catégories" title="Catégories">⋯</summary><div><button type="button" data-category-action="add">Ajouter une catégorie</button><button type="button" data-category-action="manage">Gérer / supprimer les catégories</button></div>';add.remove();const tools=document.createElement('div');tools.className='side-filter-toolbar';filters.replaceWith(tools);tools.appendChild(filters);tools.appendChild(menu);menu.querySelectorAll('[data-category-action]').forEach(button=>button.onclick=()=>{categories();if(button.dataset.categoryAction==='add')$('#newcategory')?.focus()})}
  }bindWorkingFilters(el)};
-render();
+renderAfterBoot();

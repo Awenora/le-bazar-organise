@@ -1,8 +1,7 @@
 // Month settings are shared by every year. Keep later device adjustments editable.
 const revision='all-months-approved-framing-20261030-v1';
-export function applyAllMonthVisuals(engine){
-  if(engine.state.publicationVisualMigrations?.includes(revision))return false;
-  const next=structuredClone(engine.state);
+export function applyAllMonthVisuals(next){
+  if(next.publicationVisualMigrations?.includes(revision))return false;
   const prefs=(next.local??={}).visualPreferences??={version:1};
   const months=prefs.seasonalDecorations??={};
   for(let month=1;month<=12;month++){
@@ -10,6 +9,5 @@ export function applyAllMonthVisuals(engine){
     settings.desktop={...settings.desktop,width:90,height:102,x:-58};
   }
   next.publicationVisualMigrations=[...(next.publicationVisualMigrations||[]),revision];
-  engine.persist(next);
   return true;
 }

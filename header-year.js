@@ -12,4 +12,4 @@ showRemovalUndo=function(){showBeforeShortNotice();const b=$('#removalUndo');if(
 const renderBeforeHeaderYear=render;
 render=function(){renderBeforeHeaderYear();if(typeof requestAnimationFrame==='function')requestAnimationFrame(alignPlanningHeader);else alignPlanningHeader()};
 window.addEventListener('resize',alignPlanningHeader);
-showRemovalUndo();render();
+showRemovalUndo();renderAfterBoot();

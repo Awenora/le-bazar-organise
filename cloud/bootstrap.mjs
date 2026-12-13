@@ -1,15 +1,36 @@
 import {config} from './config.mjs';
-import {CloudEngine} from './engine.mjs?v=perf-sync';
+import {CloudEngine} from './engine.mjs?v=mobile-start';
 import {equal} from './records.mjs?v=synchronisation-comparaison-1';
-import {createBackend} from './backend.mjs?v=perf-sync';
+import {createBackend} from './backend.mjs?v=mobile-start';
 import {PrivateMedia} from './media.mjs?v=avatar-reference-20261110-1';
 import {encodeCache,decodeCache} from './cache-codec.mjs?v=perf-cache';
-import {applyPublicationVisuals} from './publication-visuals.mjs';
-import {applyAllMonthVisuals} from './publication-seasonal-visuals.mjs';
+import {applyPublicationVisuals} from './publication-visuals.mjs?v=mobile-start';
+import {applyAllMonthVisuals} from './publication-seasonal-visuals.mjs?v=mobile-start';
 const recipeImport=()=>import('./recipe-import-client.mjs?v=edge-import-20261030-2');
+const mobile=new URLSearchParams(location.search).get('affichage')==='telephone'||
+  navigator.userAgentData?.mobile===true||/iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent)||
+  (navigator.maxTouchPoints>0&&Math.min(screen.width,screen.height)<=600);
+window.BAZAR_PHONE=mobile;
+const scripts=[...document.querySelectorAll('script[data-cloud-src]')];
+const deferredCatalogue=mobile&&scripts.find(script=>script.hasAttribute('data-cloud-catalogue'));
+const criticalScripts=scripts.filter(script=>script!==deferredCatalogue);
+function install(script){
+  return new Promise((resolve,reject)=>{
+    const node=document.createElement('script');
+    node.async=false;node.src=script.dataset.cloudSrc;node.onload=resolve;
+    node.onerror=()=>{node.remove();reject(Error('Impossible de charger '+script.src));};
+    document.body.append(node);
+  });
+}
+function prepareVisualState(state){
+  const next={...state,local:structuredClone(state.local)};
+  const layout=applyPublicationVisuals(next),season=applyAllMonthVisuals(next);
+  return layout||season?next:state;
+}
+const hasLibrary=rows=>rows?.some(r=>!r.deleted&&r.path.length===1&&r.path[0]==='recipes');
 // Fetch classic scripts together, but retain their original execution order below.
 // Preloads contain only public code; no family record is requested before login.
-for(const paused of document.querySelectorAll('script[data-cloud-src]')){
+for(const paused of criticalScripts){
   const preload=document.createElement('link');preload.rel='preload';preload.as='script';
   preload.href=paused.dataset.cloudSrc;document.head.append(preload);
 }
@@ -25,6 +46,26 @@ const store={getItem:k=>{const raw=native.get.call(localStorage,k);return isCach
   }
   return native.set.call(localStorage,k,encodeCache(v));
 }};
+function cacheFirstDownload(engine,storageKey){
+  const state=engine.state;
+  const untouched=()=>engine.state===state&&native.get.call(localStorage,storageKey)===null;
+  const fallback=()=>{
+    const save=()=>{try{if(untouched())engine.persist(state);}catch{}};
+    if(typeof requestIdleCallback==='function')requestIdleCallback(save,{timeout:5000});
+    else setTimeout(save,1000);
+  };
+  try{
+    const worker=new Worker(new URL('./download-cache-worker.mjs?v=mobile-start',import.meta.url),{type:'module'});
+    worker.onmessage=({data})=>{
+      worker.terminate();
+      if(data.error){fallback();return;}
+      // An edit or a newer download always wins over this first server copy.
+      try{if(untouched())native.set.call(localStorage,storageKey,data.packed);}catch{}
+    };
+    worker.onerror=()=>{worker.terminate();fallback();};
+    worker.postMessage(state);
+  }catch{fallback();}
+}
 let legacy=JSON.parse(store.getItem('bazar-organise-v1')||'null');
 const client=window.supabase.createClient(config.url,config.publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'bazar-cloud-auth-v1'}});
 const dialog=document.getElementById('dialog');
@@ -93,10 +134,17 @@ try{
     if(loaded&&!applyScheduled){applyScheduled=true;queueMicrotask(()=>{applyScheduled=false;window.BazarCloud.tryApply?.();});}
   }});
   if(engine.state?.rows?.length)backend.seed?.(engine.state.rows);
-  let rows;try{rows=await backend.read();}catch(e){if(!engine.state)throw e;}
-  if(rows&&!rows.some(r=>!r.deleted&&r.path.length===1&&r.path[0]==='recipes'))
-    throw Error('Ce compte ne contient pas la bibliothèque familiale. Le compte de test doit être utilisé uniquement dans la page d’essais séparée.');
-  if(!engine.state)engine.initialize(rows,legacy||{});
+  const useLocal=mobile&&hasLibrary(engine.state?.rows);
+  let rows;
+  if(!useLocal){
+    try{rows=await backend.read();}catch(e){if(!engine.state)throw e;}
+    if(rows&&!hasLibrary(rows))throw Error('Ce compte ne contient pas la bibliothèque familiale. Le compte de test doit être utilisé uniquement dans la page d’essais séparée.');
+  }
+  if(!engine.state){
+    const deferDownloadCache=mobile&&!legacy&&typeof Worker==='function';
+    engine.initialize(rows,legacy||{},prepareVisualState,{deferDownloadCache});
+    if(deferDownloadCache)cacheFirstDownload(engine,storageKey);
+  }
   // Recover selections written by the withdrawn cart journal, once per cache.
   const oldCartJournal='bazar-cart-journal:'+storageKey;
   const pendingSelections=JSON.parse(native.get.call(localStorage,oldCartJournal)||'[]');
@@ -117,9 +165,20 @@ try{
     };
     dialog.showModal();await new Promise(resolve=>dialog.querySelector('#cloudContinue').onclick=()=>{const next=structuredClone(engine.state);next.startupDivergence=false;engine.persist(next);dialog.close();resolve();});
   }
-  applyPublicationVisuals(engine);
-  applyAllMonthVisuals(engine);
+  const visualState=prepareVisualState(engine.state);
+  if(visualState!==engine.state)engine.persist(visualState);
   const stockLocationKey='bazar-cloud-stock-location:'+household.id;
+  const viewKey=key=>'bazar-cloud-view:'+household.id+':'+key;
+  const viewValidators={
+    shoppingWeekOffset:value=>Number.isInteger(value)&&Math.abs(value)<=5200,
+    selectedCalendarMonth:value=>typeof value==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(value)
+  };
+  for(const [key,valid] of Object.entries(viewValidators)){
+    try{
+      const saved=JSON.parse(native.get.call(localStorage,viewKey(key))||'null');
+      if(valid(saved))engine.state.local[key]=saved;
+    }catch{} // An unreadable view preference cannot prevent the app from opening.
+  }
   const savedStockLocation=native.get.call(localStorage,stockLocationKey);
   if(savedStockLocation){
     const preferences=engine.state.local.visualPreferences??={};
@@ -127,11 +186,27 @@ try{
   }
   const notebookLayoutKey='bazar-cloud-notebook-layout:'+household.id;
   try{const saved=native.get.call(localStorage,notebookLayoutKey);if(saved){const layout=JSON.parse(saved);if(layout&&typeof layout==='object'&&!Array.isArray(layout))engine.state.local.notebookLayout=layout;}}catch{} // Keep the existing layout if this optional preference is unreadable.
+  const recipeMenuKey='bazar-cloud-recipe-menu:'+household.id;
+  const recipeMenuFields=['recipeIngredientBarVersion','quickRecipeFilters','sideQuickRecipeFilters','recipeToolbarGroup'];
+  const recipeMenuPatch=prefs=>Object.fromEntries(recipeMenuFields.filter(key=>Object.hasOwn(prefs,key)).map(key=>[key,structuredClone(prefs[key])]));
+  if(engine.state.local.visualPreferences?.recipeIngredientBarVersion!==1){
+    try{
+      const saved=JSON.parse(native.get.call(localStorage,recipeMenuKey)||'null');
+      if(saved?.recipeIngredientBarVersion===1)Object.assign(engine.state.local.visualPreferences??={},recipeMenuPatch(saved));
+    }catch{} // Reapply this local migration when its copy is unavailable.
+  }
   uiSnapshot=engine.view();
   let scannedMedia;
   const bridge=window.BazarCloud={engine,client,backend,household:household.id,patch,
-    initialData:uiSnapshot,view:()=>engine.view(),uiSnapshot:()=>structuredClone(uiSnapshot),
+    initialData:uiSnapshot,booting:mobile,view:()=>engine.view(),uiSnapshot:()=>structuredClone(uiSnapshot),
     applied:value=>{uiSnapshot=structuredClone(value);},
+    saveViewPreference:(key,value)=>{
+      if(!Object.hasOwn(viewValidators,key)||!viewValidators[key](value))return false;
+      try{native.set.call(localStorage,viewKey(key),JSON.stringify(value));}catch{return false;}
+      engine.state.local[key]=value;
+      uiSnapshot[key]=value;
+      return true;
+    },
     // A Stock location is a device preference, not a household data edit.
     saveStockLocation:locationId=>{
       if(typeof locationId!=='string'||!locationId)throw Error('Lieu du Stock invalide.');
@@ -147,6 +222,14 @@ try{
       const copy=structuredClone(layout);
       native.set.call(localStorage,notebookLayoutKey,JSON.stringify(copy));
       engine.state.local.notebookLayout=copy;uiSnapshot.notebookLayout=structuredClone(copy);
+      return true;
+    },
+    saveRecipeMenuMigration:prefs=>{
+      if(!mobile||prefs.recipeIngredientBarVersion!==1)return false;
+      const changes=recipeMenuPatch(prefs);
+      try{native.set.call(localStorage,recipeMenuKey,JSON.stringify(changes));}catch{return false;}
+      Object.assign(engine.state.local.visualPreferences??={},changes);
+      Object.assign(uiSnapshot.visualPreferences??={},structuredClone(changes));
       return true;
     },
     status:'local',
@@ -226,16 +309,33 @@ try{
   media.start();
   const initialMedia=media.initialize().catch(error=>{bridge.lastError=error.message;});
   window.BAZAR_HAD_LOCAL_DATA=true;
-  const scripts=[...document.querySelectorAll('script[data-cloud-src]')];
+  if(deferredCatalogue){
+    let catalogueLoad;
+    const load=()=>catalogueLoad??=install(deferredCatalogue).catch(error=>{catalogueLoad=null;throw error;});
+    const catalogueStub={};
+    const helper=method=>(...args)=>{
+      const current=bridge.currentPage?.();
+      if(method==='render'){
+        const main=document.getElementById('main');
+        main.replaceChildren();main.setAttribute('aria-busy','true');
+      }
+      return load().then(()=>{
+        const catalogue=window.BazarCataloguePage;
+        if(catalogue===catalogueStub){catalogueLoad=null;throw Error('Catalogue indisponible. Réessaie dans un instant.');}
+        if(current===bridge.currentPage?.())catalogue[method](...args);
+      }).catch(error=>toast(error.message)).finally(()=>{
+        if(method==='render')document.getElementById('main').removeAttribute('aria-busy');
+      });
+    };
+    window.BazarCataloguePage=Object.assign(catalogueStub,{render:helper('render'),edit:helper('edit'),confirmDelete:helper('confirmDelete')});
+  }
   // Ordered classic scripts can download together without changing execution order.
-  await Promise.all(scripts.map(paused=>new Promise((resolve,reject)=>{
-    const script=document.createElement('script');
-    script.async=false;
-    script.src=paused.dataset.cloudSrc;
-    script.onload=resolve;
-    script.onerror=()=>reject(Error('Impossible de charger '+script.src));
-    document.body.append(script);
-  })));
+  await Promise.all(criticalScripts.map(install));
+  if(mobile){
+    bridge.booting=false;
+    page='Courses';
+    render();
+  }
   loaded=true;
   document.dispatchEvent(new Event('bazar:ready'));
   addEventListener('online',()=>bridge.sync());
@@ -258,7 +358,8 @@ try{
   if(!window.__BAZAR_CLOUD_TEST__)client.channel('family-'+household.id)
     .on('postgres_changes',{event:'*',schema:'bazar',table:'family_records',filter:'household_id=eq.'+household.id},()=>bridge.sync())
     .on('postgres_changes',{event:'*',schema:'bazar',table:'media_files',filter:'household_id=eq.'+household.id},()=>{bridge.mediaRefresh=0;bridge.sync();}).subscribe();
-  bridge.sync();
+  if(mobile)requestAnimationFrame(()=>setTimeout(()=>bridge.sync(),0));
+  else bridge.sync();
 }catch(error){
   dialog.innerHTML='<h2>Connexion familiale indisponible</h2><p></p><button type="button">Réessayer</button>';
   dialog.querySelector('p').textContent=error.message;

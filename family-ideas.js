@@ -37,4 +37,4 @@ notebookEntries=function(){return notebookEntriesBeforeFamily().map(n=>({...n,av
 decorateCategories=function(){document.querySelectorAll('[data-filter]').forEach(button=>{if(button.dataset.filter==='Toutes')return;const wrapper=document.createElement('span');wrapper.className='category-edit';Object.assign(wrapper.dataset,{organizeType:'recipe-category',organizeId:button.dataset.filter});button.replaceWith(wrapper);wrapper.appendChild(button)});bindOrganizing()};
 const renderBeforeFamily=render;
 render=function(){renderBeforeFamily();renderFamilyProfiles()};
-render();
+renderAfterBoot();

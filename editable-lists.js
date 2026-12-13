@@ -48,4 +48,4 @@ notebooks=function(){baseNotebooks();document.querySelectorAll('[data-notebook]'
 plannerTools=function(){basePlannerTools();document.querySelectorAll('[data-park]').forEach(card=>{const id=card.dataset.park,wrap=document.createElement('div');wrap.className='parking-removable';card.replaceWith(wrap);wrap.appendChild(card);cross(wrap,'Retirer cette idée',()=>{rememberRemoval();trashPayload('park:'+id);showRemovalUndo()})})};
 const baseAddShoppingIngredient=addShoppingIngredient;
 addShoppingIngredient=function(store,text,family){const ok=baseAddShoppingIngredient(store,text,family);if(ok){const key=ingredientKey(String(text).trim().slice(0,200)),w=datekey(week);if(data.shoppingHidden?.[w])data.shoppingHidden[w]=data.shoppingHidden[w].filter(k=>k!==key);save()}return ok};
-render();
+renderAfterBoot();

@@ -50,4 +50,4 @@ function restoreRecipeCategoryTabs(root){
 }
 const catalogBeforeVisibleCategoryTabs=catalog;
 catalog=function(root){catalogBeforeVisibleCategoryTabs(root);restoreRecipeCategoryTabs(root);};
-render();
+renderAfterBoot();

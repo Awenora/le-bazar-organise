@@ -1,6 +1,6 @@
 /* Navigation des courses indépendante du calendrier, sans onglets de semaine. */
 coursesWeek=function(){const offset=Number.isInteger(data.shoppingWeekOffset)?data.shoppingWeekOffset:0;return add(monday(today),offset*7)};
-selectCoursesWeek=function(offset){if(!Number.isInteger(offset))return;data.shoppingWeekOffset=Math.max(-5200,Math.min(5200,offset));save();shopping()};
+selectCoursesWeek=function(offset){if(!Number.isInteger(offset))return;data.shoppingWeekOffset=Math.max(-5200,Math.min(5200,offset));if(!window.BazarCloud?.saveViewPreference("shoppingWeekOffset",data.shoppingWeekOffset))save();shopping()};
 function coursesWeekCaption(){return fmt(coursesWeek(),{day:'numeric',month:'short',year:'numeric'})+' — '+fmt(add(coursesWeek(),6),{day:'numeric',month:'short',year:'numeric'})}
 const shoppingBeforeArrows=shopping;
 shopping=function(){shoppingBeforeArrows();$('#main .courses-week-tabs')?.remove();const nav=document.createElement('div');nav.className='courses-arrow-nav';nav.innerHTML='<button type="button" id="coursesWeekPrevious" aria-label="Semaine précédente">‹</button><span>'+esc(coursesWeekCaption())+'</span><button type="button" id="coursesWeekNext" aria-label="Semaine suivante">›</button>';$('#main .toolbar')?.after(nav);$('#coursesWeekPrevious').onclick=()=>selectCoursesWeek((data.shoppingWeekOffset||0)-1);$('#coursesWeekNext').onclick=()=>selectCoursesWeek((data.shoppingWeekOffset||0)+1);addMenuResizeHandles()};
@@ -36,4 +36,4 @@ const notebooksBeforeResize=notebooks;
 notebooks=function(){notebooksBeforeResize();addMenuResizeHandles()};
 const renderBeforeEventsSizing=render;
 render=function(){renderBeforeEventsSizing();addMenuResizeHandles();if(page==='À table !')renderCalendarEvents()};
-render();
+renderAfterBoot();

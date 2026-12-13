@@ -12,13 +12,15 @@ SOURCES = set(re.findall(r"assets/[^\"']+\.(?:png|jpe?g)", (ROOT / "theme.js").r
 SOURCES.add("assets/Fond texturé Beige.png")
 
 
-def optimize(source):
+def optimize(source, size=None):
     with Image.open(source) as image:
         if image.mode not in ("RGB", "RGBA", "P", "L", "LA") or image.is_animated:
             return None
         if not image.info.get("icc_profile") and any(key in image.info for key in ("gamma", "chromaticity")):
             return None
         pixels = image.convert("RGBA")
+        if size:
+            pixels = pixels.resize(size, Image.Resampling.LANCZOS)
         output = BytesIO()
         pixels.save(output, "WEBP", lossless=True, exact=True, method=5,
                     icc_profile=image.info.get("icc_profile", b""), exif=image.info.get("exif", b""))
@@ -31,7 +33,7 @@ def optimize(source):
 if __name__ == "__main__":
     import json
 
-    variants = {}
+    variants, mobile = {}, {}
     for name in sorted(SOURCES):
         source = ROOT / name
         if not source.is_file():
@@ -43,7 +45,23 @@ if __name__ == "__main__":
         variant.write_bytes(data)
         variants[name] = variant.relative_to(ROOT).as_posix() + "?v=" + sha256(data).hexdigest()[:12]
         print(f"{source.name}: {source.stat().st_size} -> {len(data)}")
-    manifest = ("window.BAZAR_SEASONAL_VARIANTS=" + json.dumps(variants, ensure_ascii=False) + ";\n").encode("utf-8")
+        with Image.open(source) as image:
+            width, height = image.size
+        sizes = [(w, height) for w in (800, 1100) if w < width] if "Fond texturé" in name else [
+            (round(width * scale), round(height * scale)) for scale in (.72, .96)
+        ]
+        smaller = []
+        for w, h in sizes:
+            reduced = optimize(source, (w, h))
+            if reduced is None or len(reduced) >= len(data):
+                continue
+            image = source.with_name(f"{source.stem}-{w}x{h}.webp")
+            image.write_bytes(reduced)
+            smaller.append([w, h, image.relative_to(ROOT).as_posix() + "?v=" + sha256(reduced).hexdigest()[:12]])
+        if smaller:
+            mobile[name] = [width, height, smaller]
+    manifest = ("window.BAZAR_SEASONAL_VARIANTS=" + json.dumps(variants, ensure_ascii=False) + ";\n" +
+                "window.BAZAR_SEASONAL_MOBILE=" + json.dumps(mobile, ensure_ascii=False) + ";\n").encode("utf-8")
     (ROOT / "assets/seasonal-variants.js").write_bytes(manifest)
     index = ROOT / "index.html"
     revision = sha256(manifest).hexdigest()[:12]

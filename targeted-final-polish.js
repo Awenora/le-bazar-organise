@@ -22,4 +22,4 @@ const shoppingBeforeUndo=shopping;
 shopping=function(){shoppingBeforeUndo();const picker=$('#coursesStoreView');if(picker){const parent=picker.parentElement;if(parent){Array.from(parent.childNodes).filter(n=>n.nodeType===3).forEach(n=>n.remove());parent.classList.add('courses-only-picker')}picker.setAttribute('aria-label','Magasin des courses');const width=$('#main .courses-title')?.getBoundingClientRect().width;if(width)picker.style.width=Math.round(width)+'px'}const toolbar=$('#main .toolbar');const undo=document.createElement('button');undo.type='button';undo.className='courses-undo';undo.textContent='↶ Annuler';undo.title='Annuler la dernière action des courses';undo.onclick=undoCoursesAction;toolbar?.appendChild(undo);const restore=document.createElement('button');restore.type='button';restore.className='courses-recover';restore.textContent='À racheter';restore.title='Retrouver un ingrédient marqué déjà disponible';restore.onclick=recoverAvailableIngredients;toolbar?.appendChild(restore)};
 const renderBeforeFinalPolish=render;
 render=function(){renderBeforeFinalPolish();cleanRecipeSearch();categoryActionMenus()};
-render();
+renderAfterBoot();

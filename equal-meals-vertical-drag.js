@@ -19,9 +19,9 @@ shopping=function(){shoppingBeforeSmallStock();document.querySelectorAll('[data-
 /* Retours silencieux après les actions réussies ; conserver les erreurs utiles. */
 const toastBeforeQuietActions=toast;
 toast=function(message){if(/ajouté|ajoutée|enregistré|enregistrée|supprimé|supprimée|déplacé|déplacée|annulée|annulé|remis dans les courses|coché dans|mis à jour/i.test(String(message)))return;toastBeforeQuietActions(message)};
-render();
+renderAfterBoot();
 /* Un rayon reconnu qui contient des achats reste visible. */
 shoppingGroupNames=function(store,items){const occupied=items.map(familyOf);return [...new Set([...occupied,...(data.shoppingCategories?.[store]||[])])].filter(c=>occupied.includes(c)||!(data.hiddenShoppingCategories?.[store]||[]).includes(c)).sort((a,b)=>orderPosition(data.shoppingCategoryOrder?.[store],a)-orderPosition(data.shoppingCategoryOrder?.[store],b))};
 /* Réparer uniquement les classements devenus Sans catégorie et encore reconnaissables. */
 function repairUncategorizedIngredients(){let changed=false;for(const r of data.recipes)for(const text of r.ingredients){const key=ingredientKey(text);if(data.productFamilies?.[key]!=='Sans catégorie')continue;const former=data.productFamilies[key];delete data.productFamilies[key];const family=automaticShoppingFamily({key,text});if(family&&family!=='Sans catégorie'&&family!=='Autres'){data.productFamilies[key]=family;changed=true}else data.productFamilies[key]=former}if(changed)save()}
-repairUncategorizedIngredients();render();
+repairUncategorizedIngredients();renderAfterBoot();

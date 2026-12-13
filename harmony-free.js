@@ -36,4 +36,4 @@ render=function(){renderBeforeHarmony();categoryActionMenus();if(page==='Courses
 const bindBeforeHarmony=bindOpen;
 bindOpen=function(el){bindBeforeHarmony(el);categoryActionMenus()};
 window.addEventListener('resize',()=>{if(page==='Courses')placeFreeCourses()});
-render();
+renderAfterBoot();

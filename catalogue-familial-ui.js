@@ -145,7 +145,7 @@ function controls(result){
 }
 shoppingCatalogDialog=function(...args){return controls(before.apply(this,args));};
 familyCatalogDialog=function(...args){return controls(beforeStock.apply(this,args));};
-document.addEventListener('bazar:ready',async()=>{
+async function reconcileOnReady(){
  if(!window.BazarCloud||visualEditSession||window.BazarCloud.engine.state.conflicts.length)return;
  if((data.shoppingCatalog||[]).some(model.selectable)){
   const reconciliation=window.BazarCatalogueReconciliation;
@@ -167,5 +167,10 @@ document.addEventListener('bazar:ready',async()=>{
   if(window.BazarCloud.engine.state.conflicts.length||visualEditSession||data.familyShopping?.imports?.[model.bridgeVersion])return;
   if(familyCommit(()=>model.integrate(data,rows),false)){familyShop.invalidateProductReadCache();if(!document.querySelector('#dialog')?.open)render();}
  }catch(error){console.warn('Catalogue familial : '+error.message);}
+}
+document.addEventListener('bazar:ready',()=>{
+ if(!window.BAZAR_PHONE){reconcileOnReady();return;}
+ if(typeof requestIdleCallback==='function')requestIdleCallback(reconcileOnReady,{timeout:1500});
+ else setTimeout(reconcileOnReady,100);
 });
 })();

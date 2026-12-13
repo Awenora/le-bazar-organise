@@ -4,6 +4,12 @@ export function createBackend(client,household,{writes=false}={}){
   async function query(value){const {data,error}=await value;if(error)throw Error(error.message||'Accès familial indisponible.');return data;}
   async function head(){const r=await query(table('family_records').select('revision').eq('household_id',household).order('revision',{ascending:false}).limit(1));return Number(r[0]?.revision||0);}
   async function all(name,columns,order){let out=[];for(let start=0;;){const page=await query(table(name).select(columns).eq('household_id',household).order(order).range(start,start+999));if(!page.length)return out;out.push(...page);start+=page.length;}}
+  function verifyLibrary(rows){
+    if(!rows.some(row=>!row.deleted&&row.path.length===1&&row.path[0]==='recipes')){
+      throw Error('Bibliothèque familiale inaccessible. Les données locales restent conservées.');
+    }
+    return rows;
+  }
   return {
     seed(rows){
       // Seed only the last confirmed server rows, never queued local changes.
@@ -24,13 +30,13 @@ export function createBackend(client,household,{writes=false}={}){
         if(log.length&&Number(log.at(-1).revision)===current){
           const next=new Map(cachedRows.map(r=>[JSON.stringify(r.path),r]));
           for(const r of log)next.set(JSON.stringify(r.path),{path:r.path,payload:r.after_payload,revision:r.revision,deleted:r.after_deleted});
-          cachedRows=[...next.values()];cachedRevision=current;return structuredClone(cachedRows);
+          cachedRows=verifyLibrary([...next.values()]);cachedRevision=current;return structuredClone(cachedRows);
         }
       }
       // A first load or unavailable journal needs a stable complete snapshot.
       for(let n=0;n<4;n++){
         const before=n===0?current:await head(),rows=await all('family_records','path,payload,revision,deleted','path'),after=await head();
-        if(before===after){cachedRows=rows;cachedRevision=after;return structuredClone(rows);}
+        if(before===after){cachedRows=verifyLibrary(rows);cachedRevision=after;return structuredClone(rows);}
       }
       throw Error('Des modifications arrivent : lecture différée, cache local conservé.');
     },

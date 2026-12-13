@@ -10,15 +10,18 @@ export class CloudEngine {
     const raw=storage.getItem(storageKey);this.state=raw?JSON.parse(raw):null;
   }
   persist(next){this.storage.setItem(this.storageKey,JSON.stringify(next));this.state=next;}
-  initialize(rows,legacy={}){
+  initialize(rows,legacy={},prepare=state=>state,{deferDownloadCache=false}={}){
     if(this.state)return;
     if(!rows.length)throw Error('Bibliothèque familiale absente : aucun amorçage automatique autorisé.');
     const local={};for(const k of LOCAL_KEYS)if(Object.hasOwn(legacy,k))local[k]=clone(legacy[k]);
     if(legacy.inventory?.layout)local.inventory={layout:clone(legacy.inventory.layout)};
     const comparable=m=>[...m].sort(([a],[b])=>a<b?-1:a>b?1:0);
     const divergent=Array.isArray(legacy.recipes)&&!equal(comparable(flatten(legacy)),comparable(cells(rows)));
-    this.persist({version:1,rows:clone(rows),want:array(cells(rows)),local,attempt:null,conflicts:[],incoming:null,
+    const next=prepare({version:1,rows:clone(rows),want:array(cells(rows)),local,attempt:null,conflicts:[],incoming:null,
       startupDivergence:divergent,drafts:divergent?[{time:new Date().toISOString(),data:clone(legacy),reason:'pre-cloud-local-data'}]:[]});
+    // Only a new server copy can be cached later. Every local edit still persists before returning.
+    if(deferDownloadCache&&!Object.keys(legacy).length)this.state=next;
+    else this.persist(next);
   }
   shared(view){
     const value=clone(view),base=inflate(cells(this.state.rows));

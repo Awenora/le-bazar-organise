@@ -18,4 +18,4 @@ openRecipe=function(id){openRecipeBeforeReady(id);const r=recipe(id),list=$('#di
 let lastRepairsPage=page;
 const renderBeforeRepairs=render;
 render=function(){if(page==='Courses'&&lastRepairsPage!=='Courses'&&window.innerWidth>700)coursesLayout().store='all';lastRepairsPage=page;renderBeforeRepairs();document.querySelectorAll('[data-page="Réserves"]').forEach(b=>b.textContent='Stock');if(page==='Réserves'){const heading=$('#main h2');if(heading?.textContent==='Réserves')heading.textContent='Stock'}decorateRecipeOrder()};
-render();
+renderAfterBoot();

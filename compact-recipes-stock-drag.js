@@ -27,4 +27,4 @@ const shoppingBeforeRemoveRecover=shopping;
 shopping=function(){shoppingBeforeRemoveRecover();$('#main .courses-recover')?.remove()};
 const renderBeforeCompactControls=render;
 render=function(){renderBeforeCompactControls();if(page==='Recettes')finishMainRecipeControls();if(page==='Réserves')bindStockBlockDrag()};
-render();
+renderAfterBoot();

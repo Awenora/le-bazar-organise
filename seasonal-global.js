@@ -7,10 +7,11 @@ applyGlobalTheme=function(){
  const key=seasonalMonthKey(month),config=window.BAZAR_THEME||{},url=config.months?.[month.getMonth()+1];
  document.body.classList.add('image-month','seasonal-site');
  document.body.classList.toggle('october-view',month.getMonth()===9);
- if(data.selectedCalendarMonth!==key){data.selectedCalendarMonth=key;save()}
+ if(data.selectedCalendarMonth!==key){data.selectedCalendarMonth=key;if(!window.BazarCloud?.saveViewPreference("selectedCalendarMonth",key))save()}
  if(seasonalCurrentRequest===key)return;
  seasonalCurrentRequest=key;
  applySeasonalBackground(null,key);
+ if(window.BAZAR_PHONE&&url&&typeof applyJuneDecoration==='function')return;
  (async()=>{
   const optimized=seasonalAsset(url),fallback=seasonalAsset(config.fallback?.image);
   const image=await loadSeasonalImage(optimized)?optimized:
@@ -21,4 +22,4 @@ applyGlobalTheme=function(){
 if(typeof data.selectedCalendarMonth==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(data.selectedCalendarMonth)){const [year,number]=data.selectedCalendarMonth.split('-').map(Number);if(year>=1900&&year<=2200)month=new Date(year,number-1,1)}
 const beforeSeasonalRender=render;let seasonalDataReference=data;
 render=function(){if(data!==seasonalDataReference){seasonalDataReference=data;const remembered=data.selectedCalendarMonth;if(typeof remembered==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(remembered)){const [y,m]=remembered.split('-').map(Number);if(y>=1900&&y<=2200)month=new Date(y,m-1,1)}}beforeSeasonalRender()};
-render();
+renderAfterBoot();
