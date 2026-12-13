@@ -8,7 +8,7 @@ from PIL import Image
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCES = set(re.findall(r"assets/[^\"']+\.png", (ROOT / "theme.js").read_text(encoding="utf-8")))
+SOURCES = set(re.findall(r"assets/[^\"']+\.(?:png|jpe?g)", (ROOT / "theme.js").read_text(encoding="utf-8"), re.IGNORECASE))
 SOURCES.add("assets/Fond texturé Beige.png")
 
 
@@ -16,13 +16,15 @@ def optimize(source):
     with Image.open(source) as image:
         if image.mode not in ("RGB", "RGBA", "P", "L", "LA") or image.is_animated:
             return None
+        if not image.info.get("icc_profile") and any(key in image.info for key in ("gamma", "chromaticity")):
+            return None
         pixels = image.convert("RGBA")
         output = BytesIO()
         pixels.save(output, "WEBP", lossless=True, exact=True, method=5,
                     icc_profile=image.info.get("icc_profile", b""), exif=image.info.get("exif", b""))
         with Image.open(output) as copy:
             if pixels.size != copy.size or pixels.tobytes() != copy.convert("RGBA").tobytes():
-                raise ValueError(f"Different pixels: {source}")
+                return None
         return output.getvalue()
 
 
