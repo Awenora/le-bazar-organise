@@ -22,7 +22,7 @@ function profiles(){let select=$('#profile');select.focus?.();toast('Choisis ton
 function alignHeaderWithCalendar(){if(typeof requestAnimationFrame!=='function')return;requestAnimationFrame(()=>{const calendar=$('#calendar'),brand=document.querySelector('header .brand'),header=document.querySelector('header'),tools=$('#plannerTools');if(!calendar?.getClientRects().length||!brand?.getBoundingClientRect||!header?.getBoundingClientRect)return;const rect=calendar.getBoundingClientRect(),head=header.getBoundingClientRect(),thursday=calendar.querySelector?.('.weekday:nth-child(4)')?.getBoundingClientRect(),titleWidth=brand.getBoundingClientRect().width,center=thursday?thursday.left+thursday.width/2:rect.left+rect.width/2;document.body.style.setProperty('--calendar-left',rect.left+'px');document.body.style.setProperty('--calendar-center',(center-head.left)+'px');document.body.style.setProperty('--calendar-width',rect.width+'px');const ideas=$('#parkingZone');if(ideas?.getBoundingClientRect)document.body.style.setProperty('--ideas-top',ideas.getBoundingClientRect().top+'px');if(tools?.getBoundingClientRect)document.body.style.setProperty('--ideas-offset',(rect.left-tools.getBoundingClientRect().left)+'px');document.body.style.setProperty('--nav-space',Math.max(60,center-titleWidth/2-rect.left-14)+'px');document.body.style.setProperty('--header-top',head.top+'px')})}
 if(typeof window.addEventListener==='function')window.addEventListener('resize',alignHeaderWithCalendar);
 
-function applyGlobalTheme(){const bg=window.BAZAR_THEME?.months?.[month.getMonth()+1];document.body.style.backgroundImage=bg?'url('+JSON.stringify(bg)+')':'none';document.body.classList.toggle('image-month',!!bg);document.body.classList.toggle('october-view',month.getMonth()===9)}
+function applyGlobalTheme(){const bg=seasonalAsset(window.BAZAR_THEME?.months?.[month.getMonth()+1]);document.body.style.backgroundImage=bg?'url('+JSON.stringify(bg)+')':'none';document.body.classList.toggle('image-month',!!bg);document.body.classList.toggle('october-view',month.getMonth()===9)}
 function render(){applyGlobalTheme();document.body.classList.toggle('planning-view',page==='À table !'); $('#globalNav').innerHTML=['À table !','Recettes','Courses','Réserves','Catalogue','Carnets'].map(n=>`<button class="${page===n?'active':''}" data-page="${n}" ${page===n?'aria-current="page"':''}>${n==='À table !'?'À TABLE !':n}</button>`).join('');$('#profile').innerHTML='<option value="">Choisir mon profil</option>'+people.map(([id,a])=>'<option value="'+esc(id)+'" '+(data.profile===id?'selected':'')+'>'+a+' '+esc(displayName(id))+'</option>').join('');document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{if(b.dataset.page==='Historique'){historyPicker();return}page=b.dataset.page;query='';filter='Toutes';render()});if(page==='À table !')planning();else if(page==='Recettes')catalogPage();else if(page==='Carnets')notebooks();else if(page==='Courses')shopping();else if(page==='Réserves')reserves();else if(page==='Catalogue')window.BazarCataloguePage?.render();else placeholder();}
 const phoneAppearanceLocked = new URLSearchParams(location.search).get('affichage') === 'telephone'
   || navigator.userAgentData?.mobile === true
@@ -156,8 +156,36 @@ function shopping(){let items=shoppingItems();const stores=shoppingStores;$('#ma
 function reserves(){renderEditableReserves()}
 
 function feedback(k,s){if(!data.profile)return profiles();let id=k+'|'+s,f=data.feedback[id]??={likes:[],comments:[]},r=recipe(data.plans[k][s].recipeId);modal(`<h2>${esc(r.name)}</h2><p>Ton avis sur ce repas</p><button id="like" class="${f.likes.includes(data.profile)?'liked':''}">♥ ${f.likes.includes(data.profile)?'Retirer mon like':'J’aime ce repas'} · ${f.likes.length}</button><p class="muted">${esc(f.likes.map(displayName).join(', ')||'Pas encore de likes')}</p><h3>Commentaires</h3>${f.comments.map(c=>`<p><strong>${esc(displayName(c.person))}</strong> : ${esc(c.text)}</p>`).join('')||'<p class="muted">Le premier mot est à vous.</p>'}<form id="commentform"><label class="field">Ton commentaire<textarea id="comment" required maxlength="1000"></textarea></label><button class="primary">Publier mon commentaire</button></form><p class="muted">Les cœurs permettent de connaître les goûts de chacun.</p>`);$('#like').onclick=()=>{f.likes=f.likes.includes(data.profile)?f.likes.filter(n=>n!==data.profile):[...f.likes,data.profile];save();render();feedback(k,s)};$('#commentform').onsubmit=e=>{e.preventDefault();let t=$('#comment').value.trim();if(!t)return;f.comments.push({person:data.profile,text:t,date:new Date().toISOString()});save();feedback(k,s)}}
-function bindRecipeImages(root){root.querySelectorAll('img[data-recipe-image]').forEach(img=>{img.onerror=()=>{img.onerror=null;img.src=RECIPE_PLACEHOLDER;img.alt=''};if(img.complete&&img.naturalWidth===0)img.onerror()})}
-function cards(list){return list.map(r=>`<article class="card" draggable="true" data-drag="${r.id}"><img src="${esc(r.photo)}" alt="" data-recipe-image><button type="button" class="remove-cross card-remove" data-remove-recipe="${r.id}" aria-label="Retirer ${esc(r.name)}" title="Retirer cette recette">×</button><section><h3>${esc(r.name)}</h3><span class="muted">${esc(r.categories.join(' · '))}</span><div class="actions"><button class="tiny" data-open="${r.id}">Voir la recette</button></div></section></article>`).join('')||'<p>Aucune recette pour cette recherche.</p>'}
+function loadRecipePreview(img){
+ const source=img.dataset.recipePreview;
+ if(!source)return;
+ delete img.dataset.recipePreview;
+ const media=window.BazarCloud?.media;
+ if(!media){img.src=source;return;}
+ media.url(source).catch(()=>source).then(url=>{if(img.isConnected)img.src=url;});
+}
+const pendingRecipePreviews=new Set();
+const recipePreviewObserver=typeof IntersectionObserver==='function'?new IntersectionObserver((entries,observer)=>{
+ for(const {target,isIntersecting} of entries)if(isIntersecting||!target.isConnected){
+  observer.unobserve(target);
+  pendingRecipePreviews.delete(target);
+  if(target.isConnected)loadRecipePreview(target);
+ }
+},{rootMargin:'250px'}):null;
+function bindRecipeImages(root){
+ for(const img of pendingRecipePreviews)if(!img.isConnected){
+  recipePreviewObserver.unobserve(img);
+  pendingRecipePreviews.delete(img);
+ }
+ root.querySelectorAll('img[data-recipe-image]').forEach(img=>{
+ img.onerror=()=>{img.onerror=null;img.src=RECIPE_PLACEHOLDER;img.alt=''};
+ if(img.dataset.recipePreview){
+  if(recipePreviewObserver){pendingRecipePreviews.add(img);recipePreviewObserver.observe(img);}
+  else loadRecipePreview(img);
+ }else if(img.complete&&img.naturalWidth===0)img.onerror();
+ });
+}
+function cards(list){return list.map(r=>`<article class="card" draggable="true" data-drag="${r.id}"><img loading="lazy" decoding="async" data-recipe-preview="${esc(r.photo)}" alt="" data-recipe-image><button type="button" class="remove-cross card-remove" data-remove-recipe="${r.id}" aria-label="Retirer ${esc(r.name)}" title="Retirer cette recette">×</button><section><h3>${esc(r.name)}</h3><span class="muted">${esc(r.categories.join(' · '))}</span><div class="actions"><button class="tiny" data-open="${r.id}">Voir la recette</button></div></section></article>`).join('')||'<p>Aucune recette pour cette recherche.</p>'}
 function bindOpen(el){bindRecipeImages(el);el.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openRecipe(b.dataset.open));el.querySelectorAll('[data-drag]').forEach(c=>c.ondragstart=e=>e.dataTransfer.setData('text/plain',c.dataset.drag))}
 function catalogPage(){ $('#main').innerHTML='<section class="panel"><div class="catalog-heading"><h2>Nos recettes</h2><button type="button" class="add-recipe-button" id="addRecipe">＋ Ajouter une recette</button><button id="categories">Gérer les catégories</button></div><div id="catalog"></div></section>';catalog($('#catalog'));$('#addRecipe').onclick=()=>addRecipeDialog();$('#categories').onclick=categories}
 let sideNotebook='';

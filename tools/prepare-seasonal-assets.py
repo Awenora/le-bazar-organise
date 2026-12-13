@@ -1,0 +1,46 @@
+"""Prepare pixel-identical background images for the static Pages build."""
+from io import BytesIO
+from pathlib import Path
+import re
+
+from PIL import Image
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCES = set(re.findall(r"assets/[^\"']+\.png", (ROOT / "theme.js").read_text(encoding="utf-8")))
+SOURCES.add("assets/Fond texturé Beige.png")
+
+
+def optimize(source):
+    with Image.open(source) as image:
+        if image.mode not in ("RGB", "RGBA", "P", "L", "LA") or image.is_animated:
+            return None
+        pixels = image.convert("RGBA")
+        output = BytesIO()
+        pixels.save(output, "WEBP", lossless=True, exact=True, method=5,
+                    icc_profile=image.info.get("icc_profile", b""), exif=image.info.get("exif", b""))
+        with Image.open(output) as copy:
+            if pixels.size != copy.size or pixels.tobytes() != copy.convert("RGBA").tobytes():
+                raise ValueError(f"Different pixels: {source}")
+        return output.getvalue()
+
+
+if __name__ == "__main__":
+    import json
+
+    variants = {}
+    for name in sorted(SOURCES):
+        source = ROOT / name
+        if not source.is_file():
+            continue
+        data = optimize(source)
+        if data is None or len(data) >= source.stat().st_size:
+            continue
+        variant = source.with_suffix(".webp")
+        variant.write_bytes(data)
+        variants[name] = variant.relative_to(ROOT).as_posix()
+        print(f"{source.name}: {source.stat().st_size} -> {len(data)}")
+    (ROOT / "assets/seasonal-variants.js").write_text(
+        "window.BAZAR_SEASONAL_VARIANTS=" + json.dumps(variants, ensure_ascii=False) + ";\n",
+        encoding="utf-8",
+    )

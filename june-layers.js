@@ -10,8 +10,16 @@ const juneCleanBefore=cleanVisualPreferences;
 cleanVisualPreferences=function(raw){const out=juneCleanBefore(raw);if(raw?.juneDecoration)out.juneDecoration=cleanSeasonalDecorationModes(raw.juneDecoration);if(raw?.seasonalDecorations){out.seasonalDecorations={};for(let n=1;n<=12;n++)if(raw.seasonalDecorations[n])out.seasonalDecorations[n]=cleanSeasonalDecorationModes(raw.seasonalDecorations[n]);}return out;};
 function applyJuneDecoration(){
  const n=month.getMonth()+1,url=window.BAZAR_THEME?.months?.[n];if(!url)return;
- if(!seasonalDecorationImages.has(url)){const image=new Image();seasonalDecorationImages.set(url,image);image.onload=()=>{seasonalDecorationRatios[n]=image.naturalWidth/image.naturalHeight;if(month.getMonth()+1===n)applyJuneDecoration();};image.src=url;}
- const p=juneDecorationSettings(),texture='url("assets/Fond texturé Beige.png")',decor='url('+JSON.stringify(url)+')',width=innerHeight*seasonalDecorationRatios[n]*p.width/100;
+ if(!seasonalDecorationImages.has(url)){
+  const image=new Image(),variant=seasonalAsset(url);seasonalDecorationImages.set(url,image);
+  image.onload=()=>{seasonalDecorationRatios[n]=image.naturalWidth/image.naturalHeight;if(month.getMonth()+1===n)applyJuneDecoration();};
+  if(variant!==url)image.onerror=()=>{image.onerror=null;image.src=url;if(month.getMonth()+1===n)applyJuneDecoration();};
+  image.src=variant;
+ }
+ const p=juneDecorationSettings(),original='assets/Fond texturé Beige.png',optimized=seasonalAsset(original);
+ const textureOptions='image-set(url('+JSON.stringify(optimized)+') type("image/webp"), url('+JSON.stringify(original)+') type("image/png"))';
+ const texture=optimized!==original&&CSS.supports('background-image',textureOptions)?textureOptions:'url('+JSON.stringify(original)+')';
+ const decor='url('+JSON.stringify(seasonalDecorationImages.get(url).src)+')',width=innerHeight*seasonalDecorationRatios[n]*p.width/100;
  Object.assign(document.body.style,{backgroundImage:p.hidden?texture:decor+','+texture,backgroundSize:p.hidden?'100vw 100dvh':width+'px '+p.height+'dvh,100vw 100dvh',backgroundPosition:p.hidden?'center center':'calc(0% + '+p.x+'px) calc(50% + '+p.y+'px),center center',backgroundRepeat:'no-repeat',backgroundAttachment:'fixed'});
 }
 const juneSeasonBefore=applySeasonalBackground;

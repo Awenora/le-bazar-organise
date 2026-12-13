@@ -8,3 +8,4 @@ window.BAZAR_THEME={
  /* Le cadrage d'octobre validé est conservé. */
  monthSettings:{10:{size:'100vw 100dvh',position:'center center'}}
 };
+function seasonalAsset(source){return window.BAZAR_SEASONAL_VARIANTS?.[source]||source;}
