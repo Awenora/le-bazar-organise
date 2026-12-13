@@ -1,6 +1,98 @@
 /* The existing catalogue dialog remains the entry point. */
 (function(){
 'use strict';
+window.catalogueProductInput=function(input,{query=()=>input.value,choose=product=>{input.value=product.name;}}={}){
+ const list=document.createElement('div');
+ list.className='catalogue-suggestions';list.id='catalogue-suggestions-'+input.id+'-'+crypto.randomUUID();
+ list.hidden=true;list.setAttribute('role','listbox');
+ input.after(list);input.autocomplete='off';
+ input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-controls',list.id);
+ input.setAttribute('aria-expanded','false');
+ let items=[],highlight=-1,selected=null;
+ function close(){
+  list.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');
+ }
+ function pick(index){
+  const product=items[index];if(!product)return;
+  close();choose(product);selected={id:product.id,value:input.value};
+ }
+ function position(){
+  if(list.hidden)return;
+  const rect=input.getBoundingClientRect(),viewport=window.visualViewport;
+  const bottom=viewport?viewport.offsetTop+viewport.height:window.innerHeight;
+  const below=bottom-rect.bottom,above=rect.top-(viewport?.offsetTop||0),up=below<160&&above>below;
+  Object.assign(list.style,{left:rect.left+'px',width:rect.width+'px',
+   top:up?'auto':rect.bottom+'px',bottom:up?(window.innerHeight-rect.top)+'px':'auto',maxHeight:Math.max(72,Math.min(224,up?above:below)-6)+'px'});
+ }
+ function draw(){
+  if(input.readOnly||input.disabled||visualEditSession){close();return;}
+  items=model.suggestions(data,query());highlight=-1;
+  const counts=new Map();for(const product of items)counts.set(model.key(product.name),(counts.get(model.key(product.name))||0)+1);
+  list.replaceChildren(...items.map((p,i)=>{
+   const option=document.createElement('div');option.id=list.id+'-'+i;option.dataset.index=i;
+   option.setAttribute('role','option');option.setAttribute('aria-selected','false');
+   option.textContent=p.name;
+   if(counts.get(model.key(p.name))>1){
+    const details=document.createElement('small');details.textContent=[p.store,p.brand,p.purchaseFormat].filter(Boolean).join(' · ');option.append(details);
+   }
+   return option;
+  }));
+  if(!items.length){close();return;}
+  list.hidden=false;input.setAttribute('aria-expanded','true');input.removeAttribute('aria-activedescendant');position();
+ }
+ input.addEventListener('input',event=>{selected=null;if(!event.isComposing)draw();});
+ input.addEventListener('compositionend',draw);input.addEventListener('blur',close);
+ list.addEventListener('pointerdown',event=>{if(event.target.closest('[data-index]'))event.preventDefault();});
+ list.addEventListener('click',event=>{const option=event.target.closest('[data-index]');if(option)pick(Number(option.dataset.index));});
+ input.addEventListener('keydown',event=>{
+  if(event.isComposing||list.hidden)return;
+  if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();return;}
+  if(event.key==='Enter'&&highlight>=0){event.preventDefault();pick(highlight);return;}
+  if(!['ArrowDown','ArrowUp'].includes(event.key))return;
+  event.preventDefault();
+  highlight=highlight<0?(event.key==='ArrowDown'?0:items.length-1):(highlight+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;
+  [...list.children].forEach((option,i)=>option.setAttribute('aria-selected',String(i===highlight)));
+  input.setAttribute('aria-activedescendant',list.children[highlight].id);
+  list.children[highlight].scrollIntoView({block:'nearest'});
+ });
+ const dialog=input.closest('dialog');
+ dialog?.addEventListener('scroll',position,{capture:true});
+ dialog?.addEventListener('close',()=>{close();dialog.removeEventListener('scroll',position,true);},{once:true});
+ return ()=>selected?.value===input.value?familyShop.officialReference(data,selected.id):null;
+};
+window.catalogueIngredientInput=function(input){
+ const choices=new Map(),measures=window.BazarRecipeMeasures;
+ const nameOf=text=>model.key(measures.parseIngredient(text).head);
+ function ingredient(){
+  const cursor=input.selectionEnd,start=cursor?input.value.lastIndexOf('\n',cursor-1)+1:0;
+  const next=input.value.indexOf('\n',cursor),lineEnd=next<0?input.value.length:next;
+  if(cursor!==lineEnd)return {name:''};
+  const line=input.value.slice(start,lineEnd),name=measures.parseIngredient(line).head;
+  const at=line.lastIndexOf(name);
+  return at<0?{name:''}:{name,start:start+at,end:start+at+name.length,lineStart:start,lineEnd};
+ }
+ catalogueProductInput(input,{query:()=>ingredient().name,choose:product=>{
+  const {name,start,end,lineStart,lineEnd}=ingredient();if(!name)return;
+  input.setRangeText(product.name,start,end,'end');
+  choices.set(input.value.slice(lineStart,lineEnd+product.name.length-(end-start)).trim(),product.id);
+ }});
+ return (recipeId,lines,previous=[])=>{
+  const rules=data.ingredientReplacements?.recipes?.[recipeId]||{},selected=new Map();
+  function add(text,id){
+   const name=nameOf(text);if(!selected.has(name))selected.set(name,new Set());selected.get(name).add(id);
+  }
+  for(const text of previous){
+   const rule=rules[stockTools.key(text)];
+   if(rule?.kind==='association'&&rule.target?.type==='catalog'&&!rule.from&&!rule.to)add(text,rule.target.id);
+  }
+  for(const [text,id] of choices)add(text,id);
+  for(const text of lines){
+   const sameName=selected.get(nameOf(text));
+   const id=choices.get(text)||(!rules[stockTools.key(text)]&&sameName?.size===1?[...sameName][0]:null);
+   if(id&&familyShop.officialReference(data,id))ingredientReplacements.put(data,recipeId,text,'recipe',{kind:'association',target:{type:'catalog',id}},stockTools);
+  }
+ };
+};
 const before=shoppingCatalogDialog,beforeStock=familyCatalogDialog,model=window.BazarCatalogueFamille;
 let opening=0;
 function preview(rows){

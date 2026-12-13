@@ -437,6 +437,25 @@ test('une fiche manuelle incomplète est sélectionnable sans attirer une autre 
  assert.equal(family.routeFor(d,{catalogId:newCard.id},tools).store,'Lidl');
 });
 
+test('les suggestions excluent les archives et une sélection reste liée dans le Caddie et les recettes',()=>{
+ const d=base();
+ const card={...official,id:'lid',name:'Croques saumon',store:'Lidl',purchaseUnit:'Pièce'};
+ const other={...card,id:'int',store:'Intermarché'};
+ const historical={...card,id:'old',name:'Croquettes de saumon',catalogueSection:'historical'};
+ d.shoppingCatalog=[card,other,historical,{...card,id:'deleted',active:false}];
+ assert.deepEqual(catalogue.suggestions(d,'croq').map(p=>p.id),[card.id,other.id]);
+ const manual={oneOff:true,manual:true,key:'achat',name:card.name,catalogId:other.id,purchase:2};
+ d.shops={achat:'Lidl'};
+ assert.equal(checkout.productOf(d,manual),other);
+ assert.equal(family.routeFor(d,manual,tools).store,'Lidl');
+ assert.equal(checkout.productOf(d,{...manual,catalogId:undefined}),null);
+ const ingredient='2 pièces de Croques saumon';
+ associations.put(d,'r',ingredient,'recipe',{kind:'association',target:{type:'catalog',id:other.id}},tools);
+ other.name='Nouveau libellé';
+ const [need]=stock.apply(d,recipeRows(d,[ingredient]),week,tools);
+ assert.deepEqual([need.catalogId,need.purchaseDisplay.quantity,need.purchaseStore],[other.id,2,'Intermarché']);
+});
+
 test('le rapprochement automatique conserve les identifiants, les formats distincts et les comptages',()=>{
  const d=base(),restock={mode:'automatic',threshold:1,quantity:2,unit:'barquette'};
  const target={...official,id:'poulet',name:'Émincés de filet de poulet',aliases:'Émincés de poulet',store:'Lidl',purchaseFormat:'500 g',purchaseUnit:'Barquette'};

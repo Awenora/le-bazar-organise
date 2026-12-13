@@ -42,6 +42,14 @@ function stockMeasures(row){
 function selectable(p){
  return verified(p)&&(p.catalogueSection==='commercial'||manualReference(p));
 }
+function suggestions(data,query,limit=8){
+ const q=key(query);if(!q)return [];
+ return (data.shoppingCatalog||[]).filter(selectable).map(p=>{
+  const name=key(p.name);
+  const rank=name===q?0:name.startsWith(q)?1:aliases(p.aliases).some(a=>key(a).startsWith(q))?2:name.includes(q)?3:key(p.brand).includes(q)?4:Infinity;
+  return {p,rank};
+ }).filter(({rank})=>Number.isFinite(rank)).sort((a,b)=>a.rank-b.rank||a.p.name.localeCompare(b.p.name,'fr')).slice(0,limit).map(({p})=>p);
+}
 const officialFields=['name','brand','store','family','aliases','purchaseFormat','purchaseUnit','purchasePack','commercialReference','commercialUrl'];
 function prepareCommercialCatalogue(data,officialRows){
  const rows=new Map(officialRows.map(row=>[row.id,row]));
@@ -334,5 +342,5 @@ function setStockCount(row,quantity,product){
  if(details.purchaseFormat)row.format=details.purchaseFormat;
  if(details.purchasePack)row.packSize=structuredClone(details.purchasePack);
 }
-const api={selectable,prepareCommercialCatalogue,planActivation,applyActivation,plan,apply,packSize,reconciliation,reconcile,followup,integrate,bridgeVersion,excelRow,saveCard,productFields,sameStockPackage,conflictingStockMeasurement:row=>stockMeasures(row).size>1,commercialFields,verified,stockUnit,setStockCount,key};root.BazarCatalogueFamille=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={selectable,suggestions,prepareCommercialCatalogue,planActivation,applyActivation,plan,apply,packSize,reconciliation,reconcile,followup,integrate,bridgeVersion,excelRow,saveCard,productFields,sameStockPackage,conflictingStockMeasurement:row=>stockMeasures(row).size>1,commercialFields,verified,stockUnit,setStockCount,key};root.BazarCatalogueFamille=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

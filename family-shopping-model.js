@@ -206,7 +206,8 @@ function officialReference(d,id){
  return card;
 }
 function officialPurchase(d,item,tools=root.BazarStockTools){
- if(!item||item.oneOff||item.orphan||item.freshWithoutReference)return null;
+ if(!item||item.orphan||item.freshWithoutReference)return null;
+ if(item.oneOff)return officialReference(d,item.catalogId);
  if(item.replacementTarget?.startsWith('stock:')){
   const row=(d.inventory?.items||[]).find(r=>r.id===item.replacementTarget.slice(6));
   return row?officialStock(d,row):null;
@@ -236,8 +237,8 @@ function routeFor(d,item,tools=root.BazarStockTools,legacyKey=root.shoppingProdu
  const confirmedHabit=item.identity&&habit?.confirmed&&!item.oneOff?habit:null;
  const automaticRecipe=item.uses?.length&&!item.manual&&!hasIngredientChoice(d,item,tools);
  if(!automaticRecipe){
-  const store=pick([source?.store,item.routingStore,confirmedHabit?.store,d.shops?.[item.key],item.replacementStore,item.purchaseStore,item.orphan?item.store:undefined,unanimous(keys.map(k=>d.shops?.[k])),targetRoute?.store,habit?.store,product?.store,d.shops?.[catalogKey]]);
-  const family=pick([source?.family,confirmedHabit?.family,d.productFamilies?.[item.key],item.replacementFamily,item.purchaseFamily,item.orphan?item.family:undefined,unanimous(keys.map(k=>d.productFamilies?.[k])),targetRoute?.family,habit?.family,product?.family,d.productFamilies?.[catalogKey]]);
+  const store=pick([item.oneOff?d.shops?.[item.key]:undefined,source?.store,item.routingStore,confirmedHabit?.store,d.shops?.[item.key],item.replacementStore,item.purchaseStore,item.orphan?item.store:undefined,unanimous(keys.map(k=>d.shops?.[k])),targetRoute?.store,habit?.store,product?.store,d.shops?.[catalogKey]]);
+  const family=pick([item.oneOff?d.productFamilies?.[item.key]:undefined,source?.family,confirmedHabit?.family,d.productFamilies?.[item.key],item.replacementFamily,item.purchaseFamily,item.orphan?item.family:undefined,unanimous(keys.map(k=>d.productFamilies?.[k])),targetRoute?.family,habit?.family,product?.family,d.productFamilies?.[catalogKey]]);
   return {store:store||unanimous(learned().map(r=>r.store)),family:family||unanimous(learned().map(r=>r.family))};
  }
  const equivalents=matchingIngredientProducts(d,item,tools);

@@ -48,7 +48,7 @@ function collect(data,start,end,tools,asOf){
     const replacement=root.BazarIngredientReplacements?.apply(data,r.id,text,quantity,p.unit,tools,mealRule,
      Number.isFinite(inferredCount)?inferredCount*scale:null);
     const mapped=replacement&&!replacement.issue;
-    const actualText=mapped?replacement.quantity+' '+replacement.unit+' '+replacement.name:text;
+    const actualText=mapped?[replacement.quantity,replacement.unit,replacement.name].filter(value=>value!==null&&value!=='').join(' '):text;
     const actualKey=mapped?key+'::produit:'+replacement.targetKey:replacement?.issue?key+'::a-verifier:'+r.id:key;
     if(!rows.has(actualKey))rows.set(actualKey,{key:actualKey,baseKey:key,text:actualText,uses:[],...(!mapped&&counted!==null?{recipeMeasure:p}:{}),...(mapped?{replacementTarget:replacement.targetKey,replacementIdentityUnit:replacement.identityUnit,replacementName:replacement.name,replacementStockIds:replacement.stockIds,replacementPurchasePack:replacement.purchasePack,replacementPurchaseUnit:replacement.purchaseUnit,replacementPurchaseFormat:replacement.purchaseFormat,replacementBrand:replacement.brand,replacementStore:replacement.store,replacementFamily:replacement.family}:{}),...(replacement?.issue?{replacementIssue:replacement.issue}:{})});
     rows.get(actualKey).uses.push({date,slot,name:r.name,recipeId:r.id,portions,referencePortions:r.portions,text:actualText,originalText:text,purchaseCount:mapped?replacement.purchaseCount:null,quantity:mapped?replacement.quantity:quantity,unit:mapped?replacement.unit:p.unit,ingredientName:mapped?replacement.name:p.name});

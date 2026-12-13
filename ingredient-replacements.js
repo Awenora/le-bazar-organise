@@ -72,6 +72,10 @@ function ingredientReplacementDialog(recipeId,text,back,preferredTarget,mealCont
   $('#ingredientReplacementForm .replacement-routing').open=isNew;
   families();
  }
+ catalogueProductInput($('#replacementNewName'),{choose:product=>{
+  $('#replacementNewName').value=product.name;
+  $('#replacementProduct').value='catalog:'+product.id;select();$('#replacementProduct').focus();
+ }});
  $('#replacementProduct').onchange=select;$('#replacementStore').onchange=families;select();
  function finish(){if(!mealContext)render();if(back)back();else openRecipe(recipeId);}
  $('#replacementCancel').onclick=finish;

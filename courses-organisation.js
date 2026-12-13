@@ -98,9 +98,9 @@
  window.BazarCourseUI={classify,correct};
 
  shoppingIngredientDialog=function(store){
-  const remembered=Object.values(data.shoppingOccasionalProducts||{});
-  modal('<h2>Ajouter un article · '+esc(store)+'</h2><form id="courseOccasionalForm"><label class="field">Produit<input name="product" required maxlength="180" list="courseRememberedPurchases"></label><datalist id="courseRememberedPurchases">'+remembered.map(p=>option(p.name,p.store+' · '+p.family)).join('')+'</datalist><label class="field">Quantité<input name="quantity" type="number" min="0" step="any" required value="1"></label><label class="field">Magasin<select name="store">'+stores.map(s=>option(s)).join('')+'</select></label>'+rayonInput()+'<label><input type="checkbox" name="remember"> Garder ce produit en mémoire</label>'+actions('Ajouter')+'</form>');
+  modal('<h2>Ajouter un article · '+esc(store)+'</h2><form id="courseOccasionalForm"><label class="field">Produit<input name="product" required maxlength="180"></label><label class="field">Quantité<input name="quantity" type="number" min="0" step="any" required value="1"></label><label class="field">Magasin<select name="store">'+stores.map(s=>option(s)).join('')+'</select></label>'+rayonInput()+'<label><input type="checkbox" name="remember"> Garder ce produit en mémoire</label>'+actions('Ajouter')+'</form>');
   const form=$('#courseOccasionalForm');
+  const selectedProduct=catalogueProductInput(form.elements.product);
   form.elements.store.value=store;
   fillRayons(store);
   form.elements.store.onchange=()=>fillRayons(form.elements.store.value);
@@ -117,14 +117,16 @@
    const values=new FormData(form),name=String(values.get('product')).trim(),quantity=stockTools.amount(values.get('quantity')),destination=String(values.get('store')),rayon=String(values.get('family')).trim();
    applyAndClose(()=>{
     if(!name||quantity===null)throw Error('Indique le produit et sa quantité.');
-    const family=rayon?model.addFamily(data,destination,rayon):'Achats ponctuels';
+    const product=selectedProduct();
+    const family=rayon?model.addFamily(data,destination,rayon):product?.family||'Achats ponctuels';
     const key=familyShop.id('one-off'),wk=currentWeek();
-    data.manualShopping??=[];data.manualShopping.push({key,text:name,shoppingWeek:wk,oneOff:true});
+    data.manualShopping??=[];data.manualShopping.push({key,text:name,shoppingWeek:wk,oneOff:true,...(product?{catalogId:product.id}:{})});
     data.shops??={};data.shops[key]=destination;
     data.productFamilies??={};data.productFamilies[key]=family;
     const item=shoppingItems().find(i=>(i.sourceKeys||[i.key]).includes(key));
     if(!item)throw Error('L’article n’a pas pu être préparé.');
-    courseList.setQuantity(data,wk,item,quantity,stockTools,'article');
+    const unit=product?familyPurchaseUnit(product):'article';
+    courseList.setQuantity(data,wk,item,quantity,stockTools,unit);
     if(values.has('remember'))model.rememberOccasional(data,name,destination,family);
    });
   };
