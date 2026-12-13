@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {CloudEngine} from '../cloud/engine.mjs';
+import {applyCourseWeekSelection,courseWeekSelection,recoverCourseSelections} from '../cloud/course-selection-journal.mjs';
 import {flatten,inflate} from '../cloud/records.mjs';
 import {encodeCache,decodeCache} from '../cloud/cache-codec.mjs';
 const require=createRequire(import.meta.url);
@@ -27,6 +28,38 @@ const a=item('a','Poivron'),b=item('b','Gruyère');
 const stockRow={id:'a-stock',name:'Poivron',tableId:'table',unit:'pièce',quantity:1};
 const base=()=>({recipes:[],shoppingCatalog:[],inventory:{categories:[],items:[structuredClone(stockRow)]},familyShopping:{stockRooms:{tables:[{id:'table',locationId:'kitchen'}]}}});
 const picked={a:{stockId:'a-stock',quantity:2,unit:'pièce'}};
+
+test('des coches mobiles conservées sont récupérées une fois, sans écraser un changement de Stock',()=>{
+ const state=base(),following='2026-12-07';
+ const current={...a,coordinatedIds:['besoin-coordonne']};
+ const initial=courseWeekSelection(state,week);
+ checks.setChecked(state,week,current,true);
+ checks.setChecked(state,following,b,true);
+ const journal={
+  [week]:{before:initial,after:courseWeekSelection(state,week)},
+  [following]:{before:{},after:courseWeekSelection(state,following)}
+ };
+ let saved=null;
+ const storage={getItem:()=>saved,setItem:(_,value)=>{saved=value;}};
+ const remote=base();remote.inventory.items[0].quantity=5;
+ const rows=[...flatten(remote)].map(([key,payload])=>({path:JSON.parse(key),payload,revision:1,deleted:false}));
+ const engine=new CloudEngine({storage,remote:{},storageKey:'mobile'});
+ engine.initialize(rows);
+ recoverCourseSelections(engine,journal);
+ recoverCourseSelections(engine,journal);
+ const copy=new CloudEngine({storage,remote:{},storageKey:'mobile'}),view=copy.view();
+ assert.equal(view.inventory.items[0].quantity,5);
+ assert.deepEqual(checkout.pending(view,week,[current]),[current]);
+ assert.deepEqual(checkout.pending(view,following,[b]),[b]);
+ assert.equal(view.shoppingExcluded[week]['besoin-coordonne'].by,a.identity);
+ assert.equal(view.shoppingStockReceipts[week][a.identity].applied,false);
+ assert.equal(copy.state.actions.length,1);
+ const scratch={};
+ applyCourseWeekSelection(scratch,week,journal[week].after);
+ checks.setChecked(scratch,week,current,false);
+ assert.equal(journal[week].after.shoppingCaddie[a.identity],true);
+ assert.equal(scratch.shoppingExcluded[week]['besoin-coordonne'],undefined);
+});
 
 test('le cache accéléré conserve le format et les octets de la sauvegarde locale',()=>{
  const legacy='bazar-lzw-v1:'+String.fromCharCode(65,66,257,259,258);

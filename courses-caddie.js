@@ -99,6 +99,19 @@ function changeCourseCart(input,wk,item,onSettled,keepDisabled=false){
   return;
  }
  if(previous===desired)return;
+ // After midnight the normal save also processes the Restock change of day.
+ if(keepDisabled&&datekey(new Date())===datekey(today)&&window.BazarCloud?.saveCourseSelection){
+  if(BazarCloud.saveCourseSelection(wk,item,desired)){
+   input.closest('.courses-line')?.classList.toggle('is-in-cart',desired);
+   window.invalidatePhoneCourseWeeks?.();
+   onSettled(true);
+  }else{
+   input.checked=previous;
+   input.closest('.courses-line')?.classList.toggle('is-in-cart',previous);
+   toast('Impossible d’enregistrer la coche sur cet appareil.');
+  }
+  return;
+ }
  pendingCartChanges.add(key);
  input.disabled=true;
  const row=input.closest('.courses-line');
@@ -213,8 +226,13 @@ function updatePhoneCartSummary(wk,items,board){
   applySharedGroups();
  }
 }
+window.refreshMobileCartUndo=()=>{
+ const undo=page==='Courses'&&$('#listUndo');
+ if(undo&&(window.BazarCloud?.engine.state.actions||[]).length)undo.hidden=false;
+};
 
 function checkCourseListItem(input,wk,item,items){
+ if(phoneAppearanceLocked)courseLastInput=performance.now();
  const row=input.closest('.courses-line');
  changeCourseCart(input,wk,item,saved=>{
   if(input.isConnected)input.disabled=false;

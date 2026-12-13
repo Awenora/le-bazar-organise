@@ -88,6 +88,7 @@
   budgetRender=preservePosition(budgetRender);
   let appliedState;
   cloud.tryApply=()=>{
+    if(cloud.hasCourseSelection?.())return;
     if(busy())return;
     if(cloud.authRequired&&navigator.onLine&&!cloud.reconnecting){
       cloud.reconnecting=true;cloud.reconnect().then(()=>{cloud.authRequired=false;cloud.sync();}).finally(()=>cloud.reconnecting=false);return;
@@ -130,7 +131,7 @@
   // Stock already has a value-checked targeted undo. Courses historically
   // restores snapshots: refuse undo if a remote update changed that baseline.
   undoCoursesAction=function(){
-    try{if(!cloud.engine.undoCourses()){toast('Aucune action Courses de cette session à annuler.');return;}cloud.tryApply();cloud.sync();}
+    try{if(!cloud.flushCourseJournal()){toast('La dernière coche reste sauvegardée sur cet appareil.');return;}if(!cloud.engine.undoCourses()){toast('Aucune action Courses de cette session à annuler.');return;}cloud.tryApply();cloud.sync();}
     catch(error){toast(error.message);}
   };
   // Preserve manual restore, but keep object identity, version checks and a

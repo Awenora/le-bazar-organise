@@ -1,11 +1,12 @@
 import {config} from './config.mjs';
-import {CloudEngine} from './engine.mjs?v=mobile-start';
+import {CloudEngine} from './engine.mjs?v=course-interactions';
 import {equal} from './records.mjs?v=synchronisation-comparaison-1';
 import {createBackend} from './backend.mjs?v=mobile-start';
 import {PrivateMedia} from './media.mjs?v=avatar-reference-20261110-1';
 import {encodeCache,decodeCache} from './cache-codec.mjs?v=perf-cache';
 import {applyPublicationVisuals} from './publication-visuals.mjs?v=mobile-start';
 import {applyAllMonthVisuals} from './publication-seasonal-visuals.mjs?v=mobile-start';
+import {courseWeekSelection,applyCourseWeekSelection,recoverCourseSelections} from './course-selection-journal.mjs';
 const recipeImport=()=>import('./recipe-import-client.mjs?v=edge-import-20261030-2');
 const mobile=new URLSearchParams(location.search).get('affichage')==='telephone'||
   navigator.userAgentData?.mobile===true||/iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent)||
@@ -83,7 +84,9 @@ async function login(){
 }
 async function acquireCache(household){
   const prefix='bazar-cloud-cache:'+household+':';
-  const candidates=Object.keys(localStorage).filter(k=>k.startsWith(prefix));
+  const keys=Object.keys(localStorage),journal='bazar-course-selection:';
+  const candidates=keys.filter(k=>k.startsWith(prefix));
+  candidates.push(...keys.filter(k=>k.startsWith(journal+prefix)).map(k=>k.slice(journal.length)));
   const previous=sessionStorage.getItem(prefix+'tab');
   if(previous)candidates.unshift(previous);
   candidates.push(prefix+crypto.randomUUID());
@@ -157,6 +160,14 @@ try{
     engine.edit(before,after,{page:'Courses'});
   }
   if(pendingSelections.length)native.remove.call(localStorage,oldCartJournal);
+  const courseJournalKey=key=>'bazar-course-selection:'+key;
+  const readCourseJournal=key=>JSON.parse(native.get.call(localStorage,courseJournalKey(key))||'{}');
+  const recoverCourseJournal=(target,key,journal=readCourseJournal(key))=>{
+    if(!Object.keys(journal).length)return;
+    recoverCourseSelections(target,journal);
+    native.remove.call(localStorage,courseJournalKey(key));
+  };
+  recoverCourseJournal(engine,storageKey);
   if(rows&&!engine.state.attempt)engine.receive(rows);
   if(engine.state.startupDivergence){
     dialog.innerHTML='<h2>Données locales différentes</h2><p>Votre ancienne version locale est conservée. Elle ne sera pas envoyée automatiquement sur les données familiales.</p><button id="cloudExportOld">Exporter la version locale</button><button id="cloudContinue">Afficher les données partagées</button>';
@@ -196,10 +207,47 @@ try{
     }catch{} // Reapply this local migration when its copy is unavailable.
   }
   uiSnapshot=engine.view();
-  let scannedMedia;
+  let scannedMedia,courseJournal={},courseJournalTimer;
+  function flushCourseJournal(){
+    if(!Object.keys(courseJournal).length)return true;
+    try{
+      recoverCourseJournal(engine,storageKey,courseJournal);
+      for(const [week,entry]of Object.entries(courseJournal))applyCourseWeekSelection(uiSnapshot,week,entry.after);
+      courseJournal={};
+      window.refreshMobileCartUndo?.();
+      return true;
+    }catch(error){bridge.lastError=error.message;return false;}
+  }
+  function queueCourseJournal(){
+    clearTimeout(courseJournalTimer);
+    courseJournalTimer=setTimeout(()=>{
+      if(bridge.interactingWithCourses?.()){queueCourseJournal();return;}
+      const flush=()=>{
+        if(bridge.interactingWithCourses?.()){queueCourseJournal();return;}
+        if(flushCourseJournal())bridge.sync();
+      };
+      if(typeof requestIdleCallback==='function')requestIdleCallback(flush,{timeout:1000});
+      else flush();
+    },350);
+  }
   const bridge=window.BazarCloud={engine,client,backend,household:household.id,patch,
     initialData:uiSnapshot,booting:mobile,view:()=>engine.view(),uiSnapshot:()=>structuredClone(uiSnapshot),
     applied:value=>{uiSnapshot=structuredClone(value);},
+    hasCourseSelection:()=>Object.keys(courseJournal).length>0,
+    flushCourseJournal,
+    saveCourseSelection:(week,item,checked)=>{
+      const before=courseWeekSelection(bridge.dataReference,week),draft={};
+      applyCourseWeekSelection(draft,week,before);
+      window.BazarCoursesList.setChecked(draft,week,item,checked);
+      const after=courseWeekSelection(draft,week);
+      const next={...courseJournal,[week]:{before:courseJournal[week]?.before||before,after}};
+      try{native.set.call(localStorage,courseJournalKey(storageKey),JSON.stringify(next));}
+      catch(error){bridge.lastError=error.message;return false;}
+      courseJournal=next;
+      applyCourseWeekSelection(bridge.dataReference,week,after);
+      queueCourseJournal();
+      return true;
+    },
     saveViewPreference:(key,value)=>{
       if(!Object.hasOwn(viewValidators,key)||!viewValidators[key](value))return false;
       try{native.set.call(localStorage,viewKey(key),JSON.stringify(value));}catch{return false;}
@@ -239,6 +287,7 @@ try{
     async sync(){
       if(bridge.interactingWithCourses?.()){clearTimeout(courseSyncTimer);courseSyncTimer=setTimeout(()=>bridge.sync(),1250);return;}
       if(bridge.syncing){bridge.syncAgain=true;return bridge.syncing;}
+      if(!flushCourseJournal())return;
       bridge.syncing=(async()=>{
       try{
         await initialMedia;
@@ -287,6 +336,7 @@ try{
   Storage.prototype.setItem=function(k,value){
     if(this!==localStorage||!routed.has(k))return native.set.call(this,k,value);
     if(k==='bazar-organise-v1'){
+      if(!flushCourseJournal())throw Error('La sélection du caddie reste sauvegardée sur cet appareil.');
       const next=JSON.parse(value);engine.edit(uiSnapshot,next,{page:bridge.currentPage?.(),checkpoint:!!bridge.restoring});const location=next.visualPreferences?.stockRoomTables?.view?.locationId;if(typeof location==='string'&&location)native.set.call(localStorage,stockLocationKey,location);else native.remove.call(localStorage,stockLocationKey);if(next.notebookLayout)native.set.call(localStorage,notebookLayoutKey,JSON.stringify(next.notebookLayout));else native.remove.call(localStorage,notebookLayoutKey);uiSnapshot=structuredClone(next);
       if(loaded){
         if(phoneAppearanceLocked&&bridge.currentPage?.()==='Courses'){
@@ -350,6 +400,7 @@ try{
       await navigator.locks.request(name,{ifAvailable:true},async lock=>{
         if(!lock)return;
         const other=new CloudEngine({storage:store,storageKey:name,remote:backend});
+        if(other.state)try{recoverCourseJournal(other,name);}catch{return;}
         if(!other.state||(!other.pending().length&&!other.state.attempt&&!other.state.conflicts.length))return;
         try{await other.flush();if(other.state.conflicts.length)bridge.externalConflict?.(other);}catch{}
       });

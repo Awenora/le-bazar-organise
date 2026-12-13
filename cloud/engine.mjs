@@ -4,6 +4,12 @@ const cells=rows=>new Map(rows.filter(r=>!r.deleted).map(r=>[key(r.path),clone(r
 const array=map=>[...map];
 const map=list=>new Map(list);
 const finalizesPurchase=change=>{const path=JSON.parse(change.key);return path[0]==='shoppingStockReceipts'&&path.at(-1)==='finalized'&&change.value?.value===true;};
+const cartFields=['shoppingCaddie','shoppingExcluded','shoppingStockReceipts'];
+const cartCell=key=>cartFields.some(field=>key.startsWith('["'+field+'"'));
+function courseAction(diff,base,layoutBefore,layoutAfter){
+  return {page:'Courses',changes:diff.map(c=>({...c,before:base.get(c.key),hadBefore:base.has(c.key)})),
+    layoutBefore:clone(layoutBefore||{}),layoutAfter:clone(layoutAfter||{})};
+}
 export class CloudEngine {
   constructor({storage,storageKey,remote,notify=()=>{}}){
     this.storage=storage;this.storageKey=storageKey;this.remote=remote;this.notify=notify;this.busy=false;
@@ -57,12 +63,32 @@ export class CloudEngine {
     }else next.want=array(combined.cells);
     const diff=changes(base,proposed);
     if(context.page==='Courses'&&diff.length&&!diff.some(finalizesPurchase)){
-      next.actions??=[];next.actions.push({page:'Courses',changes:diff.map(c=>({...c,before:base.get(c.key),hadBefore:base.has(c.key)})),
-        layoutBefore:clone(before.coursesLayout||{}),layoutAfter:clone(nextView.coursesLayout||{})});
+      next.actions??=[];next.actions.push(courseAction(diff,base,before.coursesLayout,nextView.coursesLayout));
       next.actions=next.actions.slice(-12);
     }
     if(context.checkpoint){next.drafts.push({time:new Date().toISOString(),data:clone(before)});}
     next.local=local;this.persist(next);this.notify();
+  }
+  courseSelection(){return inflate(new Map(this.state.want.filter(([key])=>cartCell(key))));}
+  editCourseSelection(before,after){
+    const base=flatten(before),proposed=flatten(after),diff=changes(base,proposed);
+    if(!diff.length)return;
+    const selected=new Map(this.state.want.filter(([key])=>cartCell(key)));
+    const combined=merge(base,proposed,selected);
+    if(this.state.conflicts.length||combined.conflicts.length||diff.some(finalizesPurchase)){
+      const current=this.view();
+      for(const field of cartFields)delete current[field];
+      return this.edit({...current,...before},{...current,...after},{page:'Courses'});
+    }
+    const layout=this.state.local.coursesLayout;
+    const want=map(this.state.want);
+    for(const change of changes(selected,combined.cells)){
+      if(change.deleted)want.delete(change.key);
+      else want.set(change.key,change.value);
+    }
+    const actions=[...(this.state.actions||[]),courseAction(diff,base,layout,layout)].slice(-12);
+    this.persist({...this.state,want:array(want),actions});
+    this.notify();
   }
   undoCourses(){
     const next=clone(this.state),actions=next.actions||[],action=actions.at(-1);if(!action)return false;
