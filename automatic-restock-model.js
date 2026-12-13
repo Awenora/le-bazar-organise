@@ -105,6 +105,7 @@ function reconcile(data,wk,api){let changed=false;
    const open=previous.week&&previous.key&&api.items(previous.week).find(i=>i.automaticRestock?.catalogId===p.id&&(i.sourceKeys||[i.key]).includes(previous.key));
    if(open&&!closed(data,previous.week,open)&&!open.adjustment?.stockPurchaseOverride&&!open.buyManual){
     data.manualShopping=(data.manualShopping||[]).filter(i=>i.key!==previous.key);
+    api.invalidate?.();
    }
    previous.armed=true;changed=true;
   }
@@ -123,6 +124,7 @@ function reconcile(data,wk,api){let changed=false;
  const key='automatic-restock:'+p.id+':'+cycle;
  data.manualShopping??=[];if(!data.manualShopping.some(i=>i.key===key))data.manualShopping.push({key,text:official?.name||p.name,catalogId:p.id,shoppingWeek:wk,automaticRestock:{catalogId:p.id,cycle}});
  data.shops??={};data.shops[key]=route.store;data.productFamilies??={};data.productFamilies[key]=route.family||'Sans catégorie';
+ api.invalidate?.();
  const item=api.items(wk).find(i=>(i.sourceKeys||[i.key]).includes(key));if(!item){api.issue?.(p,{blocked:true,reason:'Achat Restock en attente d’affichage ; les autres modifications restent enregistrables.'});continue;}
  api.quantity(wk,item,buy,unit);data.automaticRestock[p.id]={cycle,armed:false,week:wk,key,identity:item.identity,adopted:false};changed=true;
  }

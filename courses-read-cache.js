@@ -14,13 +14,15 @@
  const beforeLayout=applyCoursesFreeLayout;applyCoursesFreeLayout=function(...args){if(buildingCourses){layoutPending=true;return;}return beforeLayout.apply(this,args);};
  function build(fn,self,args){
   if(visualEditSession)return phase(fn,self,args);
-  buildingCourses++;
-  try{return phase(fn,self,args);}finally{
-   if(!--buildingCourses){
-    if(applyPending){applyPending=groupsPending=layoutPending=false;applyVisualPreferences();}
-    else{if(groupsPending){groupsPending=false;applySharedGroups();}if(layoutPending){layoutPending=false;applyCoursesFreeLayout();}}
+  return phase(()=>{
+   buildingCourses++;
+   try{return fn.apply(self,args);}finally{
+    if(!--buildingCourses){
+     if(applyPending){applyPending=groupsPending=layoutPending=false;applyVisualPreferences();}
+     else{if(groupsPending){groupsPending=false;applySharedGroups();}if(layoutPending){layoutPending=false;applyCoursesFreeLayout();}}
+    }
    }
-  }
+  });
  }
  window.withCourseReadPhase=fn=>phase(fn,null,[]);
  window.invalidateCourseReadCache=()=>reads?.clear();

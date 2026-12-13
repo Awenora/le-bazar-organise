@@ -3,7 +3,15 @@ const defaults={hidden:false,iconOnly:false,removed:false,autoWidth:true,width:3
 function supported(key){return /^(course:|stock-extra:|planning-extra:)/.test(key||'');}
 function cleanProps(p,key){const compact=String(key).includes(":control-");const out={};if(!p||typeof p!=='object')return out;for(const [key,min,max]of [['width',compact?32:180,1400],['height',0,1400],['x',-2000,10000],['y',-2000,10000],['alpha',0,100],['fontSize',compact?10:13,28],['titleSize',13,32],['spacing',0,30],['gap',0,24],['radius',0,30],['borderWidth',0,4],['quantityWidth',28,150],['checkboxWidth',24,72],['productWidth',0,800],['brandWidth',24,240],['stockWidth',24,150],['menuWidth',24,100],['formatWidth',45,240]])if(Number.isFinite(p[key]))out[key]=Math.round(Math.max(min,Math.min(max,p[key])));for(const key of ['hidden','iconOnly','removed','autoWidth','showIcons','showQuantityIcon'])if(typeof p[key]==='boolean')out[key]=p[key];for(const key of ['background','color','titleColor','borderColor'])if(/^#[a-f0-9]{6}$/i.test(p[key]||''))out[key]=p[key];if(['left','center','right'].includes(p.align))out.align=p.align;for(const key of ['title','quantityLabel','articleLabel','formatLabel'])if(typeof p[key]==='string')out[key]=p[key].slice(0,100);return out;}
 function clean(v){const out={version:1,elements:{},layout:{desktop:{},mobile:{}}};for(const [key,modes]of Object.entries(v?.elements||{}))if(supported(key)){out.elements[key]={};for(const mode of ['desktop','mobile'])if(modes?.[mode])out.elements[key][mode]=cleanProps(modes[mode],key);}for(const mode of ['desktop','mobile'])for(const [id,p]of Object.entries(v?.layout?.[mode]||{}))if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y))out.layout[mode][id]={x:Math.max(-2000,Math.min(50000,p.x)),y:Math.max(-2000,Math.min(50000,p.y))};return out;}
-function effective(prefs,keys,mode){const cleanValue=clean(prefs);return Object.assign({...defaults},...keys.map(k=>cleanValue.elements[k]?.[mode]||{}));}
+function properties(prefs,keys,mode){
+ const result={};
+ if(!['desktop','mobile'].includes(mode))return result;
+ for(const key of keys)if(supported(key)&&Object.hasOwn(prefs?.elements||{},key)){
+  Object.assign(result,cleanProps(prefs.elements[key]?.[mode],key));
+ }
+ return result;
+}
+function effective(prefs,keys,mode){return {...defaults,...properties(prefs,keys,mode)};}
 function arrange(entries,width,gap=14,occupied=[]){const placed=occupied.map(p=>({...p})),result={};for(const entry of entries){const w=Math.min(entry.width,width),h=entry.height;let best={x:0,y:0};const ys=[0,...placed.map(p=>p.y+p.height+gap)].sort((a,b)=>a-b);let found=false;for(const y of ys){for(const x of [0,...placed.map(p=>p.x+p.width+gap)].sort((a,b)=>a-b)){if(x+w>width)continue;if(!placed.some(p=>x<p.x+p.width+gap&&x+w+gap>p.x&&y<p.y+p.height+gap&&y+h+gap>p.y)){best={x,y};found=true;break;}}if(found)break;}result[entry.id]=best;placed.push({...best,width:w,height:h});}return result;}
-const api={defaults,supported,cleanProps,clean,effective,arrange};root.BazarInterfaceComponents=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={defaults,supported,cleanProps,clean,properties,effective,arrange};root.BazarInterfaceComponents=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
