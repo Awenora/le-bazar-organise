@@ -58,6 +58,75 @@ function recipeRows(state,ingredients,date=today){
  state.plans={[date]:{midi:{recipeId:'r'}}};
  return needs.aggregate(needs.collect(state,week,'2026-12-06',tools,today),{tools,storeOf:()=> 'Autres',familyOf:()=> 'Autres'});
 }
+test('un menu modifié après achat ne fait acheter que le complément et conserve les reçus',()=>{
+ const state=base(),dates=['2026-12-05','2026-12-06','2026-12-12'];
+ state.shoppingCatalog=[{...official,id:'poivron',name:'Poivron',purchaseUnit:'pièce',store:'Lidl'}];
+ state.inventory.items[0].catalogId='poivron';
+ recipeRows(state,['3 poivrons']);
+ state.recipes.push({id:'extra',name:'Autre repas',portions:6,ingredients:['3 poivrons']});
+ const following='2026-12-07';
+ const courses=(start=week,end=dates[1])=>stock.apply(state,needs.aggregate(needs.collect(state,start,end,tools,today),
+  {tools,storeOf:()=> 'Lidl',familyOf:()=> 'Fruits et légumes'}),start,tools);
+ const buy=(row,quantity,start=week)=>{
+  checks.setChecked(state,start,row,true);
+  assert.equal(checkout.validate(state,start,[row],{[row.identity]:{stockId:'a-stock',quantity,unit:'pièce'}}),1);
+  assert.equal(checkout.validate(state,start,[row],{}),0);
+ };
+ let [row]=courses();
+ assert.equal(row.purchase,2);
+ const originalIdentity=row.identity;
+ buy(row,3);
+ const originalReceipt=structuredClone(state.shoppingStockReceipts[week][originalIdentity]);
+ assert.deepEqual(courses(),[]);
+ state.plans[dates[1]]={midi:{recipeId:'extra',portions:2}};
+ assert.deepEqual(courses(),[]);
+ state.plans[dates[1]].midi.portions=6;
+ [row]=courses();
+ assert.equal(row.required,6);
+ assert.equal(row.purchase,2);
+ assert.notEqual(row.identity,originalIdentity);
+ const complementIdentity=row.identity;
+ assert.equal(courses()[0].identity,complementIdentity);
+ state.plans[dates[2]]=state.plans[dates[1]];
+ delete state.plans[dates[1]];
+ assert.deepEqual(courses(),[]);
+ assert.deepEqual(courses(following,dates[2]),[]);
+ state.plans[dates[2]].midi.portions=10;
+ assert.equal(courses(following,dates[2])[0].purchase,1);
+ delete state.plans[dates[2]];
+ assert.deepEqual(courses(following,dates[2]),[]);
+ assert.equal(Object.keys(state.shoppingStockReceipts[week]).length,1);
+ state.plans[dates[1]]={midi:{recipeId:'extra',portions:6}};
+ [row]=courses();
+ assert.equal(row.identity,complementIdentity);
+ buy(row,2);
+ assert.deepEqual(courses(),[]);
+ assert.equal(state.inventory.items[0].quantity,6);
+ assert.deepEqual(state.shoppingStockReceipts[week][originalIdentity],originalReceipt);
+ assert.equal(state.shoppingStockReceipts[week][complementIdentity].quantity,2);
+ delete state.plans[dates[1]];
+ assert.deepEqual(courses(),[]);
+ assert.equal(Object.keys(state.shoppingStockReceipts[week]).length,2);
+});
+
+test('un reçu ancien en commun avec le Restock laisse passer un complément mesurable',()=>{
+ const state=base();
+ state.shoppingCatalog=[{...official,id:'poivron',name:'Poivron',purchaseUnit:'pièce',store:'Lidl'}];
+ state.inventory.items[0].catalogId='poivron';
+ state.inventory.items[0].quantity=2;
+ const [row]=recipeRows(state,['3 poivrons']);
+ state.shoppingStockReceipts={[week]:{restock:{applied:true,finalized:true,quantity:1,unit:'pièce',stockId:'a-stock',coordinatedIds:[row.identity]}}};
+ state.shoppingExcluded={[week]:{[row.identity]:{reason:'purchased',by:'restock'}}};
+ const snapshot=structuredClone(state);
+ const [missing]=stock.apply(state,[row],week,tools);
+ assert.equal(missing.purchase,1);
+ assert.notEqual(missing.identity,row.identity);
+ assert.deepEqual(state,snapshot);
+ checks.setChecked(state,week,missing,true);
+ assert.equal(checkout.validate(state,week,[missing],{[missing.identity]:{stockId:'a-stock',quantity:1,unit:'pièce'}}),1);
+ assert.deepEqual(stock.apply(state,[row],week,tools),[]);
+ assert.deepEqual(state.shoppingStockReceipts[week].restock,snapshot.shoppingStockReceipts[week].restock);
+});
 test('quantités de recette, repas passés et exclusions limités aux recettes',()=>{
  const state=base();
  state.manualShopping=[{key:'salt',text:'1 sachet de sel',shoppingWeek:week}];

@@ -26,6 +26,39 @@ function settled(d,wk,item,currentWeek){
 }
 function listed(d,wk,items){return items.filter(i=>!d.shoppingExcluded?.[wk]?.[i.identity]&&!settled(d,wk,i));}
 function pending(d,wk,items){return listed(d,wk,items).filter(i=>d.shoppingCaddie?.[wk]?.[i.identity]);}
+function recipeIdentity(identity,revision){return revision?JSON.stringify(['recipe-complement',identity,revision]):identity;}
+function recipeLines(d,wk,items){
+ const received=d.shoppingStockReceipts?.[wk]||{},covered=new Map();
+ function remember(identity,need){
+  if(!covered.has(identity)||covered.get(identity).revision<=need.revision)covered.set(identity,need);
+ }
+ for(const [identity,r] of Object.entries(received)){
+  if(r?.finalized!==true)continue;
+  for(const id of [identity,...(r.coordinatedIds||[])])if(!covered.has(id))remember(id,{revision:0});
+  for(const need of r.recipeNeeds||[])remember(need.identity,need);
+ }
+ return items.map(item=>{
+  if(item.manual||item.automaticRestock||item.restockPresentation||item.orphan||!item.uses?.length)return item;
+  // Compare grocery demand independently of moving the same meal within the week.
+  const uses=item.uses.map(use=>JSON.stringify([use.recipeId,use.originalText||use.text,use.unit,use.quantity,use.purchaseCount])).sort();
+  const signature=JSON.stringify([item.required,item.unit,uses]);
+  const previous=covered.get(item.identity)||(settled(d,wk,item)?{revision:0}:null);
+  const need={identity:item.identity,revision:0,signature};
+  if(!previous)return {...item,recipeNeeds:[need]};
+  const paid=previous.signature===signature;
+  need.revision=previous.revision+(paid?0:1);
+  const identity=recipeIdentity(item.identity,need.revision);
+  const buyKey=item.buyKey&&identity+'|'+item.habitualProduct?.id;
+  const buyManual=!paid&&buyKey?d.shoppingBuyQuantities?.[wk]?.[buyKey]:null;
+  const adjustment=!paid&&(buyManual||d.shoppingQuantities?.[wk]?.[identity]);
+  const counts=item.uses.map(use=>use.purchaseCount);
+  const counted=counts.every(Number.isFinite)&&item.habitualProduct?.purchaseUnit;
+  return {...item,identity,buyKey,buyManual,adjustment,recipeNeeds:[need],recipePaid:paid,recipeRecalculated:true,
+   ...(counted?{required:counts.reduce((sum,n)=>sum+n,0),unit:counted}:{}),
+   legacyRecipeReceipt:previous.signature===undefined,recipePurchaseExcluded:d.shoppingExcluded?.[wk]?.[item.identity]&&
+    d.shoppingExcluded[wk][item.identity].reason!=='purchased'};
+ });
+}
 function productOf(d,item){
  return root.BazarFamilyShopping.officialPurchase(d,item);
 }
@@ -111,7 +144,8 @@ function validate(d,wk,items,choices){
   }
   row.quantity=(Number.isFinite(row.quantity)?row.quantity:current)+quantity;
   if(!root.BazarPurchaseStock.unitOf(row,product))row.unit=unit;
-  d.shoppingStockReceipts[wk][item.identity]={...prior,applied:true,finalized:true,stockId:row.id,quantity,unit};
+  d.shoppingStockReceipts[wk][item.identity]={...prior,applied:true,finalized:true,stockId:row.id,quantity,unit,
+   ...(item.recipeNeeds?.length?{recipeNeeds:item.recipeNeeds}:{})};
   close(d,wk,item);
  }
  return plans.length;
@@ -124,6 +158,6 @@ function close(d,wk,item){
  for(const id of coordinated)d.shoppingExcluded[wk][id]={reason:'purchased',by:item.identity};
  if(d.shoppingCaddie?.[wk])delete d.shoppingCaddie[wk][item.identity];
 }
-const api={receipt,settled,listed,pending,productOf,matches,defaults,validate};
+const api={receipt,settled,listed,pending,recipeLines,productOf,matches,defaults,validate};
 root.BazarCourseCheckout=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

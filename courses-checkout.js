@@ -63,7 +63,8 @@
      unit:field.querySelector('[data-checkout-unit]').value,current:field.querySelector('[data-checkout-current]').valueAsNumber};
    }
    const current=status();
-   if(current.wk!==wk||JSON.stringify(current.pending.map(i=>i.identity))!==JSON.stringify(pending.map(i=>i.identity))){toast('Le caddie a changé. Rouvre-le pour vérifier les achats.');return;}
+   const selection=items=>JSON.stringify(items.map(item=>[item.identity,item.recipeNeeds]));
+   if(current.wk!==wk||selection(current.pending)!==selection(pending)){toast('Le caddie a changé. Rouvre-le pour vérifier les achats.');return;}
    if(familyCommit(()=>model.validate(data,wk,current.items,choices),false)){
     lastCartCheck=null;document.getElementById('dialog').close();
     refreshCoursesAtPosition();toast(window.BazarCloud?'Caddie enregistré sur cet appareil. Synchronisation en cours.':'Caddie validé : le Stock est à jour.');

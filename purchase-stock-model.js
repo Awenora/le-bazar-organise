@@ -67,11 +67,14 @@ function apply(data,items,week,tools){
  const family=root.BazarFamilyShopping,organisation=root.BazarCoursesOrganisation;
  const catalogue=data.shoppingCatalog||[],commercial=root.BazarCommercialCourses;
  const records=(data.inventory?.items||[]).map(row=>({row,commercial:family.officialStock(data,row),left:tools.amount(row.quantity)}));
+ items=root.BazarCourseCheckout?.recipeLines(data,week,items)||items;
  const visible=item=>!isRestock(item)&&!item.manual&&!item.orphan&&item.uses?.length&&
-  !data.shoppingStockReceipts?.[week]?.[item.identity]?.finalized&&!root.BazarCourseCheckout?.settled(data,week,item)&&(!data.shoppingExcluded?.[week]?.[item.identity]||data.shoppingExcluded[week][item.identity].reason==='covered');
+  (item.recipePaid||!item.recipePurchaseExcluded&&!root.BazarCourseCheckout?.settled(data,week,item)&&
+   (!data.shoppingExcluded?.[week]?.[item.identity]||data.shoppingExcluded[week][item.identity].reason==='covered'));
  const wanted=item=>item.uses.find(use=>use.ingredientName)?.ingredientName||item.recipeName||item.name;
  const priority=item=>item.replacementTarget?0:produce(wanted(item))?.variant?1:2;
- const ordered=items.map((item,index)=>({item,index})).filter(({item})=>visible(item)).sort((a,b)=>priority(a.item)-priority(b.item));
+ const ordered=items.map((item,index)=>({item,index})).filter(({item})=>visible(item)).sort((a,b)=>priority(a.item)-priority(b.item)||
+  Number(!!b.item.recipePaid)-Number(!!a.item.recipePaid));
  const results=new Map();
  for(const {item,index} of ordered){
   const name=wanted(item),product=family.officialPurchase(data,item,tools);
@@ -104,14 +107,16 @@ function apply(data,items,week,tools){
   if(item.replacementTarget?.startsWith('stock:'))direct.add(item.replacementTarget.slice(6));
   const candidateIds=new Set(candidates.map(p=>p.id));
   const matches=records.filter(({row,commercial:c})=>direct.has(row.id)&&(!resolved||!c||c.id===resolved.id)||Boolean(resolved&&c?.id===resolved.id)||(!explicit&&(candidateIds.has(c?.id)||!c&&compatible(name,row.name,null))));
-  const manual=item.adjustment||item.buyManual||(item.uses||[]).some(use=>Number.isFinite(use.purchaseCount));
+  const manual=!item.recipePaid&&(item.adjustment||item.buyManual||!item.recipeRecalculated&&item.uses.some(use=>Number.isFinite(use.purchaseCount)));
   if(manual){
    const card=resolved||product;
    const choice=verified(card)?{catalogId:card.id,purchaseDisplay:{...item.purchaseDisplay,
     quantity:item.buyManual?.quantity??item.adjustment?.quantity??item.purchaseDisplay?.quantity??item.purchase,
     unit:item.buyManual?.unit||(item.adjustment?.unitExplicit?item.adjustment.unit:'')||item.purchaseDisplay?.unit||option(card).unit,
     format:option(card).format,brand:card.brand}}:{};
-   results.set(index,{...item,...choice,...(freshRoute?{freshRoute,freshWithoutReference:!explicit&&!card}:{})});
+   const edited=item.recipeRecalculated&&item.adjustment?{purchase:item.adjustment.quantity,
+    purchaseDisplay:{...item.purchaseDisplay,quantity:item.adjustment.quantity,unit:item.adjustment.unit}}:{};
+   results.set(index,{...item,...edited,...choice,...(freshRoute?{freshRoute,freshWithoutReference:!explicit&&!card}:{})});
    continue;
   }
   let remaining=item.required,used=0,uncertain=false;
@@ -144,6 +149,10 @@ function apply(data,items,week,tools){
   // An explicit household confirmation remains usable when there is no inventory record.
   if(!matches.length&&!explicit&&!verified(resolved)&&(item.baseKeys||[]).some(key=>data.confirmedIngredients?.[key]&&data.stock?.[key]!==false)){results.set(index,null);continue;}
   const needed=Number.isFinite(remaining)?remaining:null;
+  // Old receipts have no menu snapshot. Reopen when the Stock shows a real deficit.
+  if(item.recipePaid||item.legacyRecipeReceipt&&(needed===null||uncertain)&&!data.shoppingCaddie?.[week]?.[item.identity]){
+   results.set(index,null);continue;
+  }
   const purchase=(chosen&&common||option(resolved)),buyIn=purchase.unit||'';
   const converted=needed===null||!buyIn||uncertain?null:organisation.convert(needed,item.unit,buyIn,purchase.p,null,tools,estimate('purchase',estimateNotes));
   const loose=produce(name)||/^(?:mass|volume)$/.test(tools.unitInfo(buyIn||item.unit)[0])||!purchase.p&&/^(?:bouquet|botte)s?$/i.test(item.unit||'');
@@ -194,6 +203,7 @@ function apply(data,items,week,tools){
    !data.shoppingCaddie?.[week]?.[other.identity]&&!data.shoppingWeeklyDestinations?.[week]?.[other.identity]);
   if(!companions.length)continue;
   row.uses=[...row.uses,...companions.flatMap(other=>other.uses)];
+  row.recipeNeeds=[...(row.recipeNeeds||[]),...companions.flatMap(other=>other.recipeNeeds||[])];
   row.coordinatedIds=[...new Set([...(row.coordinatedIds||[]),...companions.flatMap(other=>[other.identity,...(other.coordinatedIds||[])])])];
   for(const other of companions)skip.add(other);
  }
@@ -239,6 +249,7 @@ function apply(data,items,week,tools){
   }
   old.culinaryEstimateNotes=[...new Set([...(old.culinaryEstimateNotes||[]),...(row.culinaryEstimateNotes||[])])];
   old.uses=[...old.uses,...row.uses];
+  old.recipeNeeds=[...(old.recipeNeeds||[]),...(row.recipeNeeds||[])];
   old.coordinatedIds=[...new Set([...(old.coordinatedIds||[]),row.identity,...(row.coordinatedIds||[])])];
   skip.add(row);
  }
@@ -256,6 +267,7 @@ function apply(data,items,week,tools){
   if(matches.length!==1)continue;
   const lead=matches[0];
   lead.uses=[...lead.uses,...row.uses];
+  lead.recipeNeeds=[...(lead.recipeNeeds||[]),...(row.recipeNeeds||[])];
   lead.courseNote=[...new Set([lead.courseNote,row.courseNote].filter(Boolean))].join(' · ');
   lead.coordinatedIds=[...new Set([...(lead.coordinatedIds||[]),row.identity,...(row.coordinatedIds||[])])];
   skip.add(row);
