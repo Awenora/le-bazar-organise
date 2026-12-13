@@ -290,5 +290,5 @@ function candidates(ingredient,catalogue){
  });
  return [...new Map(matches.map(p=>[p.id,p])).values()];
 }
-const api={unitKey,unitCapacity,commercialUnit,purchaseUnit,describe,index,candidates,historicalEquivalent,matchKey:text=>root.BazarRecipeMeasures.ingredientAlternatives(text).map(({head,qualifiers})=>phraseKey(equivalentWords(head,qualifiers))).filter(Boolean).sort().join('|'),sameIngredientLabel:(a,b)=>{const label=phraseKey(labelWithoutSize(a));return !!label&&label===phraseKey(labelWithoutSize(b));},freshIngredient,isFreshProduce,freshAisle,groundSpecies};root.BazarCommercialCourses=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={unitKey,unitCapacity,commercialUnit,purchaseUnit,describe,index,candidates,historicalEquivalent,namesComponent,matchKey:text=>root.BazarRecipeMeasures.ingredientAlternatives(text).map(({head,qualifiers})=>phraseKey(equivalentWords(head,qualifiers))).filter(Boolean).sort().join('|'),sameIngredientLabel:(a,b)=>{const label=phraseKey(labelWithoutSize(a));return !!label&&label===phraseKey(labelWithoutSize(b));},freshIngredient,isFreshProduce,freshAisle,groundSpecies};root.BazarCommercialCourses=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

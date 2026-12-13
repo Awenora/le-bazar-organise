@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const model=window.BazarCatalogueFamille;
-const state={search:'',store:'',aisle:'',place:'',section:'commercial'};
+const state={search:'',store:'',aisle:'',place:''};
 const fields={
  name:'Produit',brand:'Marque',purchaseFormat:'Contenu / format',purchaseUnit:'Conditionnement (unité d’achat)',
  store:'Magasin',family:'Rayon',defaultPlace:'Lieu de rangement',defaultTable:'Tableau de rangement',
@@ -10,8 +10,8 @@ const fields={
 };
 const products=()=>data.shoppingCatalog||[];
 const read=id=>products().find(p=>p.id===id);
-const active=()=>products().filter(p=>p.active!==false);
-const visible=()=>state.section==='commercial'?active().filter(model.selectable):active().filter(p=>p.catalogueSection===state.section);
+const visible=()=>products().filter(model.selectable);
+const deleted=()=>products().filter(p=>p.active===false&&model.selectable({...p,active:true}));
 const sorted=items=>[...new Set(items.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr',{sensitivity:'base',numeric:true}));
 const options=values=>sorted(values).map(v=>'<option value="'+esc(v)+'"></option>').join('');
 const rooms=()=>familyState().locations.map(l=>[l,stockRoomLocationPresentation(l).name]);
@@ -56,7 +56,7 @@ function renderPage(){
   '<div class="catalogue-paper"><div class="catalogue-tools catalogue-filters">'+control('store','Magasin',all.map(p=>p.store))+control('aisle','Rayon',all.map(p=>p.family))+
   control('place','Rangement',all.map(p=>p.defaultPlace))+'<span id="catalogue-count" role="status"></span></div>'+
   '<div class="catalogue-table-scroll"><table><thead><tr><th>Produit</th><th>Conditionnement</th><th>Magasin</th><th>Rayon</th><th>Rangement habituel</th><th>Fiche</th></tr></thead><tbody id="catalogue-body"></tbody></table></div></div>'+
-  '<div class="catalogue-tools catalogue-footer">'+(active().some(p=>p.catalogueSection==='historical')?Object.entries({commercial:'Catalogue commercial',household:'Produits de la maison',historical:'Fiches historiques'}).map(([id,label])=>'<button data-catalogue-section="'+id+'" aria-pressed="'+(state.section===id)+'">'+label+'</button>').join(''):'')+'<button id="catalogue-history">Historique des imports</button>'+(products().some(p=>p.active===false)?'<button id="catalogue-archived">Produits supprimés</button>':'')+'</div></section>';
+  '<div class="catalogue-tools catalogue-footer"><button id="catalogue-history">Historique des imports</button>'+(deleted().length?'<button id="catalogue-archived">Produits supprimés</button>':'')+'</div></section>';
  $('#catalogue-search').oninput=e=>{state.search=e.target.value;draw();};
  main.querySelectorAll('[data-catalogue-filter]').forEach(s=>s.onchange=()=>{state[s.dataset.catalogueFilter]=s.value;draw();});
  $('#catalogue-body').onclick=e=>{const b=e.target.closest('[data-catalogue-product]');if(b)edit(b.dataset.catalogueProduct);};
@@ -64,7 +64,6 @@ function renderPage(){
  $('#catalogue-import').onclick=importFile;
  $('#catalogue-export').onclick=exportFile;
  $('#catalogue-history').onclick=history;
- main.querySelectorAll('[data-catalogue-section]').forEach(button=>button.onclick=()=>{Object.assign(state,{section:button.dataset.catalogueSection,store:'',aisle:'',place:''});renderPage();});
  if($('#catalogue-archived'))$('#catalogue-archived').onclick=archived;
  draw();
  main.querySelector('.catalogue-table-scroll').scrollTop=scrolled;
@@ -81,9 +80,9 @@ function edit(id){
  const p=id?structuredClone(read(id)):undefined;
  if(id&&(!p||p.active===false))return;
  const lists={
-  store:[...familyStoreNames(),...active().map(p=>p.store)],family:familyFamilies(),
-  defaultPlace:[...rooms().map(([,name])=>name),...active().map(p=>p.defaultPlace)],defaultTable:tables(p?.defaultPlace),
-  purchaseFormat:active().map(p=>p.purchaseFormat),purchaseUnit:active().map(p=>p.purchaseUnit)
+  store:[...familyStoreNames(),...visible().map(p=>p.store)],family:familyFamilies(),
+  defaultPlace:[...rooms().map(([,name])=>name),...visible().map(p=>p.defaultPlace)],defaultTable:tables(p?.defaultPlace),
+  purchaseFormat:visible().map(p=>p.purchaseFormat),purchaseUnit:visible().map(p=>p.purchaseUnit)
  };
  const input=([key,label])=>'<label>'+label+(key==='aliases'?'<textarea name="aliases" rows="2">'+esc(p?.aliases||'')+'</textarea>':
   '<input name="'+key+'" value="'+esc(p?.[key]||'')+'" '+(key==='name'?'required maxlength="180"':'')+(key==='commercialUrl'?' type="url"':'')+
@@ -124,7 +123,11 @@ function edit(id){
      unit:c?.unit||window.BazarCommercialCourses.purchaseUnit(window.BazarCommercialCourses.describe(card))});
    }
    model.saveCard(data,card,p);
-  },false))finish();
+   window.BazarCatalogueReconciliation?.applyHistorical(data);
+  },false)){
+   if(!p)Object.assign(state,{search:card.name,store:card.store,aisle:'',place:''});
+   finish();
+  }
  };
 }
 function confirmDelete(p){
@@ -132,7 +135,7 @@ function confirmDelete(p){
  $('#catalogue-confirm-delete').onclick=()=>{if(familyCommit(()=>model.saveCard(data,{...p,active:false},p),false))finish();};
 }
 function archived(){
- const all=products().filter(p=>p.active===false);
+ const all=deleted();
  familyModal(heading('Produits supprimés',close)+'<div class="catalogue-import-lines">'+all.map(p=>'<div><strong>'+esc(p.name)+'</strong><button data-catalogue-restore="'+esc(p.id)+'">Restaurer</button></div>').join('')+'</div>');
  $('#dialog').querySelectorAll('[data-catalogue-restore]').forEach(b=>b.onclick=()=>{
   const p=read(b.dataset.catalogueRestore);
@@ -208,6 +211,7 @@ function preview(rows,name,choices={}){
    const fingerprint=preview=>JSON.stringify(preview.changes.map(c=>[c.previous,{...c.card,id:c.previous?.id||null},c.stockIds]));
    if(fingerprint(fresh)!==fingerprint(plan))throw Error('Le catalogue a changé. Refaire l’aperçu.');
    model.apply(data,fresh);
+   window.BazarCatalogueReconciliation?.applyHistorical(data);
    const entries=familyState().catalogueImports??=[];
    entries.push({id:crypto.randomUUID(),name,date:new Date().toISOString(),added,updated:fresh.changes.length-added,linked:0});
   },false)){finish();toast('Catalogue importé.');}
@@ -215,9 +219,12 @@ function preview(rows,name,choices={}){
 }
 function history(){
  const entries=familyState().catalogueImports||[],initial=familyState().imports?.[model.bridgeVersion];
+ const pending=window.BazarCatalogueReconciliation?.planHistorical(data).pending||[];
+ const review=pending.length?'<details><summary>'+pending.length+' anciens liens à confirmer</summary><ul>'+pending.map(({card,choices,reason})=>
+  '<li>'+esc(card.name)+' · '+esc(reason)+' · '+esc(choices.map(p=>[p.name,p.brand,p.purchaseFormat,p.store].filter(Boolean).join(' / ')).join(' ou '))+'</li>').join('')+'</ul></details>':'';
  const source=initial?'<p>Catalogue de départ · '+initial.products+' lignes Excel · '+initial.linked+' rapprochements avec le Stock</p>'+
-  (initial.pending?.length?'<details><summary>Rapprochements à vérifier</summary><ul>'+initial.pending.map(p=>'<li>'+esc(p.name)+' · '+esc(p.reason)+'</li>').join('')+'</ul></details>':''):'';
- familyModal(heading('Historique des imports',close)+source+(entries.length?'<div class="catalogue-import-lines">'+[...entries].reverse().map(e=>
+  (initial.pending?.length?'<details><summary>Rapprochements signalés à l’import</summary><ul>'+initial.pending.map(p=>'<li>'+esc(p.name)+' · '+esc(p.reason)+'</li>').join('')+'</ul></details>':''):'';
+ familyModal(heading('Historique des imports',close)+review+source+(entries.length?'<div class="catalogue-import-lines">'+[...entries].reverse().map(e=>
   '<div><strong>'+esc(e.name)+'</strong><span>'+esc(new Date(e.date).toLocaleDateString('fr-FR')+' · '+e.added+' ajouts · '+e.updated+' fiches complétées · '+e.linked+' rapprochements')+'</span></div>').join('')+'</div>':'<p>Aucun import Excel enregistré.</p>'));
 }
 async function exportFile(){

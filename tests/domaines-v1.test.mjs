@@ -422,6 +422,40 @@ test('le rapprochement conserve les anciennes liaisons et ignore les variantes i
  assert.equal(d.shoppingCatalog[2].commercialEquivalentId,undefined);
  const after=structuredClone(d);reconciliation.apply(d,source);assert.deepEqual(d,after);
 });
+test('une fiche manuelle incomplète est sélectionnable sans attirer une autre préparation',()=>{
+ const d=base();
+ const old={id:'old-fish',name:'Croquettes de saumon',store:'Lidl',catalogueSection:'historical'};
+ const imported={id:'saved-fish',name:'Croques saumon',store:'Lidl',catalogueOrigin:'manuel',catalogueReference:true};
+ d.shoppingCatalog=[old,imported];
+ assert.deepEqual(d.shoppingCatalog.filter(catalogue.selectable),[imported]);
+ assert.deepEqual(family.matchingIngredientProducts(d,{text:'Croques saumon'},tools),[imported]);
+ assert.deepEqual(family.matchingIngredientProducts(d,{text:old.name},tools),[]);
+ assert.equal(reconciliation.planHistorical(d).links.length,0);
+ const newCard={...imported,id:'new-fish',name:'Croques truite'};
+ catalogue.saveCard(d,newCard);
+ assert.equal(family.officialReference(d,newCard.id).catalogueSection,'commercial');
+ assert.equal(family.routeFor(d,{catalogId:newCard.id},tools).store,'Lidl');
+});
+
+test('le rapprochement automatique conserve les identifiants, les formats distincts et les comptages',()=>{
+ const d=base(),restock={mode:'automatic',threshold:1,quantity:2,unit:'barquette'};
+ const target={...official,id:'poulet',name:'Émincés de filet de poulet',aliases:'Émincés de poulet',store:'Lidl',purchaseFormat:'500 g',purchaseUnit:'Barquette'};
+ const old={id:'poulet-ancien',name:'Emincé de poulet-500g',store:'Lidl',catalogueSection:'historical',purchaseFormat:'500 g',purchaseUnit:'Barquette',restock};
+ const other={...old,id:'autre',name:'Émincés de filet de poulet',purchaseFormat:'2 x 250 g',restock:undefined};
+ d.shoppingCatalog=[target,old,other];
+ d.inventory.items=[{...stockRow,catalogId:old.id,format:'500 g',unit:'Barquette',quantity:1}];
+ const receipts=d.shoppingStockReceipts={archive:{item:{stockId:stockRow.id,applied:true}}};
+ const plan=reconciliation.applyHistorical(d);
+ assert.equal(plan.links.length,1);
+ assert.equal(old.commercialEquivalentId,target.id);
+ assert.equal(other.commercialEquivalentId,undefined);
+ assert.equal(family.officialReference(d,old.id),target);
+ assert.deepEqual(d.inventory.items[0],{...stockRow,catalogId:old.id,commercialCatalogId:target.id,format:'500 g',unit:'Barquette',quantity:1});
+ assert.equal(old.restock,restock);
+ assert.equal(d.shoppingStockReceipts,receipts);
+ assert.equal(reconciliation.planHistorical(d).links.length,0);
+});
+
 test('un achat confirmé reste clos malgré un changement de rayon, uniquement pour son achat et sa semaine',()=>{
  const d=base(),old='["manual:ref:12","Lidl","Ancien rayon"]',current='["manual:ref:12","Lidl","Nouveau rayon"]';
  const previous={...a,manual:true,identity:current},next={...previous,identity:'["manual:ref:13","Lidl","Nouveau rayon"]'};

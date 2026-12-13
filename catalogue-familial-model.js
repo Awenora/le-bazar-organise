@@ -22,11 +22,12 @@ function verified(p){
  return !!p&&p.active!==false&&!p.commercialEquivalentId&&
   (p.catalogueSection==='commercial'||p.catalogueReference||p.sourceCatalogueId);
 }
+function manualReference(p){return p?.catalogueOrigin==='manuel'&&p.catalogueReference===true&&!!text(p.name);}
 function commercialCard(p){
  let card=commercialFields(p);
  const complete=card.catalogueReference&&text(card.name)&&text(card.store)&&text(card.purchaseUnit)&&
   (text(card.commercialUrl)||text(card.commercialReference)||text(card.brand)&&text(card.purchaseFormat));
- if(card.active!==false&&!card.commercialEquivalentId&&complete&&card.catalogueSection!=='commercial'){
+ if(card.active!==false&&!card.commercialEquivalentId&&(manualReference(card)||complete)&&card.catalogueSection!=='commercial'){
   card={...card,catalogueSection:'commercial'};
  }
  return card;
@@ -39,8 +40,7 @@ function stockMeasures(row){
  return new Set([row?.packSize,packSize(row?.format),packSize(row?.unit)].map(comparableMeasure).filter(Boolean));
 }
 function selectable(p){
- return !!p&&p.active!==false&&!p.commercialEquivalentId&&p.catalogueSection==='commercial'&&
-  (['excel','manuel'].includes(p.catalogueOrigin)||verified(p));
+ return verified(p)&&(p.catalogueSection==='commercial'||manualReference(p));
 }
 const officialFields=['name','brand','store','family','aliases','purchaseFormat','purchaseUnit','purchasePack','commercialReference','commercialUrl'];
 function prepareCommercialCatalogue(data,officialRows){
@@ -168,7 +168,7 @@ function saveCard(data,card,previous){
  }
  card=commercialCard(card);
  const equivalent=current&&current.catalogueSection!=='commercial'&&!current.commercialEquivalentId&&
-  products.filter(p=>p.id!==card.id&&p.catalogueSection==='commercial'&&verified(p)&&commercialIdentity(commercialFields(p),card));
+  products.filter(p=>p.id!==card.id&&selectable(p)&&commercialIdentity(commercialFields(p),card));
  if(equivalent?.length===1){
   const target=equivalent[0];
   const occupied=new Set(products.filter(p=>p.id!==card.id&&p.id!==target.id&&verified(p)).flatMap(names));

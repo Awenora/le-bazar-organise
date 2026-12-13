@@ -2,8 +2,10 @@
 (function(root){'use strict';
 const normalize=value=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').replace(/œ/g,'oe').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const aliases=value=>String(value||'').split(/[,;\n]/).map(s=>s.trim()).filter(Boolean);
-const name=value=>normalize(value).replace(/\b(\d+) (g|kg|ml|cl|l)(?: net(?: egoutte)?)?$/,'').trim();
+const name=value=>normalize(value).replace(/\b(\d+)\s*(g|kg|ml|cl|l)(?: net(?: egoutte)?)?$/,'').trim();
 const equivalentName=value=>name(value).split(' ').filter(token=>!['a','au','aux','de','du','des','d','la','le','l','les'].includes(token)).join(' ');
+const comparableLabel=value=>root.BazarCommercialCourses?.matchKey(name(value))||equivalentName(value);
+const productLabels=p=>[p.name,...aliases(p.aliases).filter(alias=>!root.BazarCommercialCourses?.namesComponent(p.name,alias))];
 const different=(a,b)=>a&&b&&normalize(a)!==normalize(b);
 const code=value=>/^\d{8,14}$/.test(String(value||'').trim())?String(value).trim():'';
 function url(value){try{const u=new URL(value);return u.hostname.replace(/^www\./,'')+u.pathname.replace(/\/$/,'');}catch{return '';}}
@@ -16,7 +18,9 @@ function score(a,b,explicit){
  const model=root.BazarCatalogueFamille;
  const writtenPack=/\b(\d+(?:[,.]\d+)?\s*(?:kg|g|ml|cl|l))\)?$/i.exec(a.name)?.[1];
  const format=a.purchaseFormat||writtenPack;
- if(!model.sameStockPackage({format},b))return 0;
+ const count=value=>Number(/^\s*(\d+)\s*[x×]/i.exec(value||'')?.[1]||1);
+ if(!model.sameStockPackage({format},b)||different(format,b.purchaseFormat)&&
+  !(model.packSize(format)&&model.packSize(b.purchaseFormat)&&count(format)===count(b.purchaseFormat)))return 0;
  const equivalentUnit=(left,right)=>root.BazarCommercialCourses?.unitKey(left)===root.BazarCommercialCourses?.unitKey(right);
  if(a.purchaseUnit&&b.purchaseUnit&&!equivalentUnit(a.purchaseUnit,b.purchaseUnit))return 0;
  if(exactCode(a,b))return 100;
@@ -25,7 +29,7 @@ function score(a,b,explicit){
  const pack=Boolean(model.packSize(format)&&model.packSize(b.purchaseFormat));
  const direct=normalize(a.name)===normalize(b.name);
  const equivalent=equivalentName(a.name)===equivalentName(b.name);
- const synonym=aliases(b.aliases).some(s=>name(s)===name(a.name));
+ const synonym=productLabels(b).slice(1).some(s=>comparableLabel(s)===comparableLabel(a.name));
  if(direct&&(explicit||brand||pack))return 80;
  if((direct||equivalent)&&a.store&&b.store)return 60;
  if((synonym||name(a.name)===name(b.name))&&(brand||pack||explicit))return 50;
@@ -73,7 +77,7 @@ function plan(d,source){
   // A product enriched since the workbook export keeps its commercial listing.
   const newerCommercial=Boolean(card.catalogueReference&&
    (card.commercialUrl&&!meta.commercialUrl||card.commercialReference&&!meta.commercialReference));
-  if(newerCommercial)continue;
+  if(newerCommercial||card.catalogueOrigin==='manuel'&&model.selectable(card))continue;
   const matches=active.map(p=>({p,score:score(card,p,meta.target===p.id)})).filter(x=>x.score).sort((a,b)=>b.score-a.score);
   const proposed=matches[0];
   const collision=proposed&&active.some(p=>p.id!==proposed.p.id&&
@@ -119,7 +123,75 @@ function apply(d,source){
  return {commercial:commercialCards.length,additional:entries.filter(e=>e.keep).length,household:entries.filter(e=>e.household).length,historical:entries.filter(e=>!e.keep&&!e.household).length,
   merged:merged.size,links,ambiguous:conflicts.length,retainedRestock:entries.filter(e=>restockIds.has(e.card.id)).length};
 }
-const api={validateManifest,plan,apply,commercial};
+function planHistorical(d){
+ const model=root.BazarCatalogueFamille,products=d.shoppingCatalog||[],active=products.filter(model.selectable),rows=d.inventory?.items||[];
+ const mapped=new Map(active.map(p=>[p.id,p])),byLabel=new Map(),byCode=new Map();
+ function index(map,term,p){if(!term)return;if(!map.has(term))map.set(term,new Set());map.get(term).add(p);}
+ for(const p of active){
+  for(const term of productLabels(p))index(byLabel,comparableLabel(term),p);
+  index(byCode,code(p.commercialReference),p);index(byCode,url(p.commercialUrl),p);
+ }
+ const owners=new Map();
+ for(const row of rows){if(!owners.has(row.catalogId))owners.set(row.catalogId,[]);owners.get(row.catalogId).push(row);}
+ const activeRestock=new Set(products.filter(p=>p.active!==false&&p.restock?.mode==='automatic').map(p=>p.commercialEquivalentId||p.id));
+ const used=new Set((d.manualShopping||[]).map(row=>row.catalogId));
+ for(const rules of [d.ingredientReplacements?.habitual,...Object.values(d.ingredientReplacements?.recipes||{})])
+  for(const rule of Object.values(rules||{}))if(!rule.disabled&&rule.target?.type==='catalog')used.add(rule.target.id);
+ const links=[],pending=[];
+ for(const card of products){
+  if(card.active===false||mapped.has(card.id)||card.commercialEquivalentId||!['historical','household'].includes(card.catalogueSection))continue;
+  const term=comparableLabel(card.name);
+  const compact=new Set([...(byLabel.get(term)||[]),...(byCode.get(code(card.commercialReference))||[]),...(byCode.get(url(card.commercialUrl))||[])]);
+  const ranked=[...compact].map(p=>({p,rank:score(card,p,false)})).filter(({rank})=>rank).sort((a,b)=>b.rank-a.rank);
+  const first=ranked[0];
+  const exactName=first?.rank===60&&compact.size===1&&normalize(card.name)===normalize(first.p.name);
+  const anchored=exactName||first?.rank>=80&&first.rank!==(ranked[1]?.rank||0)?first.p:null;
+  const known=root.BazarCommercialCourses?.historicalEquivalent(card,ranked.map(({p})=>p));
+  const linked=owners.get(card.id)||[];
+  const alreadyLinked=mapped.get(linked[0]?.commercialCatalogId);
+  const saved=alreadyLinked&&compact.has(alreadyLinked)&&linked.every(row=>row.commercialCatalogId===alreadyLinked.id)?alreadyLinked:null;
+  const target=saved||(anchored&&known&&anchored.id!==known.id?null:anchored||known);
+  const choices=[...compact].filter(p=>!different(card.store,p.store)&&!different(card.brand,p.brand)&&
+   (term.includes(' ')||comparableLabel(p.name).split(' ').includes(term)&&name(p.name).startsWith(name(card.name)+' ')||comparableLabel(p.name)===term));
+  const safeStock=target&&linked.every(row=>(!mapped.has(row.commercialCatalogId)||row.commercialCatalogId===target.id)&&model.sameStockPackage(row,target));
+  if(target&&safeStock)links.push({card,target,rows:linked});
+  else if((linked.some(row=>!mapped.has(row.commercialCatalogId))||used.has(card.id)||card.restock?.mode==='automatic')&&(target||choices.length)){
+   pending.push({card,choices:target?[target]:choices,reason:target?'Comptage ou liaison existante à confirmer':'Référence à confirmer'});
+  }
+ }
+ const renewals=new Map();
+ for(const {card,target} of links)if(card.restock?.mode==='automatic')renewals.set(target.id,(renewals.get(target.id)||0)+1);
+ const accepted=links.filter(({card,target})=>{
+  if(card.restock?.mode!=='automatic'||!activeRestock.has(target.id)&&renewals.get(target.id)===1)return true;
+  pending.push({card,choices:[target],reason:'Plusieurs réglages Restock à préserver'});
+  return false;
+ });
+ return {links:accepted,pending};
+}
+function applyHistorical(d,plan=planHistorical(d)){
+ const labels=new Map();
+ for(const p of (d.shoppingCatalog||[]).filter(root.BazarCatalogueFamille.selectable))for(const value of [p.name,...aliases(p.aliases)]){
+  const key=comparableLabel(value);
+  if(!labels.has(key))labels.set(key,new Set());
+  labels.get(key).add(p.id);
+ }
+ for(const {card,target} of plan.links){
+  const term=comparableLabel(card.name);
+  if(!labels.has(term))labels.set(term,new Set());
+  labels.get(term).add(target.id);
+ }
+ for(const {card,target,rows} of plan.links){
+  const term=comparableLabel(card.name),owners=labels.get(term);
+  if(term&&normalize(card.name)!==normalize(target.name)&&(!owners||owners.size===1&&owners.has(target.id))){
+   target.aliases=[...new Map([...aliases(target.aliases),card.name].map(value=>[normalize(value),value])).values()].join(', ');
+   labels.set(term,new Set([target.id]));
+  }
+  card.commercialEquivalentId=target.id;
+  for(const row of rows)if(!row.commercialCatalogId)row.commercialCatalogId=target.id;
+ }
+ return plan;
+}
+const api={validateManifest,plan,apply,commercial,planHistorical,applyHistorical};
 root.BazarCatalogueReconciliation=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
