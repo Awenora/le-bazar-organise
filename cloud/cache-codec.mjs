@@ -3,17 +3,18 @@ const prefix='bazar-lzw-v1:';
 export function encodeCache(text){
   if(!text.isWellFormed())return text;
   const bytes=new TextEncoder().encode(text), codes=[];
-  let dictionary=new Map(), next=257, word='';
-  const code=w=>w.length===1?w.charCodeAt(0):dictionary.get(w);
+  let dictionary=new Map(), next=257, word=-1;
   for(const byte of bytes){
-    const char=String.fromCharCode(byte), combined=word+char;
-    if(word===''||dictionary.has(combined)){word=combined;continue;}
-    codes.push(code(word));
+    if(word<0){word=byte;continue;}
+    // A phrase is uniquely represented by its previous code and next byte.
+    const combined=word*256+byte, match=dictionary.get(combined);
+    if(match!==undefined){word=match;continue;}
+    codes.push(word);
     if(next<65535)dictionary.set(combined,next++);
     else {codes.push(256);dictionary=new Map();next=257;}
-    word=char;
+    word=byte;
   }
-  if(word)codes.push(code(word));
+  if(word>=0)codes.push(word);
   let binary='';for(const value of codes)binary+=value>=55296&&value<=57343?String.fromCharCode(65535,value-55296):String.fromCharCode(value);
   const packed=prefix+binary;
   // Verify before any storage write; retain plain JSON if encoding offers no saving.

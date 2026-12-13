@@ -1,0 +1,44 @@
+name: Publish Bazar on GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bazar-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/configure-pages@v5
+      - name: Prepare backgrounds and styles
+        run: |
+          mkdir _site
+          git archive HEAD | tar -x -C _site
+          python3 -m venv "$RUNNER_TEMP/bazar-build"
+          "$RUNNER_TEMP/bazar-build/bin/pip" install 'Pillow==11.3.0'
+          "$RUNNER_TEMP/bazar-build/bin/python" _site/tools/prepare-seasonal-assets.py
+          "$RUNNER_TEMP/bazar-build/bin/python" _site/tools/prepare-site-styles.py
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

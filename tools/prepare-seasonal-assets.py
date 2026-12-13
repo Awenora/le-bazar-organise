@@ -1,5 +1,6 @@
 """Prepare pixel-identical background images for the static Pages build."""
 from io import BytesIO
+from hashlib import sha256
 from pathlib import Path
 import re
 
@@ -38,9 +39,12 @@ if __name__ == "__main__":
             continue
         variant = source.with_suffix(".webp")
         variant.write_bytes(data)
-        variants[name] = variant.relative_to(ROOT).as_posix()
+        variants[name] = variant.relative_to(ROOT).as_posix() + "?v=" + sha256(data).hexdigest()[:12]
         print(f"{source.name}: {source.stat().st_size} -> {len(data)}")
-    (ROOT / "assets/seasonal-variants.js").write_text(
-        "window.BAZAR_SEASONAL_VARIANTS=" + json.dumps(variants, ensure_ascii=False) + ";\n",
-        encoding="utf-8",
-    )
+    manifest = ("window.BAZAR_SEASONAL_VARIANTS=" + json.dumps(variants, ensure_ascii=False) + ";\n").encode("utf-8")
+    (ROOT / "assets/seasonal-variants.js").write_bytes(manifest)
+    index = ROOT / "index.html"
+    revision = sha256(manifest).hexdigest()[:12]
+    html = re.sub(r'assets/seasonal-variants\.js\?v=[^"]+', f'assets/seasonal-variants.js?v={revision}',
+                  index.read_text(encoding="utf-8"))
+    index.write_text(html, encoding="utf-8", newline="\n")

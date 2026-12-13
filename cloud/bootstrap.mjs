@@ -3,10 +3,10 @@ import {CloudEngine} from './engine.mjs?v=synchronisation-comparaison-1';
 import {equal} from './records.mjs?v=synchronisation-comparaison-1';
 import {createBackend} from './backend.mjs?v=loading-20261102-1';
 import {PrivateMedia} from './media.mjs?v=avatar-reference-20261110-1';
-import {encodeCache,decodeCache} from './cache-codec.mjs';
+import {encodeCache,decodeCache} from './cache-codec.mjs?v=perf-cache';
 import {applyPublicationVisuals} from './publication-visuals.mjs';
 import {applyAllMonthVisuals} from './publication-seasonal-visuals.mjs';
-import {importRecipeByLink,fetchImportedImage} from './recipe-import-client.mjs?v=edge-import-20261030-2';
+const recipeImport=()=>import('./recipe-import-client.mjs?v=edge-import-20261030-2');
 // Fetch classic scripts together, but retain their original execution order below.
 // Preloads contain only public code; no family record is requested before login.
 for(const paused of document.querySelectorAll('script[data-cloud-src]')){
@@ -151,7 +151,7 @@ try{
     status:'local',
     sameData:equal,
     reconnect:login,
-    importRecipeByLink:url=>importRecipeByLink(client,url),
+    importRecipeByLink:async url=>(await recipeImport()).importRecipeByLink(client,url),
     async sync(){
       if(bridge.interactingWithCourses?.()){clearTimeout(courseSyncTimer);courseSyncTimer=setTimeout(()=>bridge.sync(),1250);return;}
       if(bridge.syncing){bridge.syncAgain=true;return bridge.syncing;}
@@ -172,7 +172,7 @@ try{
           try{blob=await fetch(image.value).then(r=>{if(!r.ok)throw Error();return r.blob();});}
           catch(error){
             if(!/^https?:/.test(image.value))throw Error('Nouvelle image non accessible ; conservée localement.');
-            if(!['127.0.0.1','localhost'].includes(location.hostname))blob=await fetchImportedImage(client,image.value);
+            if(!['127.0.0.1','localhost'].includes(location.hostname))blob=await (await recipeImport()).fetchImportedImage(client,image.value);
             else{
               const cached=await fetch('/api/cache-recipe-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:image.value})}).then(r=>{if(!r.ok)throw Error('Photo non récupérée ; version locale conservée.');return r.json();});
               blob=await fetch(cached.photo).then(r=>r.blob());
