@@ -12,9 +12,10 @@
    button=document.createElement('button');button.type='button';button.id='courseCheckout';
    button.onclick=openCheckout;toolbar.append(button);
   }
-  const {count,pending}=status(items,wk);
+  const {wk:activeWeek,count,pending}=status(items,wk);
   button.disabled=!!visualEditSession||!pending.length||!!pendingCartChanges.size;
-  button.textContent=count.total&&!pending.length?'Caddie validé ✓':'Valider mon caddie';
+  const completed=!count.remaining&&!pending.length&&Object.values(data.shoppingStockReceipts?.[activeWeek]||{}).some(receipt=>receipt?.finalized===true);
+  button.textContent=completed?'Caddie validé ✓':'Valider mon caddie';
   button.title='Enregistrer les articles cochés dans le Stock';
  };
  function openCheckout(){
