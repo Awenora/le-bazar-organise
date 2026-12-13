@@ -39,13 +39,18 @@ shoppingItems=function(){
 function ingredientReplacementDialog(recipeId,text,back,preferredTarget,mealContext){
  const r=recipe(recipeId);if(!r||!r.ingredients.some(line=>line===text||window.BazarRecipeMeasures.ingredientParts(line).includes(text)))return;const key=stockTools.key(text),local=mealContext?.rules?.[key],found=ingredientReplacements.validRule(data,local)?{rule:local,scope:'meal'}:ingredientReplacements.find(data,recipeId,text,stockTools),existing=found.rule?.disabled?null:found.rule;
  const candidates=[...(data.shoppingCatalog||[]).filter(p=>window.BazarCatalogueFamille.selectable(p)||p.active!==false&&p.catalogueSection==='household').map(p=>({value:'catalog:'+p.id,target:{type:'catalog',id:p.id},product:p})),...(data.inventory?.items||[]).map(p=>({value:'stock:'+p.id,target:{type:'stock',id:p.id},product:p}))];
- modal('<h2>Choisir mon produit</h2><p>'+esc(r.name)+'<br>Besoin de la recette : <strong>'+esc(text)+'</strong></p><form id="ingredientReplacementForm"><label class="field">Mon choix<select id="replacementProduct" required><option value="">Choisir…</option><option value="home">Maison — rien à acheter</option>'+candidates.map(c=>'<option value="'+esc(c.value)+'">'+esc(c.product.name)+(c.target.type==='stock'?' · Stock':'')+'</option>').join('')+'<option value="new">＋ Ajouter un produit</option></select></label><div id="replacementPurchaseFields"><label class="field" id="replacementNew" hidden>Nom du produit<input id="replacementNewName"></label><label class="field">Marque (facultative)<input id="replacementBrand"></label><label class="field">Conditionnement<select id="replacementPackageKind"><option value="">Choisir…</option>'+['barquette','paquet','sachet','bouteille','boîte','pièce','salade entière'].map(k=>'<option>'+esc(k)+'</option>').join('')+'</select></label><label class="field">Format habituel<input id="replacementFormat" placeholder="500 g, 400 g, 1 salade…"></label><label class="field">Quantité pour ce repas ou cette recette (facultatif)<input id="replacementCount" type="number" min="0" step="any"></label><details id="replacementEquivalence"><summary>Confirmer une équivalence</summary><label class="field">Quantité de recette<input id="replacementFromQuantity" type="number" min="0" step="any"></label><label class="field">Unité de recette<input id="replacementFromUnit" placeholder="g, ml, pièce…"></label><label class="field">Quantité équivalente dans l’unité d’achat<input id="replacementToQuantity" type="number" min="0" step="any"></label></details><details class="replacement-routing"><summary>Magasin et rayon</summary><label class="field">Magasin<select id="replacementStore"><option value="">Choisir…</option>'+[...new Set(['Lidl','Intermarché','Autres',...(existing?.store?[existing.store]:[]),...candidates.map(candidate=>candidate.product.store).filter(Boolean)])].map(s=>'<option>'+esc(s)+'</option>').join('')+'</select></label><label class="field">Rayon<input id="replacementFamily" list="replacementFamilies"></label><datalist id="replacementFamilies"></datalist></details></div><label><input type="checkbox" id="replacementRemember"> Mémoriser ce choix pour les prochaines recettes</label><small>'+(mealContext?'Sans cette coche, le choix concerne uniquement ce repas.':'Sans cette coche, le choix concerne uniquement cette recette.')+'</small><p id="replacementError" role="alert"></p><div class="actions"><button type="submit" class="primary">Enregistrer</button><button type="button" id="replacementCancel">Annuler</button>'+(existing?'<button type="button" id="replacementDelete">Retirer cette association</button>':'')+'</div></form>');
+ modal('<h2>Choisir mon produit</h2><p>'+esc(r.name)+'<br>Besoin de la recette : <strong>'+esc(text)+'</strong></p><form id="ingredientReplacementForm"><div class="actions"><button type="button" id="replacementStock">Choisir dans le Stock</button><button type="button" id="replacementHome">Maison — rien à acheter</button><button type="button" id="replacementCreate">＋ Ajouter un produit</button></div><label class="field">Mon choix<input id="replacementProduct" placeholder="Rechercher dans le Catalogue"></label><div id="replacementPurchaseFields"><label class="field" id="replacementNew" hidden>Nom du produit<input id="replacementNewName"></label><label class="field">Marque (facultative)<input id="replacementBrand"></label><label class="field">Conditionnement<select id="replacementPackageKind"><option value="">Choisir…</option>'+['barquette','paquet','sachet','bouteille','boîte','pièce','salade entière'].map(k=>'<option>'+esc(k)+'</option>').join('')+'</select></label><label class="field">Format habituel<input id="replacementFormat" placeholder="500 g, 400 g, 1 salade…"></label><label class="field">Quantité pour ce repas ou cette recette (facultatif)<input id="replacementCount" type="number" min="0" step="any"></label><details id="replacementEquivalence"><summary>Confirmer une équivalence</summary><label class="field">Quantité de recette<input id="replacementFromQuantity" type="number" min="0" step="any"></label><label class="field">Unité de recette<input id="replacementFromUnit" placeholder="g, ml, pièce…"></label><label class="field">Quantité équivalente dans l’unité d’achat<input id="replacementToQuantity" type="number" min="0" step="any"></label></details><details class="replacement-routing"><summary>Magasin et rayon</summary><label class="field">Magasin<select id="replacementStore"><option value="">Choisir…</option>'+[...new Set(['Lidl','Intermarché','Autres',...(existing?.store?[existing.store]:[]),...candidates.map(candidate=>candidate.product.store).filter(Boolean)])].map(s=>'<option>'+esc(s)+'</option>').join('')+'</select></label><label class="field">Rayon<input id="replacementFamily" list="replacementFamilies"></label><datalist id="replacementFamilies"></datalist></details></div><label><input type="checkbox" id="replacementRemember"> Mémoriser ce choix pour les prochaines recettes</label><small>'+(mealContext?'Sans cette coche, le choix concerne uniquement ce repas.':'Sans cette coche, le choix concerne uniquement cette recette.')+'</small><p id="replacementError" role="alert"></p><div class="actions"><button type="submit" class="primary">Enregistrer</button><button type="button" id="replacementCancel">Annuler</button>'+(existing?'<button type="button" id="replacementDelete">Retirer cette association</button>':'')+'</div></form>');
  const initial=preferredTarget||existing?.target,official=initial?.type==='catalog'?familyShop.officialReference(data,initial.id):null;
- const selected=official?{type:'catalog',id:official.id}:initial;$('#replacementProduct').value=preferredTarget?.type==='home'||existing?.kind==='home'?'home':selected?selected.type+':'+selected.id:'';$('#replacementRemember').checked=!!mealContext?.commonHabit||!!existing&&(found.scope==='habitual'||existing.habitual);if(mealContext?.commonHabit){$('#replacementRemember').closest('label').hidden=true;$('#replacementRemember').closest('label').nextElementSibling.hidden=true;}
+ const selected=official?{type:'catalog',id:official.id}:initial;
+ const input=$('#replacementProduct'),stockButton=$('#replacementStock');
+ let value=preferredTarget?.type==='home'||existing?.kind==='home'?'home':selected?selected.type+':'+selected.id:'';
+ let fromStock=false;
+ input.value=value==='home'?'Maison — rien à acheter':candidates.find(c=>c.value===value)?.product.name||'';
+$('#replacementRemember').checked=!!mealContext?.commonHabit||!!existing&&(found.scope==='habitual'||existing.habitual);if(mealContext?.commonHabit){$('#replacementRemember').closest('label').hidden=true;$('#replacementRemember').closest('label').nextElementSibling.hidden=true;}
  function families(){$('#replacementFamilies').innerHTML=[...new Set(storeCategories($('#replacementStore').value)||[])].map(f=>'<option value="'+esc(f)+'">').join('');}
  const ingredient=stockTools.parseIngredient(text);
  function select(){
-  const value=$('#replacementProduct').value,c=candidates.find(c=>c.value===value),p=c?.product;
+  const c=candidates.find(c=>c.value===value),p=c?.product;
   const route=data.shoppingProductRoutes?.[value],same=!!existing?.target&&value===existing.target.type+':'+(official?.id||existing.target.id);
   const home=value==='home',isNew=value==='new',catalogue=c?.target.type==='catalog';
   const descriptor=p&&window.BazarCommercialCourses.describe(p);
@@ -72,11 +77,26 @@ function ingredientReplacementDialog(recipeId,text,back,preferredTarget,mealCont
   $('#ingredientReplacementForm .replacement-routing').open=isNew;
   families();
  }
- catalogueProductInput($('#replacementNewName'),{choose:product=>{
-  $('#replacementNewName').value=product.name;
-  $('#replacementProduct').value='catalog:'+product.id;select();$('#replacementProduct').focus();
- }});
- $('#replacementProduct').onchange=select;$('#replacementStore').onchange=families;select();
+ function choose(type,product){value=type+':'+product.id;input.value=product.name;select();}
+ const model=window.BazarCatalogueFamille;
+ catalogueProductInput(input,{
+  search:query=>{
+   if(!fromStock)return model.suggestions(data,query,8,{includeBrand:false});
+   const key=model.key(query);if(!key)return [];
+   return candidates.filter(c=>c.target.type==='stock'&&model.key(c.product.name).includes(key))
+    .sort((a,b)=>a.product.name.localeCompare(b.product.name,'fr')).slice(0,8).map(c=>c.product);
+  },
+  choose:product=>choose(fromStock?'stock':'catalog',product)
+ });
+ input.addEventListener('input',()=>{if(value){value='';select();}});
+ stockButton.onclick=()=>{
+  fromStock=!fromStock;stockButton.textContent=fromStock?'Chercher dans le Catalogue':'Choisir dans le Stock';
+  input.placeholder=fromStock?'Rechercher dans le Stock':'Rechercher dans le Catalogue';input.value='';value='';select();input.focus();
+ };
+ $('#replacementHome').onclick=()=>{value='home';input.value='Maison — rien à acheter';select();};
+ $('#replacementCreate').onclick=()=>{value='new';input.value='';select();$('#replacementNewName').focus();};
+ catalogueProductInput($('#replacementNewName'),{choose:product=>{choose('catalog',product);input.focus();}});
+ $('#replacementStore').onchange=families;select();
  function finish(){if(!mealContext)render();if(back)back();else openRecipe(recipeId);}
  $('#replacementCancel').onclick=finish;
  const fields=['ingredientReplacements','shoppingCatalog','shoppingProductRoutes','shoppingRouting','shoppingLinePresentation','plans'];
@@ -86,7 +106,7 @@ function ingredientReplacementDialog(recipeId,text,back,preferredTarget,mealCont
   event.preventDefault();
   const before=snapshot();
   try{
-   const value=$('#replacementProduct').value,habitual=$('#replacementRemember').checked;
+   const habitual=$('#replacementRemember').checked;
    const candidate=candidates.find(c=>c.value===value),isNew=value==='new';
    const count=stockTools.amount($('#replacementCount').value);
    let rule;

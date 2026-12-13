@@ -57,24 +57,17 @@ function stockSimpleAddInventory(p,tableId){
 }
 function stockSimpleTableProduct(tableId,stockId){
  if(!stockId)return stockRoomEdit(null,null,tableId);
- stockSimpleModal('<h2>'+(stockId?'Rattacher au catalogue':'Ajouter un produit')+'</h2><label>Rechercher dans le catalogue<input id="sr-table-product-search" type="search"></label>'+
-  '<div id="sr-table-products" class="sr-simple-list"></div>' +'<button data-family-close>Annuler</button>');
- const input=$('#sr-table-product-search'),list=$('#sr-table-products');
- const draw=()=>{
-  const products=input.value.trim()?window.BazarCatalogueFamille.suggestions(data,input.value,40):data.shoppingCatalog.filter(window.BazarCatalogueFamille.selectable).sort((a,b)=>a.name.localeCompare(b.name,'fr'));
-  list.innerHTML=products.slice(0,40).map(p=>'<button type="button" data-sr-reference-choice="'+esc(p.id)+'">'+stockSimpleProductText(p)+'</button>').join('')||
-   '<p>Aucun produit correspondant.</p>';
- };
- input.oninput=draw;draw();
- list.onclick=e=>{
-  const b=e.target.closest('[data-sr-reference-choice]');if(!b)return;
-  const card=data.shoppingCatalog.find(p=>p.id===b.dataset.srReferenceChoice);
+ stockSimpleModal('<h2>Rattacher au catalogue</h2><label>Rechercher dans le catalogue<input id="sr-table-product-search" type="search"></label>'+
+  '<button data-family-close>Annuler</button>');
+ const input=$('#sr-table-product-search');
+ catalogueProductInput(input,{choose:card=>{
+  input.value=card.name;
   if(familyCommit(()=>{
    const row=data.inventory.items.find(i=>i.id===stockId);
    if(!row||stockRoomCatalogueProduct(row))throw Error('Cette ligne a changé. Rouvre son menu.');
    window.BazarStockCommercialLinks.assign(row,card);
   },false)){familyClose();stockRoomRender();}
- };
+ }});
 }
 
 /* Short room actions replace the former all-rooms form. */

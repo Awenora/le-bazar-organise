@@ -444,6 +444,10 @@ test('les suggestions excluent les archives et une sélection reste liée dans l
  const historical={...card,id:'old',name:'Croquettes de saumon',catalogueSection:'historical'};
  d.shoppingCatalog=[card,other,historical,{...card,id:'deleted',active:false}];
  assert.deepEqual(catalogue.suggestions(d,'croq').map(p=>p.id),[card.id,other.id]);
+ d.shoppingCatalog.push({...official,id:'raclette',name:'Raclette',aliases:'Tranches de fromage à raclette'},
+  {...official,id:'onion',name:'Oignons',brand:'Fro'});
+ assert.deepEqual(catalogue.suggestions(d,'fro',8,{includeBrand:false}).map(p=>p.id),['raclette']);
+ assert.deepEqual(catalogue.suggestions(d,'fromage à racl',8,{includeBrand:false}).map(p=>p.id),['raclette']);
  const manual={oneOff:true,manual:true,key:'achat',name:card.name,catalogId:other.id,purchase:2};
  d.shops={achat:'Lidl'};
  assert.equal(checkout.productOf(d,manual),other);

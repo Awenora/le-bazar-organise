@@ -1,11 +1,12 @@
 /* The existing catalogue dialog remains the entry point. */
 (function(){
 'use strict';
-window.catalogueProductInput=function(input,{query=()=>input.value,choose=product=>{input.value=product.name;}}={}){
+window.catalogueProductInput=function(input,{query=()=>input.value,search=value=>model.suggestions(data,value),choose=product=>{input.value=product.name;}}={}){
  const list=document.createElement('div');
  list.className='catalogue-suggestions';list.id='catalogue-suggestions-'+input.id+'-'+crypto.randomUUID();
  list.hidden=true;list.setAttribute('role','listbox');
  input.after(list);input.autocomplete='off';
+ if(input.tagName==='INPUT')input.setAttribute('role','combobox');
  input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-controls',list.id);
  input.setAttribute('aria-expanded','false');
  let items=[],highlight=-1,selected=null;
@@ -26,7 +27,7 @@ window.catalogueProductInput=function(input,{query=()=>input.value,choose=produc
  }
  function draw(){
   if(input.readOnly||input.disabled||visualEditSession){close();return;}
-  items=model.suggestions(data,query());highlight=-1;
+  items=search(query());highlight=-1;
   const counts=new Map();for(const product of items)counts.set(model.key(product.name),(counts.get(model.key(product.name))||0)+1);
   list.replaceChildren(...items.map((p,i)=>{
    const option=document.createElement('div');option.id=list.id+'-'+i;option.dataset.index=i;

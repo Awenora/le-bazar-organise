@@ -42,11 +42,12 @@ function stockMeasures(row){
 function selectable(p){
  return verified(p)&&(p.catalogueSection==='commercial'||manualReference(p));
 }
-function suggestions(data,query,limit=8){
+function suggestions(data,query,limit=8,{includeBrand=true}={}){
  const q=key(query);if(!q)return [];
  return (data.shoppingCatalog||[]).filter(selectable).map(p=>{
-  const name=key(p.name);
-  const rank=name===q?0:name.startsWith(q)?1:aliases(p.aliases).some(a=>key(a).startsWith(q))?2:name.includes(q)?3:key(p.brand).includes(q)?4:Infinity;
+  const name=key(p.name),terms=aliases(p.aliases).map(key);
+  const rank=name===q?0:terms.includes(q)?1:name.startsWith(q)?2:terms.some(a=>a.startsWith(q))?3:
+   name.includes(q)||terms.some(a=>a.includes(q))?4:includeBrand&&key(p.brand).includes(q)?5:Infinity;
   return {p,rank};
  }).filter(({rank})=>Number.isFinite(rank)).sort((a,b)=>a.rank-b.rank||a.p.name.localeCompare(b.p.name,'fr')).slice(0,limit).map(({p})=>p);
 }
