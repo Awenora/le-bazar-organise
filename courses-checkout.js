@@ -75,17 +75,142 @@
   };
  }
  const beforeItems=shoppingItems;
- const pendingMeasurement=item=>item.purchaseNeedsInput||item.reviewOnly||
+ const pendingMeasurement=item=>item.purchaseNeedsInput||item.reviewOnly||item.replacementIssue||
   (!item.manual&&item.uses?.length&&!Number.isFinite(coursePurchaseValue(item)));
- const measurementNote=item=>item.courseNote||'Quantité à acheter à confirmer.';
+ const measurementNote=item=>item.replacementIssue||item.courseNote||'Quantité à acheter à confirmer.';
  window.courseMeasurementReview=()=>{
   const wk=datekey(page==='Courses'?coursesWeek():week);
   return beforeItems().filter(item=>pendingMeasurement(item)&&!data.shoppingCaddie?.[wk]?.[item.identity]&&
    !data.shoppingExcluded?.[wk]?.[item.identity]&&!model.settled(data,wk,item))
    .map(item=>({...item,courseNote:measurementNote(item)}));
  };
+
+ const reviewUnits=['pièce','g','kg','ml','cl','l','cuillère à café','cuillère à soupe','boîte','barquette','paquet','sachet','bouteille','brique','pot','pack','gousse','tranche','cube','portion','quartier','rondelle','poignée'];
+ function reviewMeasure(label,suffix=''){
+  return '<label>'+label+' <input name="quantity'+suffix+'" type="text" inputmode="decimal" placeholder="Quantité"></label>'+
+   '<label>Unité <select name="unit'+suffix+'"><option value="">Choisir…</option>'+reviewUnits.map(unit=>'<option>'+unit+'</option>').join('')+'</select></label>';
+ }
+ function reviewEditor(panel,item,use,action){
+  const text=use.originalText||use.text,key=stockTools.key(text),measures=window.BazarRecipeMeasures;
+  const replacements=window.BazarIngredientReplacements;
+  const current=()=>data.ingredientReplacements?.recipes?.[use.recipeId]?.[key];
+  const actions={
+   quantity:()=>reviewMeasure('Pour la recette de '+esc(use.referencePortions||'base')),
+   association:()=>'<label>Rechercher dans le Catalogue <input name="product" type="search"></label>'+
+    '<label><input name="remember" type="checkbox"> Mémoriser pour les autres recettes</label>',
+   home:()=>'<label>Recette maison (facultatif) <select name="homeRecipe"><option value="">Sans recette associée</option>'+
+    (data.recipes||[]).filter(r=>r.id!==use.recipeId&&!r.freeMeal&&r.ingredients?.length)
+     .sort((a,b)=>a.name.localeCompare(b.name,'fr')).map(r=>'<option value="'+esc(r.id)+'">'+esc(r.name)+'</option>').join('')+'</select></label>'+
+    '<div data-home-yield hidden>'+reviewMeasure('Rendement de la recette maison','Yield')+
+    (use.quantityMissing?reviewMeasure('Besoin pour la recette de '+esc(use.referencePortions||'base')):'')+'</div>'
+  };
+  const form=document.createElement('form');
+  form.className='course-review-form';
+  form.innerHTML=actions[action]()+'<div class="course-review-actions"><button type="submit" class="primary">Enregistrer</button>'+
+   '<button type="button" data-review-cancel>Annuler</button></div><small role="alert"></small>';
+  panel.replaceChildren(form);
+  const field=name=>form.elements.namedItem(name);
+  const error=form.querySelector('[role="alert"]');
+  form.querySelector('[data-review-cancel]').onclick=()=>panel.replaceChildren();
+  const input=field('product');
+  let selection=null;
+  if(input)catalogueProductInput(input,{choose:product=>{selection=product.id;input.value=product.name;}});
+  input?.addEventListener('input',()=>{selection=null;});
+  const homeSelect=field('homeRecipe');
+  if(homeSelect){
+   const home=current()?.homeRecipe;
+   homeSelect.value=home?.recipeId||'';
+   field('quantityYield').value=home?.quantity??'';
+   field('unitYield').value=home?.unit||'';
+   const showYield=()=>{form.querySelector('[data-home-yield]').hidden=!homeSelect.value;};
+   homeSelect.onchange=showYield;showYield();
+  }
+  function measurement(suffix=''){
+   const quantity=stockTools.amount(field('quantity'+suffix).value),unit=field('unit'+suffix).value;
+   if(!measures.confirmedMeasurement(quantity,unit))throw Error('Indique une quantité positive et son unité.');
+   return {quantity,unit};
+  }
+  form.onsubmit=event=>{
+   event.preventDefault();
+   const r=recipe(use.recipeId);
+   if(!r?.ingredients?.some(line=>measures.ingredientParts(line).includes(text))){
+    error.textContent='Cet ingrédient a changé. Actualise les Courses avant de le corriger.';return;
+   }
+   const before=current();
+   let rule;
+   try{
+    if(action==='quantity'){
+     const existing=replacements.validRule(data,before)&&!before.disabled&&before.kind!=='home'?before:{kind:'measurement'};
+     rule={...existing,measurement:measurement()};
+    }
+    if(action==='association'){
+     if(!selection||!familyShop.officialReference(data,selection))throw Error('Choisis une référence dans les résultats du Catalogue.');
+     const target={type:'catalog',id:selection};
+     const previous=before?.target?.type==='catalog'&&familyShop.officialReference(data,before.target.id)?.id===selection?before:null;
+     rule={...(previous||{}),kind:'association',target,...(before?.measurement?{measurement:before.measurement}:{})};
+    }
+    if(action==='home'){
+     rule={kind:'home',...(before?.measurement?{measurement:before.measurement}:{})};
+     if(homeSelect.value){
+      if(!replacements.canLinkHome(data,use.recipeId,homeSelect.value,stockTools))throw Error('Choisis une recette maison qui ne dépend pas de cet ingrédient dans cette recette.');
+      const yieldValue=measurement('Yield');
+      const need=use.quantityMissing?measurement():{quantity:use.recipeQuantity,unit:use.recipeUnit};
+      const source=measures.confirmedMeasurement(need.quantity,need.unit),target=measures.confirmedMeasurement(yieldValue.quantity,yieldValue.unit);
+      if(!source||!(window.BazarCoursesOrganisation.convert(source.quantity,source.unit,target.unit,null,null,stockTools)>0)){
+       throw Error('Indique le rendement dans une unité compatible avec le besoin de la recette.');
+      }
+      rule.homeRecipe={recipeId:homeSelect.value,...yieldValue};
+      if(use.quantityMissing)rule.measurement=need;
+     }
+    }
+   }catch(e){error.textContent=e.message;return;}
+   if(familyCommit(()=>{
+    replacements.put(data,use.recipeId,text,'recipe',rule,stockTools);
+    if(field('remember')?.checked)replacements.put(data,use.recipeId,text,'habitual',{kind:'association',target:rule.target},stockTools);
+    // Apply this correction to the affected planned uses with an older one-meal decision.
+    for(const entry of item.uses||[]){
+     if(entry.recipeId!==use.recipeId||stockTools.key(entry.originalText||entry.text)!==key)continue;
+     const meal=data.plans?.[entry.date]?.[entry.slot],rules=meal?.ingredientReplacements;
+     if(meal?.recipeId===use.recipeId&&Object.hasOwn(rules||{},key)){
+      if(action==='quantity'&&!['home','measurement'].includes(rules[key]?.kind)&&replacements.validRule(data,rules[key])&&!rules[key].disabled){
+       rules[key]={...rules[key],measurement:rule.measurement};
+      }else delete rules[key];
+     }
+    }
+   },false)){
+    refreshCoursesAtPosition();
+    toast('Correction enregistrée pour '+r.name+'.');
+   }else error.textContent='La correction n’a pas été enregistrée.';
+  };
+  form.querySelector('input,select')?.focus();
+ }
+ function attachReviewActions(details,item){
+  const uses=[...new Map((item.uses||[]).map(use=>[JSON.stringify([use.recipeId,use.originalText||use.text]),use])).values()];
+  if(!uses.length||item.manual||item.automaticRestock||item.orphan)return;
+  // Build editors only when requested. A normal render and a fast checkbox tap need no catalogue search.
+  function showActions(){
+   if(!details.open)return;
+   details.removeEventListener('toggle',showActions);
+   for(const use of uses){
+    const block=document.createElement('div'),buttons=document.createElement('div'),panel=document.createElement('div');
+    buttons.className='course-review-actions';
+    if(uses.length>1){
+     const label=document.createElement('strong');label.textContent=use.name+' · '+(use.originalText||use.text);block.append(label);
+    }
+    const actions=[...(use.quantityMissing?[['quantity','Renseigner la quantité']]:[]),
+     ...(!item.catalogId||item.reviewAction!=='stock'?[['association','Associer un produit']]:[]),
+     ['home','Fait maison']];
+    for(const [action,label] of actions){
+     const button=document.createElement('button');button.type='button';button.textContent=label;
+     button.onclick=()=>reviewEditor(panel,item,use,action);buttons.append(button);
+    }
+    block.append(buttons,panel);details.append(block);
+   }
+  }
+  details.addEventListener('toggle',showActions);
+ }
  function showLineNotes(){
-  const items=shoppingItems();
+  const items=shoppingItems(),wk=datekey(coursesWeek());
   for(const row of document.querySelectorAll('.courses-line[data-course-index]')){
    const item=items[Number(row.dataset.courseIndex)],product=row.querySelector('.courses-product');
    if(!item||!product)continue;
@@ -97,6 +222,7 @@
    label.setAttribute('aria-label',label.textContent+' : '+item.name);
    note.textContent=[pending?measurementNote(item):'',estimates.length?'Repères culinaires : '+estimates.join(' · '):''].filter(Boolean).join(' · ');
    details.append(label,note);
+   if(pending&&!visualEditSession&&!data.shoppingCaddie?.[wk]?.[item.identity])attachReviewActions(details,item);
    product.append(details);
   }
  }

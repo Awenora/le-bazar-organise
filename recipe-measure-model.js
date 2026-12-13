@@ -119,9 +119,10 @@ function ingredientAlternatives(raw){
  })];
 }
 function confirmedMeasurement(quantity,unit){
- const measurement=measureOf(unit),count=/^(?:piece|unite)s?$/.test(ingredientTextKey(unit));
- if(!Number.isFinite(quantity)||quantity<=0||(!measurement&&!count))return null;
- return {quantity:quantity*(measurement?.[1]??1),dimension:measurement?.[0]??'count'};
+ if(!Number.isFinite(quantity)||quantity<=0||!unit)return null;
+ const reading=parseIngredient(quantity+' '+unit+' ingrédient');
+ if(!reading.explicitUnit||reading.head!=='ingrédient'||reading.quantity===null)return null;
+ return {quantity:reading.quantity,unit:({mass:'g',volume:'ml',count:'pièce'})[reading.dimension]||reading.unit};
 }
 
 
@@ -179,6 +180,7 @@ const culinaryReferences=[
 ];
 function levelSpoons(uses){
  return !!uses?.length&&uses.every(use=>{
+  if(use.confirmedUnit)return /^cuillère à (?:soupe|café)$/.test(use.confirmedUnit);
   const text=use.originalText||use.text||'';
   return parseIngredient(text).unit.startsWith('cuillère')&&!/\b(?:bombees?|comblees?|bien pleines?)\b/.test(ingredientTextKey(text));
  });
@@ -187,5 +189,5 @@ function culinaryReferencesFor(name,spoons=false){
  const plain=ingredientTextKey(name).trim().replace(/[()]/g,' ').replace(/\b(?:frais|crue?s?|moyennes?|moyens?|ecrasee?s?|pressee?s?|bio)\b/g,'').replace(/\s+/g,' ').trim();
  return culinaryReferences.filter(([label,,,,,,,spoon])=>label.test(plain)&&(!spoon||spoons));
 }
-const api={ingredientParts,ingredientAlternatives,ingredientTextKey,excludeFromMenuCourses,measureOf,isCulinaryUnit,parseIngredient,culinaryReferencesFor,levelSpoons};root.BazarRecipeMeasures=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={ingredientParts,ingredientAlternatives,confirmedMeasurement,ingredientTextKey,excludeFromMenuCourses,measureOf,isCulinaryUnit,parseIngredient,culinaryReferencesFor,levelSpoons};root.BazarRecipeMeasures=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

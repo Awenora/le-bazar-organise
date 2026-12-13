@@ -55,7 +55,7 @@ function compatible(wanted,label,product){
 function aisle(name){const text=ingredient(name);if(/^(?:gruyere|emmental|parmesan|fromage|cheddar|comte|mozzarella)(?: |$)/.test(text))return 'Fromages';if(/^(?:pulpe de tomate|sauce tomate|coulis|farine|huile|tortilla|galette de ble)(?: |$)/.test(text))return 'Épicerie salée';return '';}
 function unitLabel(quantity,unit){if(/^boite$/i.test(unit))unit='boîte';if(quantity>1&&/^(paquet|sachet|pot|bouteille|pack|pièce|boîte|barquette)$/i.test(unit))unit+='s';return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:4}).format(quantity)+(unit?(/^\d/.test(unit)?' × ':' ')+unit:'');}
 function reviewNote(measurements,stock,format,uncertain,unit){
- const instruction=!measurements.length?'Renseigne la quantité de cet ingrédient dans la recette.':
+ const instruction=!measurements.length?'La quantité dans la recette reste à préciser.':
   uncertain?'Quantité disponible à confirmer.':unit?'Le Catalogue ne donne pas l’équivalence avec le besoin de la recette. Renseigne-la si elle est connue, ou saisis la quantité à acheter.':
   'Choisis l’unité d’achat de ce produit.';
  return [...measurements.map(t=>'Besoin : '+t),...stock,
@@ -77,6 +77,10 @@ function apply(data,items,week,tools){
   Number(!!b.item.recipePaid)-Number(!!a.item.recipePaid));
  const results=new Map();
  for(const {item,index} of ordered){
+  if(item.uses.some(use=>use.homeIssue)){
+   results.set(index,{...item,purchase:null,purchaseDisplay:{quantity:null,unit:'',format:''},reviewOnly:true});
+   continue;
+  }
   const name=wanted(item),product=family.officialPurchase(data,item,tools);
   const alternatives=root.BazarRecipeMeasures.ingredientAlternatives(name);
   const aisles=alternatives.map(({head,qualifiers})=>commercial?.freshAisle([head,...qualifiers].join(' ')));
@@ -257,7 +261,7 @@ function apply(data,items,week,tools){
  const measuredRows=output.filter(row=>!skip.has(row)&&row.automaticMeasurement&&!row.reviewOnly&&Number.isFinite(row.purchase)&&row.purchase>0);
  const routeOf=row=>[row.freshRoute?.store||row.purchaseStore||row.store,row.freshRoute?.family||row.purchaseFamily||row.family].join('|');
  for(const row of output){
-  if(skip.has(row)||!row.reviewOnly||row.required!==null||!row.uses?.length||row.replacementTarget||
+  if(skip.has(row)||!row.reviewOnly||row.required!==null||!row.uses?.length||row.replacementTarget||row.replacementIssue||
    data.shoppingExcluded?.[week]?.[row.identity]||data.shoppingWeeklyDestinations?.[week]?.[row.identity])continue;
   const key=commercial?.matchKey(wanted(row));
   if(!key&&!row.catalogId)continue;

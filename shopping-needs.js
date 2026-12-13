@@ -23,36 +23,59 @@ function catalogueCount(data,text,readings,rule,tools){
 function collect(data,start,end,tools,asOf){
  if(!asOf){const now=new Date();asOf=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');}
  const rows=new Map(),recipes=new Map((data.recipes||[]).map(r=>[r.id,r]));
+ function collectRecipe(r,date,slot,scale,portions,mealRules,parents){
+  for(const line of r.ingredients||[])for(const text of root.BazarRecipeMeasures?.ingredientParts(line)||[line]){
+   if(!/\p{L}/u.test(String(text||''))||/^pour\s+(?:la\s|le\s|les\s|l['’])/i.test(String(text).trim()))continue;
+   const key=tools.key(text),memoryTools=root.BazarStockTools||tools;
+   const replacements=root.BazarIngredientReplacements,local=mealRules?.[memoryTools.key(text)]??mealRules?.[key];
+   const mealRule=replacements?.validRule(data,local)?local:undefined;
+   const replacementRule=mealRule??replacements?.find(data,r.id,text,memoryTools)?.rule;
+   const alternatives=root.BazarRecipeMeasures?.ingredientAlternatives(text)||[];
+   if(alternatives.length&&alternatives.every(p=>p.optional||root.BazarRecipeMeasures.excludeFromMenuCourses(p)))continue;
+   const p=measured(text,tools,alternatives);
+   const savedMeasure=replacementRule?.measurement;
+   const correction=savedMeasure&&root.BazarRecipeMeasures?.confirmedMeasurement(savedMeasure.quantity,savedMeasure.unit);
+   if(correction)Object.assign(p,correction);
+   const counted=p.quantity===null?catalogueCount(data,text,alternatives,replacementRule,tools):null;
+   if(counted!==null)Object.assign(p,{unit:'pièce',quantity:counted});
+   const quantity=p.quantity===null?null:p.quantity*scale;
+   const from=replacementRule?.from;
+   const inferredCount=p.quantity===null&&!p.unit&&alternatives.length===1&&tools.unitInfo(from?.unit||'')[0]==='count'
+    ?alternatives[0].originalQuantity:null;
+   let homeIssue='';
+   if(replacementRule?.kind==='home'){
+    const home=replacementRule.homeRecipe;
+    if(!home)continue;
+    const linked=recipes.get(home.recipeId);
+    const yieldMeasure=root.BazarRecipeMeasures.confirmedMeasurement(home.quantity,home.unit);
+    const need=yieldMeasure&&root.BazarCoursesOrganisation.convert(quantity,p.unit,yieldMeasure.unit,null,null,tools,p.name);
+    if(linked&&!linked.freeMeal&&linked.ingredients?.length&&!parents.includes(linked.id)&&need>0){
+     const batches=need/yieldMeasure.quantity;
+     collectRecipe(linked,date,slot,batches,Number(linked.portions)*batches,null,[...parents,linked.id]);
+     continue;
+    }
+    homeIssue='Vérifie la recette maison associée, son rendement ou la quantité nécessaire.';
+   }
+   const replacement=root.BazarIngredientReplacements?.apply(data,r.id,text,quantity,p.unit,memoryTools,mealRule,
+    Number.isFinite(inferredCount)?inferredCount*scale:null);
+   const issue=homeIssue||replacement?.issue;
+   const mapped=replacement&&!issue;
+   const actualText=mapped?[replacement.quantity,replacement.unit,replacement.name].filter(value=>value!==null&&value!=='').join(' '):text;
+   const identity=mapped?key+'::produit:'+replacement.targetKey:issue?key+'::a-verifier:'+r.id:key;
+   const actualKey=correction?identity+'::mesure:'+p.unit:identity;
+   if(!rows.has(actualKey))rows.set(actualKey,{key:identity,baseKey:key,text:actualText,uses:[],...(!mapped&&(counted!==null||correction)?{recipeMeasure:p}:{}),...(mapped?{replacementTarget:replacement.targetKey,replacementIdentityUnit:replacement.identityUnit,replacementName:replacement.name,replacementStockIds:replacement.stockIds,replacementPurchasePack:replacement.purchasePack,replacementPurchaseUnit:replacement.purchaseUnit,replacementPurchaseFormat:replacement.purchaseFormat,replacementBrand:replacement.brand,replacementStore:replacement.store,replacementFamily:replacement.family}:{}),...(issue?{replacementIssue:issue}:{})});
+   rows.get(actualKey).uses.push({date,slot,name:r.name,recipeId:r.id,portions,referencePortions:r.portions,quantityMissing:p.quantity===null,recipeQuantity:p.quantity,recipeUnit:p.unit,confirmedUnit:correction?savedMeasure.unit:undefined,homeIssue,text:actualText,originalText:text,purchaseCount:mapped?replacement.purchaseCount:null,quantity:mapped?replacement.quantity:quantity,unit:mapped?replacement.unit:p.unit,ingredientName:mapped?replacement.name:p.name});
+  }
+ }
  for(const [date,slots] of Object.entries(data.plans||{})){
   if(date<start||date<asOf||date>end)continue;
   for(const [slot,meal] of Object.entries(slots)){
    if(!['midi','soir'].includes(slot))continue;
    const r=recipes.get(meal?.recipeId);if(!r||r.freeMeal)continue;
-   for(const line of r.ingredients||[])for(const text of root.BazarRecipeMeasures?.ingredientParts(line)||[line]){
-    if(!/\p{L}/u.test(String(text||''))||/^pour\s+(?:la\s|le\s|les\s|l['’])/i.test(String(text).trim()))continue;
-    const key=tools.key(text);
-    const replacements=root.BazarIngredientReplacements,local=meal.ingredientReplacements?.[key];
-    const mealRule=replacements?.validRule(data,local)?local:undefined;
-    const replacementRule=mealRule??replacements?.find(data,r.id,text,tools)?.rule;
-    if(replacementRule?.kind==='home')continue;
-    const alternatives=root.BazarRecipeMeasures?.ingredientAlternatives(text)||[];
-    if(alternatives.length&&alternatives.every(p=>p.optional||root.BazarRecipeMeasures.excludeFromMenuCourses(p)))continue;
-    const p=measured(text,tools,alternatives);
-    const counted=catalogueCount(data,text,alternatives,replacementRule,tools);
-    if(counted!==null&&p.quantity===null)Object.assign(p,{unit:'pièce',quantity:counted});
-    const reference=Number(r.portions),selected=Number(meal.portions),portions=Number.isFinite(selected)&&selected>0?selected:reference,quantity=p.quantity===null?null:Number.isFinite(reference)&&reference>0&&Number.isFinite(portions)&&portions>0?p.quantity*portions/reference:p.quantity;
-    const from=replacementRule?.from;
-    const inferredCount=p.quantity===null&&!p.unit&&alternatives.length===1&&tools.unitInfo(from?.unit||'')[0]==='count'
-     ?alternatives[0].originalQuantity:null;
-    const scale=Number.isFinite(reference)&&reference>0&&Number.isFinite(portions)&&portions>0?portions/reference:1;
-    const replacement=root.BazarIngredientReplacements?.apply(data,r.id,text,quantity,p.unit,tools,mealRule,
-     Number.isFinite(inferredCount)?inferredCount*scale:null);
-    const mapped=replacement&&!replacement.issue;
-    const actualText=mapped?[replacement.quantity,replacement.unit,replacement.name].filter(value=>value!==null&&value!=='').join(' '):text;
-    const actualKey=mapped?key+'::produit:'+replacement.targetKey:replacement?.issue?key+'::a-verifier:'+r.id:key;
-    if(!rows.has(actualKey))rows.set(actualKey,{key:actualKey,baseKey:key,text:actualText,uses:[],...(!mapped&&counted!==null?{recipeMeasure:p}:{}),...(mapped?{replacementTarget:replacement.targetKey,replacementIdentityUnit:replacement.identityUnit,replacementName:replacement.name,replacementStockIds:replacement.stockIds,replacementPurchasePack:replacement.purchasePack,replacementPurchaseUnit:replacement.purchaseUnit,replacementPurchaseFormat:replacement.purchaseFormat,replacementBrand:replacement.brand,replacementStore:replacement.store,replacementFamily:replacement.family}:{}),...(replacement?.issue?{replacementIssue:replacement.issue}:{})});
-    rows.get(actualKey).uses.push({date,slot,name:r.name,recipeId:r.id,portions,referencePortions:r.portions,text:actualText,originalText:text,purchaseCount:mapped?replacement.purchaseCount:null,quantity:mapped?replacement.quantity:quantity,unit:mapped?replacement.unit:p.unit,ingredientName:mapped?replacement.name:p.name});
-   }
+   const reference=Number(r.portions),selected=Number(meal.portions);
+   const portions=Number.isFinite(selected)&&selected>0?selected:reference;
+   const scale=reference>0&&portions>0?portions/reference:1;
+   collectRecipe(r,date,slot,scale,portions,meal.ingredientReplacements,[r.id]);
   }
  }
  for(const row of data.manualShopping||[]){

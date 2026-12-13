@@ -1561,6 +1561,18 @@ html:not(.phone-appearance-locked) .sr-page .sr-dragging .sr-heading{cursor:grab
 }
 .courses-workspace .course-measurement-note summary{width:fit-content; cursor:pointer}
 .courses-workspace .course-measurement-note small{font-size:inherit}
+.courses-workspace .course-review-actions{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.courses-workspace .course-measurement-note button{font:inherit;white-space:normal;min-height:28px;padding:4px 6px}
+.courses-workspace .course-review-form{margin:4px 0}
+.courses-workspace .course-review-form label{display:block;margin:4px 0}
+.courses-workspace .course-review-form input:not([type=checkbox]),
+.courses-workspace .course-review-form select{display:block;width:100%;min-width:0;font:inherit;min-height:28px}
+@media (max-width:850px){
+ .courses-workspace .course-measurement-note button,
+ .courses-workspace .course-review-form input:not([type=checkbox]),
+ .courses-workspace .course-review-form select{min-height:36px}
+ .courses-workspace .course-review-form input:not([type=checkbox]),.courses-workspace .course-review-form select{font-size:16px}
+}
 
 /* mobile-planning.css */
 /* Phone planning uses the existing weekly list and loads the month on demand. */

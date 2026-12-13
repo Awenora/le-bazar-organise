@@ -924,3 +924,47 @@ test('une fiche comptée révèle une quantité existante sans inventer un condi
  const [need]=stock.apply(d,recipeRows(d,[recipeText]),week,tools);
  assert.deepEqual([need.required,need.purchaseDisplay.quantity,need.purchaseDisplay.unit,need.purchaseDisplay.format],[2,2,'pièce','']);
 });
+
+test('une quantité confirmée dans les Courses suit les portions, le Catalogue et le Stock',()=>{
+ const state=base(),text='Blinis grand',date='2026-12-05';
+ state.recipes=[{id:'meal',name:'Assiette saumon & blinis',portions:2,ingredients:[text]}];
+ state.plans={[date]:{midi:{recipeId:'meal',portions:4}}};
+ state.shoppingCatalog=[{...official,id:'blini',name:'Blinis de froment',purchaseUnit:'Paquet',purchaseFormat:'4 pièces',store:'Lidl'}];
+ state.inventory.items=[{id:'blini-stock',name:'Blinis de froment',quantity:1,unit:'Paquet',catalogId:'blini'}];
+ associations.put(state,'meal',text,'recipe',{kind:'measurement',measurement:{quantity:3,unit:'pièce'}},tools);
+ associations.put(state,'meal',text,'habitual',{kind:'association',target:{type:'catalog',id:'blini'}},tools);
+ const reloaded=inflate(flatten(state));
+ const rows=needs.aggregate(needs.collect(reloaded,week,date,tools,today),{tools,storeOf:()=> 'Lidl',familyOf:()=> 'Traiteur'});
+ assert.equal(rows[0].required,6);
+ assert.equal(rows[0].uses[0].quantityMissing,false);
+ assert.equal(rows[0].replacementTarget,'catalog:blini');
+ const [line]=stock.apply(reloaded,rows,week,tools);
+ assert.deepEqual([line.stockAvailable,line.stockRemainder,line.purchaseDisplay.quantity],[4,2,1]);
+ assert.deepEqual(reloaded.recipes[0].ingredients,[text]);
+ assert.equal(reloaded.inventory.items[0].quantity,1);
+});
+
+test('fait maison reste propre à la recette et cumule le rendement confirmé sans besoin en double',()=>{
+ const state=base(),text='Blinis grand',date='2026-12-05';
+ state.recipes=[
+  {id:'meal',name:'Assiette saumon & blinis',portions:2,ingredients:[text,'100 g de farine']},
+  {id:'home',name:'Blinis maison',portions:4,ingredients:['300 g de farine','120 ml de lait']},
+  {id:'other',name:'Autre assiette',portions:2,ingredients:[text]}
+ ];
+ state.plans={[date]:{midi:{recipeId:'meal',portions:4},soir:{recipeId:'other'}}};
+ const read=()=>needs.aggregate(needs.collect(state,week,date,tools,today),{tools,storeOf:()=> 'Autres',familyOf:()=> 'Épicerie'});
+ associations.put(state,'meal',text,'recipe',{kind:'home'},tools);
+ assert.deepEqual(read().find(row=>row.text===text).uses.map(use=>use.recipeId),['other']);
+ assert.equal(read().find(row=>row.name==='farine').required,200);
+ assert.equal(associations.canLinkHome(state,'meal','home',tools),true);
+ associations.put(state,'meal',text,'recipe',{kind:'home',measurement:{quantity:3,unit:'pièce'},
+  homeRecipe:{recipeId:'home',quantity:12,unit:'pièce'}},tools);
+ assert.equal(read().find(row=>row.name==='farine').required,350);
+ assert.equal(read().find(row=>row.name==='lait').required,60);
+ assert.deepEqual(state.recipes[0].ingredients,[text,'100 g de farine']);
+ assert.equal(associations.canLinkHome(state,'home','meal',tools),false);
+ state.recipes.splice(1,1);
+ const lines=read();
+ assert.match(lines.find(row=>row.uses.some(use=>use.recipeId==='meal'&&use.originalText===text)).replacementIssue,/recette maison/);
+ assert.equal(stock.apply(state,lines,week,tools).find(row=>row.uses.some(use=>use.homeIssue)).purchaseDisplay.quantity,null);
+});
