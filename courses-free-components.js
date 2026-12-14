@@ -36,7 +36,7 @@ function applyCoursesFreeLayout(){const board=$('#main .courses-board');if(!boar
  const mobile=window.innerWidth<=700,cards=[...board.querySelectorAll('.courses-table')],boardWidth=board.clientWidth;
  const gap=courseTableLayoutGap(board);
  const defaultsWidth=Math.max(250,Math.floor((boardWidth-2*gap)/3));
- const defaultsHeight=desktopRail?Math.max(100,board.clientHeight-6):0;
+ const defaultsHeight=desktopRail?Math.min(600,Math.max(100,board.clientHeight-6)):0;
  for(const table of cards){
   const p=componentSettings(courseTableKeys(table)),title=componentSettings([...courseTableKeys(table),'course:title:'+courseTableId(table)]);
   const width=p.autoWidth?(desktopRail&&table.dataset.coursePrimary?defaultsWidth:Math.max(310,Math.min(440,185+Math.max(10,...[...table.querySelectorAll('.courses-product')].map(t=>Math.min(t.textContent.length,32)))*p.fontSize*.45))):p.width;

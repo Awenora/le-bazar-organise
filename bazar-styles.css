@@ -1085,7 +1085,7 @@ body.visual-editing .courses-board > .courses-table { pointer-events:auto; }
   grid-template-rows:minmax(0,1fr) auto;
   column-gap:12px;
   padding-inline-end:12px;
-  padding-block-end:12px;
+  padding-block:10px 12px;
   margin-inline-start:var(--courses-desktop-inset,0px);
   width:calc(100% - var(--courses-desktop-inset,0px));
  }
