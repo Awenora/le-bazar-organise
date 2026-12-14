@@ -120,6 +120,71 @@ body.visual-editing .courses-board > .courses-table { pointer-events:auto; }
  #main>.courses-workspace{height:100%;min-height:0;box-sizing:border-box;overflow:hidden}
 }
 
+/* Desktop layout, using the existing board and command group. */
+@media(min-width:851px){
+ html:not(.phone-appearance-locked) #main > .courses-workspace{
+  --courses-rail-width:clamp(170px,11vw,205px);
+  display:grid;
+  grid-template-columns:minmax(0,1fr) var(--courses-rail-width);
+  grid-template-rows:minmax(0,1fr) auto;
+  column-gap:16px;
+  margin-inline-start:var(--courses-desktop-inset,0px);
+  width:calc(100% - var(--courses-desktop-inset,0px));
+ }
+ html:not(.phone-appearance-locked) .courses-workspace > .courses-board{
+  grid-area:1 / 1;
+  width:100%;
+  max-width:100%;
+  height:100%!important;
+  min-height:0;
+  overflow:auto!important;
+ }
+ html:not(.phone-appearance-locked) .courses-workspace > .courses-list-toolbar{
+  grid-area:1 / 2;
+  flex-direction:column;
+  reading-flow:flex-visual;
+  flex-wrap:nowrap;
+  align-items:stretch;
+  align-self:start;
+  width:100%;
+  max-width:100%;
+  max-height:100%;
+  gap:8px;
+  margin:0;
+ }
+ html:not(.phone-appearance-locked) .courses-workspace > .courses-list-toolbar:not([data-shared-layout="free"]){
+  overflow:auto;
+ }
+ html:not(.phone-appearance-locked) .courses-list-toolbar:not([data-shared-layout="free"]) > :is(button,.courses-arrow-nav,.courses-remaining){
+  flex:none;
+  width:100%;
+  min-width:0;
+  margin:0;
+  text-align:center;
+ }
+ html:not(.phone-appearance-locked) .courses-list-toolbar:not([data-shared-layout="free"]) > button{
+  font-size:15px;
+  line-height:1.35;
+  padding-inline:8px;
+ }
+ html:not(.phone-appearance-locked) .courses-list-toolbar:not([data-shared-layout="free"]) > .courses-arrow-nav{
+  order:-6;
+  justify-content:space-between;
+  gap:4px;
+ }
+ html:not(.phone-appearance-locked) .courses-list-toolbar > .courses-arrow-nav button{
+  flex:0 0 28px;
+  padding-inline:4px;
+ }
+ html:not(.phone-appearance-locked) .courses-list-toolbar > .courses-arrow-nav span{font-size:13px}
+ html:not(.phone-appearance-locked) .courses-list-toolbar > .courses-remaining:not(#courseTotalCount){order:-5}
+ html:not(.phone-appearance-locked) .courses-list-toolbar > #listHideChecked{order:-4}
+ html:not(.phone-appearance-locked) .courses-list-toolbar > #courseTotalCount{order:-3}
+ html:not(.phone-appearance-locked) .courses-list-toolbar > #courseCheckout{order:-2}
+ html:not(.phone-appearance-locked) .courses-list-toolbar > #listUndo{order:-1}
+ html:not(.phone-appearance-locked) .courses-workspace > :is(.courses-list-error,.courses-list-empty){grid-area:2 / 1}
+}
+
 /* Sur téléphone, seuls les tableaux défilent sous les commandes. */
 @media (max-width: 850px) {
  .phone-appearance-locked #main:has(> .courses-workspace) {

@@ -393,7 +393,8 @@ shopping=function(){shoppingBeforeMovableNotices();const toolbar=document.queryS
 };
 
 function courseFitFixedViewport(){if(page!=='Courses'||innerWidth<=850)return;const main=document.querySelector('#main');if(!main)return;
- const bottom=main.getBoundingClientRect().bottom-6;
+ const board=main.querySelector('.courses-board');
+ const bottom=coursesUseDesktopRail()&&board?board.getBoundingClientRect().top+board.clientHeight-6:main.getBoundingClientRect().bottom-6;
  for(const table of document.querySelectorAll('.courses-primary-table')){const stack=table.querySelector('.courses-category-stack');if(!stack||table.hidden)continue;
  const available=Math.max(100,Math.floor(bottom-table.getBoundingClientRect().top));table.style.setProperty('max-height',available+'px','important');
  const headings=(table.querySelector('.courses-table-heading')?.offsetHeight||0)+(table.querySelector('.course-column-labels')?.offsetHeight||0)+10;

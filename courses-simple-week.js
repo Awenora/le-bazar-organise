@@ -66,6 +66,16 @@
  }
  // A newly added counter gets a free slot without rewriting saved command positions.
  const priorConfig=sharedConfig;sharedConfig=function(group){const cfg=priorConfig(group);if(group.entry.id==='courses-tools'&&cfg.layout==='free'){
+  // Keep the earlier canvas settings in the editor, but fit old horizontal layouts to the new rail.
+  if(coursesUseDesktopRail()&&sharedMode()==='desktop'){
+   const columns=getComputedStyle(group.root.parentElement).gridTemplateColumns.split(' ');
+   const railWidth=parseFloat(columns.at(-1));
+   const outsideRail=Object.values(cfg.items).some(p=>!p.hidden&&!p.removed&&Number.isFinite(p.x)&&(p.x<0||p.x+(p.width||0)>railWidth));
+   if(cfg.width>railWidth||outsideRail){
+    cfg.layout='wrap';
+    return cfg;
+   }
+  }
   const entry=group.items.find(i=>i.id==='courseTotalCount'),own=cfg.items.courseTotalCount||{};
   if(entry&&!Number.isFinite(own.x)&&!Number.isFinite(own.y)){
    const bounds=group.root.getBoundingClientRect(),peers=group.items.filter(i=>i!==entry&&!i.el.hidden).map(i=>{const p=cfg.items[i.id]||{},r=i.el.getBoundingClientRect();return {x:p.x??r.left-bounds.left,y:p.y??r.top-bounds.top,w:p.width||r.width,h:p.height||r.height};});
