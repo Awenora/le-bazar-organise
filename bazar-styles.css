@@ -1083,7 +1083,9 @@ body.visual-editing .courses-board > .courses-table { pointer-events:auto; }
   display:grid;
   grid-template-columns:minmax(0,1fr) var(--courses-rail-width);
   grid-template-rows:minmax(0,1fr) auto;
-  column-gap:16px;
+  column-gap:12px;
+  padding-inline-end:12px;
+  padding-block-end:12px;
   margin-inline-start:var(--courses-desktop-inset,0px);
   width:calc(100% - var(--courses-desktop-inset,0px));
  }
@@ -1136,7 +1138,11 @@ body.visual-editing .courses-board > .courses-table { pointer-events:auto; }
  html:not(.phone-appearance-locked) .courses-list-toolbar > .courses-remaining:not(#courseTotalCount){order:-5}
  html:not(.phone-appearance-locked) .courses-list-toolbar > #listHideChecked{order:-4}
  html:not(.phone-appearance-locked) .courses-list-toolbar > #courseTotalCount{order:-3}
- html:not(.phone-appearance-locked) .courses-list-toolbar > #courseCheckout{order:-2}
+ html:not(.phone-appearance-locked) .courses-list-toolbar > #courseCheckout{order:-2;font-weight:650}
+ html:not(.phone-appearance-locked) #main .courses-list-toolbar > #courseCheckout:enabled{
+  background:color-mix(in srgb,var(--bazar-bar),#ac784e 34%)!important;
+  border-color:#a77651;
+ }
  html:not(.phone-appearance-locked) .courses-list-toolbar > #listUndo{order:-1}
  html:not(.phone-appearance-locked) .courses-workspace > :is(.courses-list-error,.courses-list-empty){grid-area:2 / 1}
 }
