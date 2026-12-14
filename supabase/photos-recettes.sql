@@ -33,6 +33,7 @@ with check (
     and exists (
       select 1 from bazar.family_access as a
       where a.auth_user_id = (select auth.uid())
+        and a.household_id = 'b7322f6b-7918-4e65-996f-ee041d9942ef'::uuid
         and a.household_id::text = split_part(storage.objects.name, '/', 2)
     )
   )
