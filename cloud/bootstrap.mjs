@@ -1,7 +1,7 @@
 import {config} from './config.mjs';
 import {CloudEngine} from './engine.mjs?v=course-interactions';
 import {equal} from './records.mjs?v=synchronisation-comparaison-1';
-import {createBackend} from './backend.mjs?v=mobile-start';
+import {createBackend} from './backend.mjs?v=photos-recettes';
 import {PrivateMedia} from './media.mjs?v=avatar-reference-20261110-1';
 import {encodeCache,decodeCache} from './cache-codec.mjs?v=perf-cache';
 import {applyPublicationVisuals} from './publication-visuals.mjs?v=mobile-start';
@@ -299,7 +299,7 @@ try{
         const snapshot=engine.state.want,images=[];
         if(snapshot!==scannedMedia){
           const current=engine.view();
-          current.recipes?.forEach((r,i)=>{if(r.photo&&!media.sources.has(r.photo))images.push({value:r.photo,path:['recipes',String(i),'photo'],recipeId:r.id});});
+          current.recipes?.forEach((r,i)=>{if(r.photo&&!media.sources.has(r.photo)&&!backend.isRecipePhotoUrl?.(r.photo))images.push({value:r.photo,path:['recipes',String(i),'photo'],recipeId:r.id});});
           for(const [id,value]of Object.entries(current.profileAvatars||{}))if(typeof value==='string'&&!media.sources.has(value))images.push({value,path:['profileAvatars',id]});
         }
         for(const image of images){

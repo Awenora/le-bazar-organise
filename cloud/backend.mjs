@@ -1,6 +1,9 @@
 export function createBackend(client,household,{writes=false}={}){
   let cachedRows=null,cachedRevision=0;
   const table=name=>client.schema('bazar').from(name);
+  const recipePhotoFolder='recipes/'+household+'/';
+  let recipePhotoPublicPrefix;
+  const recipePhotoBucket=()=>client.storage.from('photos-recettes');
   async function query(value){const {data,error}=await value;if(error)throw Error(error.message||'Accès familial indisponible.');return data;}
   async function head(){const r=await query(table('family_records').select('revision').eq('household_id',household).order('revision',{ascending:false}).limit(1));return Number(r[0]?.revision||0);}
   async function all(name,columns,order){let out=[];for(let start=0;;){const page=await query(table(name).select(columns).eq('household_id',household).order(order).range(start,start+999));if(!page.length)return out;out.push(...page);start+=page.length;}}
@@ -46,6 +49,21 @@ export function createBackend(client,household,{writes=false}={}){
     },
     media:()=>all('media_files','object_path,sha256,mime_type,byte_size,source_references,deleted_at','object_path'),
     async download(object){const {data,error}=await client.storage.from('bazar-family-media').download(object);if(error)throw Error('Image privée indisponible.');return data;},
+    isRecipePhotoUrl(value){
+      if(typeof value!=='string'||!value.startsWith('http'))return false;
+      recipePhotoPublicPrefix??=recipePhotoBucket().getPublicUrl(recipePhotoFolder).data.publicUrl;
+      return value.startsWith(recipePhotoPublicPrefix)&&/^[0-9a-f-]{36}\.(webp|jpg)$/.test(value.slice(recipePhotoPublicPrefix.length));
+    },
+    async uploadRecipePhoto(blob){
+      if(!writes)throw Error('L’envoi de photos est indisponible sur cette copie.');
+      const extension={'image/jpeg':'jpg','image/webp':'webp'}[blob.type];
+      if(!extension||!blob.size||blob.size>3*1024*1024)throw Error('La photo optimisée doit faire moins de 3 Mo.');
+      const path=recipePhotoFolder+crypto.randomUUID()+'.'+extension;
+      const bucket=recipePhotoBucket();
+      const {error}=await bucket.upload(path,blob,{contentType:blob.type,upsert:false,cacheControl:'31536000'});
+      if(error)throw Error('L’image n’a pas pu être envoyée. Vérifie ta connexion puis réessaie.');
+      return bucket.getPublicUrl(path).data.publicUrl;
+    },
     async newImage(blob,references){
       if(!writes)throw Error('Envoi des nouvelles images désactivé dans la copie de préparation.');
       const bytes=await blob.arrayBuffer();const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
