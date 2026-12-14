@@ -58,11 +58,14 @@ function carry(data,wk,previous,api){
  const row=api.items(oldWeek).find(hasSource),source=(data.manualShopping||[]).find(i=>i.key===previous.key);
  if(!row||!source||omitted(data,oldWeek,row)||received(data,oldWeek,row,wk))return false;
  const marked=!!data.shoppingCaddie?.[oldWeek]?.[row.identity];
- const adjustment=data.shoppingQuantities?.[oldWeek]?.[row.identity],sourceWeek=source.shoppingWeek;
+ const oneOff=source.oneOff===true&&!source.automaticRestock;
+ const oldBuy=oneOff&&row.buyKey?data.shoppingBuyQuantities?.[oldWeek]?.[row.buyKey]:null;
+ const adjustment=oldBuy||data.shoppingQuantities?.[oldWeek]?.[row.identity]||(oneOff?row.adjustment:null),sourceWeek=source.shoppingWeek;
  source.shoppingWeek=wk;
  api.invalidate?.();
  const current=api.items(wk).find(hasSource);
  if(!current){source.shoppingWeek=sourceWeek;api.invalidate?.();return false;}
+ const selectedQuantity=data.shoppingQuantities?.[wk]?.[current.identity]||(oneOff&&current.buyKey&&data.shoppingBuyQuantities?.[wk]?.[current.buyKey]);
  if(marked){
   const list=root.BazarCoursesList;
   list.setChecked(data,oldWeek,row,false);
@@ -70,20 +73,39 @@ function carry(data,wk,previous,api){
   list.setChecked(data,wk,{identity:current.identity},true);
   const quantity=row.purchaseDisplay?.quantity??adjustment?.quantity??row.purchase;
   const unit=row.purchaseDisplay?.unit||adjustment?.unit||row.unit;
-  if(Number.isFinite(quantity)&&!data.shoppingQuantities?.[wk]?.[current.identity]){
+  if(Number.isFinite(quantity)&&!selectedQuantity){
    api.quantity(wk,current,quantity,unit);
    const moved=data.shoppingQuantities?.[wk]?.[current.identity];
    if(moved)moved.stockPurchaseOverride=true;
   }
   if(adjustment)list.automatic(data,oldWeek,row);
- }else if(adjustment&&!data.shoppingQuantities?.[wk]?.[current.identity]){
+ }else if(adjustment&&!selectedQuantity){
   api.quantity(wk,current,adjustment.quantity,adjustment.unit);
+ }
+ if(oneOff){
+  // The old week's manual override must not recreate a second, orphaned line.
+  root.BazarCoursesList.automatic(data,oldWeek,row);
+  if(oldBuy)delete data.shoppingBuyQuantities[oldWeek][row.buyKey];
+  const destinations=data.shoppingWeeklyDestinations,selected=destinations?.[oldWeek]?.[row.identity];
+  if(selected){
+   destinations[wk]??={};
+   destinations[wk][current.identity]??=selected;
+   delete destinations[oldWeek][row.identity];
+  }
  }
  previous.week=wk;previous.identity=current.identity;
  api.invalidate?.();
  return true;
 }
 function reconcile(data,wk,api){let changed=false;
+ // Start with the week immediately before the first rollout. Older one-offs
+ // may be purchases made before the family used checkout consistently.
+ const firstWeek='2026-12-07';
+ const pendingOneOffs=(data.manualShopping||[]).filter(row=>row.oneOff===true&&!row.automaticRestock&&
+  row.shoppingWeek>=firstWeek&&row.shoppingWeek<wk);
+ for(const row of pendingOneOffs){
+  if(carry(data,wk,{week:row.shoppingWeek,key:row.key},api))changed=true;
+ }
  const resolver=root.BazarFamilyShopping,groups=new Map();
  for(const p of data.shoppingCatalog||[]){
   const c=p.restock;

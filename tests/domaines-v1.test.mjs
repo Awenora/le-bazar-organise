@@ -1004,3 +1004,41 @@ test('un emballage unique et son contenu inversés dans le Catalogue restent uti
   assert.equal(catalogue.commercialFields(p).purchaseUnit,content);
  }
 });
+
+test('les achats ponctuels ouverts sont reportés sans réactiver les anciens caddies ni créditer le Stock',()=>{
+ const state=base(),old='2026-12-07',next='2026-12-14',later='2026-12-21';
+ state.inventory.items=[{...stockRow,name:'Fromage frais',quantity:1,unit:'pot'}];
+ const source=(key,name,wk=old,oneOff=true)=>({key,text:name,shoppingWeek:wk,oneOff});
+ const phil=source('phil','Fromage frais'),loose=source('loose','Bocaux'),removed=source('removed','Olives'),
+  bought=source('bought','Pommes'),archive=source('archive','Ancien caddie',week),future=source('future','Futur',later),
+  legacy=source('legacy','Autre circuit',old,false);
+ state.manualShopping=[phil,loose,removed,bought,archive,future,legacy];
+ const row=entry=>({...entry,manual:true,name:entry.text,unit:'pot',identity:JSON.stringify(['manual:'+entry.key,'Autres','Achats ponctuels']),
+  sourceKeys:[entry.key],purchaseDisplay:{quantity:state.shoppingQuantities?.[entry.shoppingWeek]?.[JSON.stringify(['manual:'+entry.key,'Autres','Achats ponctuels'])]?.quantity??1,unit:'pot'}});
+ const api={items:wk=>checkout.listed(state,wk,state.manualShopping.filter(s=>s.shoppingWeek===wk).map(row),next),
+  quantity:(wk,item,quantity,unit)=>checks.setQuantity(state,wk,item,quantity,tools,unit)};
+ checks.setQuantity(state,old,row(phil),3,tools,'pot');
+ checks.setQuantity(state,old,row(loose),2,tools,'pot');
+ checks.setChecked(state,old,row(phil),true);
+ checks.setChecked(state,week,row(archive),true);
+ checks.exclude(state,old,row(removed));
+ state.shoppingStockReceipts[old][row(bought).identity]={applied:true,finalized:true};
+ state.shoppingWeeklyDestinations={[old]:{[row(phil).identity]:{store:'Intermarché',family:'Crèmerie'}}};
+ assert.equal(autoRestock.reconcile(state,next,api),true);
+ assert.equal(autoRestock.reconcile(state,next,api),false);
+ assert.deepEqual(api.items(next).map(i=>i.key),['phil','loose']);
+ assert.deepEqual(api.items(next).map(i=>i.purchaseDisplay.quantity),[3,2]);
+ assert.deepEqual(checkout.pending(state,next,api.items(next)).map(i=>i.key),['phil']);
+ assert.deepEqual(state.shoppingWeeklyDestinations[next][row(phil).identity],{store:'Intermarché',family:'Crèmerie'});
+ assert.equal(state.shoppingQuantities[old][row(loose).identity],undefined);
+ assert.equal(state.inventory.items[0].quantity,1);
+ const choices={[row(phil).identity]:{stockId:'a-stock',quantity:3,unit:'pot'}};
+ assert.equal(checkout.validate(state,next,api.items(next),choices),1);
+ assert.equal(checkout.validate(state,next,api.items(next),choices),0);
+ assert.equal(autoRestock.reconcile(state,later,api),true);
+ assert.equal(autoRestock.reconcile(state,later,api),false);
+ assert.deepEqual(api.items(later).map(i=>i.key),['loose','future']);
+ assert.equal(state.inventory.items[0].quantity,4);
+ assert.equal(archive.shoppingWeek,week);
+ assert.equal(legacy.shoppingWeek,old);
+});
