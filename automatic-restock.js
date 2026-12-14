@@ -3,13 +3,20 @@
  const model=window.BazarAutomaticRestock;
  const beforeItems=shoppingItems;
  shoppingItems=function(){return beforeItems().map(item=>{
-  if(!item.automaticRestock)return item;
+  if(!item.automaticRestock){
+   if(!item.restockPresentation)return item;
+   const catalogue=familyShop.officialPurchase(data,item,stockTools);
+   if(!catalogue)return item;
+   const {purchaseFormat}=window.BazarCatalogueFamille.commercialFields(catalogue);
+   const unit=model.packageUnit(item.purchaseDisplay?.unit||item.unit,catalogue);
+   return {...item,purchaseDisplay:{...item.purchaseDisplay,quantity:item.purchaseDisplay?item.purchaseDisplay.quantity:item.purchase,unit,format:purchaseFormat||item.purchaseDisplay?.format||''}};
+  }
   const p=data.shoppingCatalog.find(p=>p.id===item.automaticRestock.catalogId);
   if(!p)return item;
   const catalogue=familyShop.officialReference(data,p.id),details=window.BazarCommercialCourses.describe(catalogue);
   const order=model.purchaseSettings(p,catalogue),override=item.buyManual||item.adjustment?.stockPurchaseOverride&&item.adjustment;
   const unresolved=!!catalogue&&!order&&!override;
-  const unit=override?.unit||order?.unit||window.BazarCatalogueFamille.stockUnit(catalogue)||p.restock.unit||'';
+  const unit=model.packageUnit(override?.unit,catalogue)||order?.unit||window.BazarCatalogueFamille.stockUnit(catalogue)||p.restock.unit||'';
   const quantity=unresolved?null:override?.quantity??order?.quantity??p.restock.quantity;
   return {...item,catalogId:catalogue?.id||p.id,name:catalogue?.name||p.name,
    ...(unresolved?{purchase:null,purchaseNeedsInput:true,courseNote:'Quantité Restock à confirmer en '+unit+' : l’ancien réglage est en '+p.restock.unit+'.'}:{}),

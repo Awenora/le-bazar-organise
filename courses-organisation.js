@@ -185,6 +185,11 @@
   const menu=$('#courseDestinationChoice');
   if(menu){menu.anchor?.setAttribute('aria-expanded','false');menu.remove();}
  }
+ function otherRestockStore(item){
+  if(!window.BazarPurchaseStock?.isRestock(item))return '';
+  const store=courseExplicitRoute(item).store;
+  return store&&!['lidl','intermarche','autres'].includes(model.norm(store))?store:'';
+ }
  function openMenu(button,item){
   const same=$('#courseDestinationChoice')?.anchor===button;
   closeMenu();
@@ -192,10 +197,11 @@
   const menu=document.createElement('div');
   menu.id='courseDestinationChoice';menu.anchor=button;
   menu.setAttribute('role','group');menu.setAttribute('aria-label','Actions · '+item.name);
+  const store=otherRestockStore(item);
   const entries=[
    ['Corriger le produit',()=>correct(item)],
    ...(item.courseNote||item.stockIssue?[['Détails du calcul',()=>familyModal('<h2>'+esc(item.name)+'</h2>'+[item.courseNote,item.stockIssue].filter(Boolean).map(note=>'<p>'+esc(note)+'</p>').join('')+'<button data-family-close>Fermer</button>')]]:[]),
-   ['Déplacer / classer',()=>classify(item)],
+   [store?'Déplacer / classer · '+store:'Déplacer / classer',()=>classify(item)],
    ['Accéder au Stock',()=>openStock(item)],
    ...(!item.automaticRestock?[['Déjà en stock',()=>{
     if(transact(()=>{

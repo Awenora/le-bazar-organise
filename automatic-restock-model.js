@@ -2,17 +2,16 @@
 (function(root){'use strict';
 function norm(u){return String(u||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/s$/,'').replace(/^(piece|unite)$/,'article');}
 function unitOf(row,product){return root.BazarPurchaseStock?.unitOf(row,product)||row.unit||'';}
-function ruleUnits(p,commercial,fallback){
+function packageUnit(recorded,commercial){
  const catalogue=root.BazarCatalogueFamille,official=catalogue.stockUnit(commercial);
  const content=commercial&&catalogue.commercialFields(commercial).purchaseFormat;
- const recorded=p.restock.unit||fallback||official;
  const recordedSize=catalogue.packSize(recorded),contentSize=catalogue.packSize(content);
  const sameSize=recordedSize&&contentSize&&root.BazarStockTools.quantityIn(recordedSize,contentSize.unit)===contentSize.quantity;
- const unit=official&&content&&(norm(recorded)===norm(content)||sameSize)?official:root.BazarPurchaseStock.catalogueCountUnit(recorded,commercial);
- return {unit,official};
+ return official&&content&&(norm(recorded)===norm(content)||sameSize)?official:root.BazarPurchaseStock.catalogueCountUnit(recorded,commercial);
 }
 function purchaseSettings(p,commercial,fallback){
- const {unit,official}=ruleUnits(p,commercial,fallback);
+ const official=root.BazarCatalogueFamille.stockUnit(commercial);
+ const unit=packageUnit(p.restock.unit||fallback||official,commercial);
  if(!official||norm(unit)===norm(official))return {unit,quantity:p.restock.quantity};
  const converted=root.BazarCoursesOrganisation.convert(p.restock.quantity,unit,official,commercial,null);
  if(!Number.isFinite(converted)||converted<=0)return null;
@@ -25,7 +24,7 @@ function inspect(data,p){
   row.catalogId===p.id&&!resolver.officialStock(data,row));
  if(!rows.length)return {quantity:null,reason:'Aucune ligne de Stock reliée sans ambiguïté à ce produit.'};
  const fallback=rows.map(row=>unitOf(row,commercial)).find(Boolean);
- const {unit}=ruleUnits(p,commercial,fallback);
+ const unit=packageUnit(p.restock.unit||fallback||root.BazarCatalogueFamille.stockUnit(commercial),commercial);
  const organisation=root.BazarCoursesOrganisation;
  const counts=rows.map(row=>{
   if(row.quantity===0)return 0;
@@ -132,5 +131,5 @@ function reconcile(data,wk,api){let changed=false;
  }
  return changed;
 }
-const api={norm,inspect,purchaseSettings,stock,destination,closed,reconcile};root.BazarAutomaticRestock=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={norm,inspect,packageUnit,purchaseSettings,stock,destination,closed,reconcile};root.BazarAutomaticRestock=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -4,7 +4,7 @@ courseCategoryTools=function(store){
 
  const editing=!!visualEditSession,prefs=structuredClone(editing?visualEditSession.draft:cleanVisualPreferences(data.visualPreferences));
 
- const card=[...document.querySelectorAll('[data-course-primary]')].find(el=>el.dataset.coursePrimary===store),visible=[...(card?.querySelectorAll('.courses-primary-category')||[])].map(el=>el.dataset.family),names=[...new Set([...visible,...(data.shoppingCategories?.[store]||[]),...Object.keys(prefs.coursesPresentation?.categories?.[store]||{})])];
+ const card=[...document.querySelectorAll('[data-course-primary]')].find(el=>el.dataset.coursePrimary===store),visible=[...(card?.querySelectorAll('.courses-primary-category')||[])].map(el=>el.dataset.family),names=[...new Set([...visible,...(store==='Autres'?courseRestockCategories:[]),...(data.shoppingCategories?.[store]||[]),...Object.keys(prefs.coursesPresentation?.categories?.[store]||{})])];
 
  const seen=new Set(),families=names.filter(name=>{const key=stockTools.norm(name);if(seen.has(key))return false;seen.add(key);return true;});
 

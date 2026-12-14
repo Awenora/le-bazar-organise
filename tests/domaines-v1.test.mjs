@@ -985,6 +985,8 @@ test('un emballage unique et son contenu inversés dans le Catalogue restent uti
   assert.equal(catalogue.commercialFields(p).purchaseFormat,content);
   assert.deepEqual(autoRestock.inspect(state,p),{quantity:1,unit:selling});
   assert.deepEqual(autoRestock.purchaseSettings(p,p),{quantity:5,unit:selling});
+  assert.equal(autoRestock.packageUnit(recorded,p),selling);
+  assert.equal(autoRestock.packageUnit('1 '+wrapper,p),wrapper);
   const orders=[];
   const api={
    items:w=>(state.manualShopping||[]).filter(row=>row.shoppingWeek===w).map(row=>({...row,identity:row.key})),
