@@ -968,3 +968,37 @@ test('fait maison reste propre à la recette et cumule le rendement confirmé sa
  assert.match(lines.find(row=>row.uses.some(use=>use.recipeId==='meal'&&use.originalText===text)).replacementIssue,/recette maison/);
  assert.equal(stock.apply(state,lines,week,tools).find(row=>row.uses.some(use=>use.homeIssue)).purchaseDisplay.quantity,null);
 });
+
+test('un emballage unique et son contenu inversés dans le Catalogue restent utilisables au seuil de Restock',()=>{
+ const formats=[
+  {wrapper:'paquet',content:'1 kg',stockUnit:'kg',recorded:'1 kg'},
+  {wrapper:'bouteille',content:'750 ml',stockUnit:'75 cl',recorded:'75 cl'},
+  {wrapper:'barquette',content:'2 × 250 g',stockUnit:'500 g',recorded:'0,5 kg',selling:'barquettes'}
+ ];
+ for(const {wrapper,content,stockUnit,recorded,selling=wrapper} of formats){
+  const state=base(),p={...official,id:'product',name:'Produit',store:'Lidl',family:'Épicerie',
+   purchaseUnit:content,purchaseFormat:'1 '+wrapper,restock:{mode:'automatic',threshold:1,quantity:5,unit:recorded}};
+  state.shoppingCatalog=[p];
+  state.inventory.items=[{id:'row',name:'Produit',catalogId:p.id,quantity:1,unit:stockUnit}];
+  const initial=structuredClone(state);
+  assert.equal(catalogue.stockUnit(p),selling);
+  assert.equal(catalogue.commercialFields(p).purchaseFormat,content);
+  assert.deepEqual(autoRestock.inspect(state,p),{quantity:1,unit:selling});
+  assert.deepEqual(autoRestock.purchaseSettings(p,p),{quantity:5,unit:selling});
+  const orders=[];
+  const api={
+   items:w=>(state.manualShopping||[]).filter(row=>row.shoppingWeek===w).map(row=>({...row,identity:row.key})),
+   quantity:(_,row,quantity,unit)=>orders.push({id:row.catalogId,quantity,unit})
+  };
+  assert.equal(autoRestock.reconcile(state,week,api),true);
+  assert.equal(autoRestock.reconcile(state,week,api),false);
+  assert.deepEqual(orders,[{id:p.id,quantity:5,unit:selling}]);
+  assert.deepEqual(state.inventory,initial.inventory);
+  assert.deepEqual(state.shoppingCatalog,initial.shoppingCatalog);
+  state.inventory.items[0].stockCountReview=true;
+  assert.equal(autoRestock.inspect(state,p).quantity,null);
+  delete state.inventory.items[0].stockCountReview;
+  p.purchaseFormat='2 '+wrapper+'s';
+  assert.equal(catalogue.commercialFields(p).purchaseUnit,content);
+ }
+});

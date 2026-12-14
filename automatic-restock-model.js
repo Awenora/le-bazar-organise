@@ -3,10 +3,12 @@
 function norm(u){return String(u||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/s$/,'').replace(/^(piece|unite)$/,'article');}
 function unitOf(row,product){return root.BazarPurchaseStock?.unitOf(row,product)||row.unit||'';}
 function ruleUnits(p,commercial,fallback){
- const official=root.BazarCatalogueFamille.stockUnit(commercial);
- const content=commercial&&root.BazarCatalogueFamille.commercialFields(commercial).purchaseFormat;
+ const catalogue=root.BazarCatalogueFamille,official=catalogue.stockUnit(commercial);
+ const content=commercial&&catalogue.commercialFields(commercial).purchaseFormat;
  const recorded=p.restock.unit||fallback||official;
- const unit=official&&content&&norm(recorded)===norm(content)?official:root.BazarPurchaseStock.catalogueCountUnit(recorded,commercial);
+ const recordedSize=catalogue.packSize(recorded),contentSize=catalogue.packSize(content);
+ const sameSize=recordedSize&&contentSize&&root.BazarStockTools.quantityIn(recordedSize,contentSize.unit)===contentSize.quantity;
+ const unit=official&&content&&(norm(recorded)===norm(content)||sameSize)?official:root.BazarPurchaseStock.catalogueCountUnit(recorded,commercial);
  return {unit,official};
 }
 function purchaseSettings(p,commercial,fallback){

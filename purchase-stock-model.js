@@ -4,6 +4,7 @@ function norm(v){return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/
 function verified(p){return root.BazarCatalogueFamille.selectable(p);}
 function catalogueCountUnit(unit,product){
  if(!verified(product))return unit;
+ unit=root.BazarCatalogueFamille.packageUnitLabel(unit);
  const target=root.BazarCatalogueFamille.stockUnit(product);
  const key=root.BazarCommercialCourses.unitKey,from=key(unit),to=key(target);
  const packages=new Set(['paquet','sac','sachet','boite','conserve','box','barquette','plaquette','pack','lot','carton','pot','bouteille','flacon','tube','filet']);

@@ -48,7 +48,9 @@ function convertExact(q,from,to,p,row,tools,ingredient){
  if(!commercial)return null;
  const product=commercial.describe(p),selling=commercial.purchaseUnit(product),sellingKey=key(selling);
  const stockUnit=row&&(row.unit||row.format);
- const [outer,inner,dimension,factor,multiply]=key(from)===sellingKey||stockUnit&&key(from)===key(stockUnit)
+ const intoSelling=!!sellingKey&&key(to)===sellingKey;
+ const fromContainer=key(from)===sellingKey||!intoSelling&&!physical(fromDimension)&&stockUnit&&key(from)===key(stockUnit);
+ const [outer,inner,dimension,factor,multiply]=fromContainer
   ?[from,to,toDimension,toFactor,true]:[to,from,fromDimension,fromFactor,false];
  const baseDimension=physical(dimension)?dimension:dimension==='count'?'count':key(inner);
  const capacity=key(outer)===sellingKey&&sellingKey?commercial.unitCapacity(product,baseDimension,outer):null;

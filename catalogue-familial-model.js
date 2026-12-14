@@ -11,12 +11,20 @@ function packSize(value){
  return {quantity:Number(m[1]||1)*Number(m[2].replace(',','.')),unit:m[3].toLowerCase()};
 }
 const containerLabel=v=>/^(boites?|packs?|lots?|paquets?|sachets?|barquettes?|cartons?|bouteilles?|briques?|pots?|flacons?|tubes?|filets?|plaquettes?|rouleaux?|pieces?)$/.test(key(v));
+function packageUnitLabel(value){
+ const label=text(value),single=/^1\s+(.+)$/.exec(label)?.[1];
+ return single&&containerLabel(single)?single:label;
+}
 const contentsLabel=v=>/^\d+(?:[.,]\d+)?\s*(?:[x×]\s*\d+(?:[.,]\d+)?\s*)?(?:[a-zà-ÿ]+)(?:\s.*)?$/i.test(text(v));
 function commercialFields(p){
- if(!containerLabel(p.purchaseFormat)||!contentsLabel(p.purchaseUnit))return p;
- const {purchasePack,...card}=p;
- const size=packSize(p.purchaseUnit);
- return {...card,purchaseFormat:p.purchaseUnit,purchaseUnit:p.purchaseFormat,...(size?{purchasePack:size}:{})};
+ const wrapper=packageUnitLabel(p.purchaseFormat);
+ if(containerLabel(wrapper)&&contentsLabel(p.purchaseUnit)){
+  const {purchasePack,...card}=p;
+  const size=packSize(p.purchaseUnit);
+  return {...card,purchaseFormat:p.purchaseUnit,purchaseUnit:wrapper,...(size?{purchasePack:size}:{})};
+ }
+ const purchaseUnit=packageUnitLabel(p.purchaseUnit);
+ return purchaseUnit&&purchaseUnit!==p.purchaseUnit?{...p,purchaseUnit}:p;
 }
 function verified(p){
  return !!p&&p.active!==false&&!p.commercialEquivalentId&&
@@ -343,5 +351,5 @@ function setStockCount(row,quantity,product){
  if(details.purchaseFormat)row.format=details.purchaseFormat;
  if(details.purchasePack)row.packSize=structuredClone(details.purchasePack);
 }
-const api={selectable,suggestions,prepareCommercialCatalogue,planActivation,applyActivation,plan,apply,packSize,reconciliation,reconcile,followup,integrate,bridgeVersion,excelRow,saveCard,productFields,sameStockPackage,conflictingStockMeasurement:row=>stockMeasures(row).size>1,commercialFields,verified,stockUnit,setStockCount,key};root.BazarCatalogueFamille=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={selectable,suggestions,prepareCommercialCatalogue,planActivation,applyActivation,plan,apply,packSize,packageUnitLabel,reconciliation,reconcile,followup,integrate,bridgeVersion,excelRow,saveCard,productFields,sameStockPackage,conflictingStockMeasurement:row=>stockMeasures(row).size>1,commercialFields,verified,stockUnit,setStockCount,key};root.BazarCatalogueFamille=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
