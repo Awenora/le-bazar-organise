@@ -137,7 +137,7 @@ try{
     if(loaded&&!applyScheduled){applyScheduled=true;queueMicrotask(()=>{applyScheduled=false;window.BazarCloud.tryApply?.();});}
   }});
   if(engine.state?.rows?.length)backend.seed?.(engine.state.rows);
-  const useLocal=mobile&&hasLibrary(engine.state?.rows);
+  const useLocal=hasLibrary(engine.state?.rows);
   let rows;
   if(!useLocal){
     try{rows=await backend.read();}catch(e){if(!engine.state)throw e;}
@@ -409,7 +409,7 @@ try{
   if(!window.__BAZAR_CLOUD_TEST__)client.channel('family-'+household.id)
     .on('postgres_changes',{event:'*',schema:'bazar',table:'family_records',filter:'household_id=eq.'+household.id},()=>bridge.sync())
     .on('postgres_changes',{event:'*',schema:'bazar',table:'media_files',filter:'household_id=eq.'+household.id},()=>{bridge.mediaRefresh=0;bridge.sync();}).subscribe();
-  if(mobile)requestAnimationFrame(()=>setTimeout(()=>bridge.sync(),0));
+  if(mobile||useLocal)requestAnimationFrame(()=>setTimeout(()=>bridge.sync(),0));
   else bridge.sync();
 }catch(error){
   dialog.innerHTML='<h2>Connexion familiale indisponible</h2><p></p><button type="button">Réessayer</button>';

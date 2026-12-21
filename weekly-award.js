@@ -83,6 +83,17 @@ const weeklyAwardCSS=document.createElement('style');weeklyAwardCSS.textContent=
 `;document.head.append(weeklyAwardCSS);
 function weeklyAwardCrown(){return '<svg viewBox="0 0 64 54" aria-hidden="true" focusable="false" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="wa-gold" x1="8" y1="10" x2="52" y2="48" gradientUnits="userSpaceOnUse"><stop stop-color="#fff0af"/><stop offset=".34" stop-color="#e8b94f"/><stop offset=".7" stop-color="#c88d2d"/><stop offset="1" stop-color="#f4ce72"/></linearGradient></defs><path d="M9 17Q16 21 24 27L30 10Q32 5 35 10L41 27Q48 21 56 16L51 41Q33 48 14 41Z" fill="url(#wa-gold)" stroke="#805327" stroke-width="2" stroke-linejoin="round"/><path d="M14 37Q32 43 52 36L51 44Q32 51 15 44Z" fill="#e5b34e" stroke="#805327" stroke-width="2"/><path d="M17 39Q33 44 49 38" stroke="#fff1b7" stroke-width="1.8" stroke-linecap="round"/><g fill="#f6d581" stroke="#805327" stroke-width="1.8"><circle cx="8" cy="15" r="4"/><circle cx="32" cy="8" r="4.5"/><circle cx="57" cy="14" r="4"/></g><path d="M32 25L36 30L32 35L28 30Z" fill="#9c632c" stroke="#fff0b0" stroke-width="1"/><path d="M16 23L19 31M29 18L27 24" stroke="#fff0ae" stroke-width="2" stroke-linecap="round"/></svg>';}
 
+let weeklyAwardArchiveScheduled=false;
+function scheduleWeeklyAwardArchive(){
+ if(weeklyAwardArchiveScheduled||Date.now()<weeklyAwardRetryAfter)return;
+ weeklyAwardArchiveScheduled=true;
+ const archive=()=>{
+  weeklyAwardArchiveScheduled=false;
+  if(page==='À table !'&&!document.hidden)archiveFinishedWeeklyAwards();
+ };
+ if(typeof requestIdleCallback==='function')requestIdleCallback(archive,{timeout:2500});
+ else setTimeout(archive,200);
+}
 let weeklyAwardMarkup;
 function refreshWeeklyAward(){
  const side=document.querySelector('.planning-view .side-panel'),list=side?.querySelector('.week-list');
@@ -94,7 +105,7 @@ function refreshWeeklyAward(){
   if(side.nextElementSibling!==weeklyAwardBox)side.after(weeklyAwardBox);
  }else if(weeklyAwardBox.parentElement!==document.body)document.body.append(weeklyAwardBox);
  if(!side?.getClientRects().length||(!list&&!catalog)){weeklyAwardBox.hidden=true;return;}
- archiveFinishedWeeklyAwards();
+ scheduleWeeklyAwardArchive();
  const prefs=weeklyAwardPreferences(),lastRow=list?.querySelector('.weekrow:last-of-type')?.getBoundingClientRect();
  if(prefs.hidden||(!inCatalog&&!lastRow)){side.style.removeProperty('--catalog-panel-height');weeklyAwardBox.hidden=true;return;}
  if(inCatalog&&!belowPhonePanel){
