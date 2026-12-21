@@ -1,10 +1,11 @@
 import {config} from './config.mjs';
-import {CloudEngine} from './engine.mjs?v=durable-cache';
+import {CloudEngine} from './engine.mjs?v=durable-overflow';
 import {equal} from './records.mjs?v=synchronisation-comparaison-1';
 import {createBackend} from './backend.mjs?v=photos-recettes';
 import {PrivateMedia} from './media.mjs?v=avatar-reference-20261110-1';
 import {encodeCache,decodeCache} from './cache-codec.mjs?v=perf-cache';
 import {encodeFamilyCache,decodeFamilyCache} from './family-cache.mjs';
+import {openCacheOverflow} from './cache-overflow.mjs';
 import {applyPublicationVisuals} from './publication-visuals.mjs?v=mobile-start';
 import {applyAllMonthVisuals} from './publication-seasonal-visuals.mjs?v=mobile-start';
 import {courseWeekSelection,applyCourseWeekSelection,recoverCourseSelections} from './course-selection-journal.mjs';
@@ -41,6 +42,7 @@ const isLegacyCache=k=>k.startsWith('bazar-cloud-cache:');
 const isCompactCache=k=>k.startsWith('bazar-cloud-cache-v2:');
 const isCache=k=>isLegacyCache(k)||isCompactCache(k);
 const removalSnapshotKey='bazar-organise-last-removal';
+let cacheOverflow;
 function writeFamilyCache(key,packed){
   try{return native.set.call(localStorage,key,packed);}
   catch(error){
@@ -54,15 +56,26 @@ function writeFamilyCache(key,packed){
     return native.set.call(localStorage,key,packed);
   }
 }
-const store={getItem:k=>{const raw=native.get.call(localStorage,k);return isCompactCache(k)?decodeFamilyCache(raw):isLegacyCache(k)?decodeCache(raw):raw;},setItem:(k,v)=>{
+const store={flush:k=>cacheOverflow?.flush(k),getItem:k=>{const raw=cacheOverflow?.get(k)??native.get.call(localStorage,k);return isCompactCache(k)?decodeFamilyCache(raw):isLegacyCache(k)?decodeCache(raw):raw;},setItem:(k,v)=>{
   if(!isCache(k))return native.set.call(localStorage,k,v);
   // A mobile cart check must not compress and verify the entire family cache.
   // Plain JSON uses the same reader; retain compression when storage is full.
   if(document.documentElement.classList.contains('phone-appearance-locked')&&window.BazarCloud?.currentPage?.()==='Courses'){
-    try{return native.set.call(localStorage,k,isCompactCache(k)?encodeFamilyCache(v,{compress:false}):v);}
+    try{
+      native.set.call(localStorage,k,isCompactCache(k)?encodeFamilyCache(v,{compress:false}):v);
+      cacheOverflow?.forget(k);
+      return;
+    }
     catch(error){if(error.name!=='QuotaExceededError')throw error;}
   }
-  return writeFamilyCache(k,isCompactCache(k)?encodeFamilyCache(v):encodeCache(v));
+  const packed=isCompactCache(k)?encodeFamilyCache(v):encodeCache(v);
+  try{
+    writeFamilyCache(k,packed);
+    cacheOverflow?.forget(k);
+  }catch(error){
+    if(error.name!=='QuotaExceededError'||!cacheOverflow)throw error;
+    cacheOverflow.save(k,packed);
+  }
 }};
 function cacheFirstDownload(engine,storageKey){
   const state=engine.state;
@@ -78,7 +91,7 @@ function cacheFirstDownload(engine,storageKey){
       worker.terminate();
       if(data.error){fallback();return;}
       // An edit or a newer download always wins over this first server copy.
-      try{if(untouched()){writeFamilyCache(storageKey,data.packed);engine.hasDurableState=true;}}catch{}
+      try{if(untouched()){writeFamilyCache(storageKey,data.packed);engine.hasDurableState=true;}}catch{fallback();}
     };
     worker.onerror=()=>{worker.terminate();fallback();};
     worker.postMessage({state,compact:isCompactCache(storageKey)});
@@ -138,6 +151,7 @@ async function recoverFamilyCache(backup){
     native.remove.call(localStorage,oldKey);
     native.set.call(localStorage,marker,oldKey);
     store.setItem(newKey,decodeCache(raw));
+    await store.flush(newKey);
     for(const [prefix,value] of journals){
       if(value!==null)native.set.call(localStorage,prefix+newKey,value);
     }
@@ -167,6 +181,7 @@ async function migrateFamilyCache(oldKey,newPrefix){
   try{
     native.set.call(localStorage,marker,oldKey);
     store.setItem(newKey,original);
+    await store.flush(newKey);
     for(const prefix of journals){
       const value=native.get.call(localStorage,prefix+oldKey);
       if(value!==null)native.set.call(localStorage,prefix+newKey,value);
@@ -213,7 +228,7 @@ async function acquireCache(household){
       return selected;
     }
   }
-  const keys=Object.keys(localStorage),journal='bazar-course-selection:';
+  const keys=[...new Set([...Object.keys(localStorage),...(cacheOverflow?.keys()||[])])],journal='bazar-course-selection:';
   const candidates=[compact,legacy].flatMap(prefix=>[
     ...keys.filter(k=>k.startsWith(prefix)),
     ...keys.filter(k=>k.startsWith(journal+prefix)).map(k=>k.slice(journal.length))
@@ -223,7 +238,7 @@ async function acquireCache(household){
   candidates.push(compact+crypto.randomUUID());
   for(const name of new Set(candidates)){
     if(native.get.call(localStorage,'bazar-cache-migration:'+name)||!await reserveCache(name))continue;
-    const selected=isLegacyCache(name)?await migrateFamilyCache(name,compact):name;
+    const selected=isLegacyCache(name)&&!cacheOverflow?.get(name)?await migrateFamilyCache(name,compact):name;
     sessionStorage.setItem(compact+'tab',selected);
     return selected;
   }
@@ -258,6 +273,12 @@ try{
   // Activation candidate: only the validated family UUID may write.
   // The served preparation copy remains locked; this file is not installed.
   const backend=window.__BAZAR_CLOUD_TEST__?.backend||createBackend(client,household.id,{writes:household.id==='b7322f6b-7918-4e65-996f-ee041d9942ef'});
+  try{
+    cacheOverflow=await openCacheOverflow({
+      getItem:key=>native.get.call(localStorage,key),
+      removeItem:key=>native.remove.call(localStorage,key),
+    },()=>window.refreshUnsavedNotice?.());
+  }catch{} // localStorage remains the default when the secondary store is unavailable.
   const storageKey=await acquireCache(household.id);
   let uiSnapshot,loaded=false,applyScheduled=false;
   const engine=new CloudEngine({storage:store,storageKey,displayStorage:store,remote:backend,notify:()=>{
@@ -365,7 +386,8 @@ try{
     initialData:uiSnapshot,booting:mobile,view:()=>engine.view(),uiSnapshot:()=>structuredClone(uiSnapshot),
     applied:value=>{uiSnapshot=structuredClone(value);},
     hasCourseSelection:()=>Object.keys(courseJournal).length>0,
-    hasUnsavedLocal:()=>localWriteFailed&&bridge.dataReference&&!equal(bridge.dataReference,uiSnapshot),
+    hasUnsavedView:()=>localWriteFailed&&bridge.dataReference&&!equal(bridge.dataReference,uiSnapshot),
+    hasUnsavedLocal:()=>bridge.hasUnsavedView()||!!cacheOverflow?.isPending(storageKey),
     flushCourseJournal,
     saveCourseSelection:(week,item,checked)=>{
       const before=courseWeekSelection(bridge.dataReference,week),draft={};
@@ -417,7 +439,7 @@ try{
     reconnect:login,
     importRecipeByLink:async url=>(await recipeImport()).importRecipeByLink(client,url),
     async sync({retryStorage=false}={}){
-      if(bridge.hasUnsavedLocal()){
+      if(bridge.hasUnsavedView()){
         if(!retryStorage||!save())return;
       }
       if(!retryStorage&&Date.now()<storageRetryAt)return;
@@ -426,6 +448,7 @@ try{
       if(!flushCourseJournal())return;
       bridge.syncing=(async()=>{
       try{
+        await store.flush(storageKey);
         await initialMedia;
         const auth=await client.auth.getSession();
         if(!auth.data.session){bridge.authRequired=true;bridge.status='pending';bridge.tryApply?.();return;}

@@ -109,7 +109,7 @@ test('une migration interrompue laisse les anciens fichiers complets et réessai
   const source=readFileSync(new URL('../cloud/bootstrap.mjs',import.meta.url),'utf8');
   const migration=source.slice(source.indexOf('async function migrateFamilyCache('),source.indexOf('function reserveCache('));
   const context=vm.createContext({localStorage:storage,native:{get:storage.getItem,set:storage.setItem,remove:storage.removeItem},
-    store:storage,reserveCache:async()=>true,crypto:{randomUUID:()=> 'new'}});
+    store:{...storage,flush:async()=>{}},reserveCache:async()=>true,crypto:{randomUUID:()=> 'new'}});
   vm.runInContext(migration,context);
   const move=()=>vm.runInContext("migrateFamilyCache('bazar-cloud-cache:foyer:old','bazar-cloud-cache-v2:foyer:')",context);
   block(journal+next);
@@ -133,7 +133,7 @@ test('une migration interrompue après libération d’espace reprend depuis sa 
   const recovery=source.slice(source.indexOf('async function recoverFamilyCache('),source.indexOf('async function migrateFamilyCache('));
   let remaining=backup;
   const context=vm.createContext({localStorage:storage,native:{get:storage.getItem,set:storage.setItem,remove:storage.removeItem},
-    store:storage,decodeCache,backup,migrationRecovery:{remove:async()=>{remaining=null;}}});
+    store:{...storage,flush:async()=>{}},decodeCache,backup,migrationRecovery:{remove:async()=>{remaining=null;}}});
   vm.runInContext(recovery,context);
   const recover=()=>vm.runInContext('recoverFamilyCache(backup)',context);
   block(prefix+newKey);
@@ -145,4 +145,17 @@ test('une migration interrompue après libération d’espace reprend depuis sa 
   assert.equal(files.get(newKey),decodeCache(backup.raw));
   assert.equal(files.get(prefix+newKey),'coches non envoyées');
   assert.equal(remaining,null);
+});
+
+test('une tentative ne part pas vers Supabase tant que la sauvegarde de secours est refusée',async()=>{
+  const {storage}=device();
+  let sends=0;
+  const remote={read:async()=>records(initial),commit:async()=>{sends++;}};
+  storage.flush=async()=>{throw quota();};
+  const engine=new CloudEngine({storage,storageKey:'foyer',remote});
+  engine.initialize(records(initial),initial);
+  const before=engine.view();engine.edit(before,{...before,notes:'À envoyer quand la copie est durable'});
+  await assert.rejects(engine.flush(),{name:'QuotaExceededError'});
+  assert.equal(sends,0);
+  assert.ok(engine.state.attempt);
 });

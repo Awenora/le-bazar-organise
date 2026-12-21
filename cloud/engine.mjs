@@ -216,6 +216,7 @@ export class CloudEngine {
     }finally{this.busy=false;}
   }
   async sendAttempt(){
+    await this.storage.flush?.(this.storageKey);
     const attempt=clone(this.state.attempt),answer=await this.remote.commit(attempt);
     if(!answer?.accepted){
       const next=clone(this.state);next.attempt=null;this.persist(next);

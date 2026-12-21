@@ -44,7 +44,7 @@ function save(){
  try{
   localStorage.setItem('bazar-organise-v1',JSON.stringify(data));
   localSaveFailed=false;
-  if(unsavedNotice?.isConnected)refreshUnsavedNotice();
+  if(unsavedNotice?.isConnected||hasUnsavedChanges())refreshUnsavedNotice();
   return true;
  }catch(error){
   localSaveFailed=true;
