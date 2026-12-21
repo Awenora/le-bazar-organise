@@ -88,7 +88,7 @@
   budgetRender=preservePosition(budgetRender);
   let appliedState;
   cloud.tryApply=()=>{
-    if(cloud.hasCourseSelection?.())return;
+    if(cloud.hasCourseSelection?.()||cloud.hasUnsavedLocal?.())return;
     if(busy())return;
     if(cloud.authRequired&&navigator.onLine&&!cloud.reconnecting){
       cloud.reconnecting=true;cloud.reconnect().then(()=>{cloud.authRequired=false;cloud.sync();}).finally(()=>cloud.reconnecting=false);return;

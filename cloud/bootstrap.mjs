@@ -1,9 +1,10 @@
 import {config} from './config.mjs';
-import {CloudEngine} from './engine.mjs?v=course-interactions';
+import {CloudEngine} from './engine.mjs?v=durable-cache';
 import {equal} from './records.mjs?v=synchronisation-comparaison-1';
 import {createBackend} from './backend.mjs?v=photos-recettes';
 import {PrivateMedia} from './media.mjs?v=avatar-reference-20261110-1';
 import {encodeCache,decodeCache} from './cache-codec.mjs?v=perf-cache';
+import {encodeFamilyCache,decodeFamilyCache} from './family-cache.mjs';
 import {applyPublicationVisuals} from './publication-visuals.mjs?v=mobile-start';
 import {applyAllMonthVisuals} from './publication-seasonal-visuals.mjs?v=mobile-start';
 import {courseWeekSelection,applyCourseWeekSelection,recoverCourseSelections} from './course-selection-journal.mjs';
@@ -36,16 +37,32 @@ for(const paused of criticalScripts){
   preload.href=paused.dataset.cloudSrc;document.head.append(preload);
 }
 const native={get:Storage.prototype.getItem,set:Storage.prototype.setItem,remove:Storage.prototype.removeItem};
-const isCache=k=>k.startsWith('bazar-cloud-cache:');
-const store={getItem:k=>{const raw=native.get.call(localStorage,k);return isCache(k)?decodeCache(raw):raw;},setItem:(k,v)=>{
+const isLegacyCache=k=>k.startsWith('bazar-cloud-cache:');
+const isCompactCache=k=>k.startsWith('bazar-cloud-cache-v2:');
+const isCache=k=>isLegacyCache(k)||isCompactCache(k);
+const removalSnapshotKey='bazar-organise-last-removal';
+function writeFamilyCache(key,packed){
+  try{return native.set.call(localStorage,key,packed);}
+  catch(error){
+    if(error.name!=='QuotaExceededError')throw error;
+    // Preserve the undo snapshot byte for byte while making room for the family cache.
+    const snapshot=native.get.call(localStorage,removalSnapshotKey);
+    if(!snapshot||!snapshot.startsWith('{'))throw error;
+    const compact=encodeCache(snapshot);
+    if(compact.length>=snapshot.length)throw error;
+    native.set.call(localStorage,removalSnapshotKey,compact);
+    return native.set.call(localStorage,key,packed);
+  }
+}
+const store={getItem:k=>{const raw=native.get.call(localStorage,k);return isCompactCache(k)?decodeFamilyCache(raw):isLegacyCache(k)?decodeCache(raw):raw;},setItem:(k,v)=>{
   if(!isCache(k))return native.set.call(localStorage,k,v);
   // A mobile cart check must not compress and verify the entire family cache.
   // Plain JSON uses the same reader; retain compression when storage is full.
   if(document.documentElement.classList.contains('phone-appearance-locked')&&window.BazarCloud?.currentPage?.()==='Courses'){
-    try{return native.set.call(localStorage,k,v);}
+    try{return native.set.call(localStorage,k,isCompactCache(k)?encodeFamilyCache(v,{compress:false}):v);}
     catch(error){if(error.name!=='QuotaExceededError')throw error;}
   }
-  return native.set.call(localStorage,k,encodeCache(v));
+  return writeFamilyCache(k,isCompactCache(k)?encodeFamilyCache(v):encodeCache(v));
 }};
 function cacheFirstDownload(engine,storageKey){
   const state=engine.state;
@@ -56,15 +73,15 @@ function cacheFirstDownload(engine,storageKey){
     else setTimeout(save,1000);
   };
   try{
-    const worker=new Worker(new URL('./download-cache-worker.mjs?v=mobile-start',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./download-cache-worker.mjs?v=durable-cache',import.meta.url),{type:'module'});
     worker.onmessage=({data})=>{
       worker.terminate();
       if(data.error){fallback();return;}
       // An edit or a newer download always wins over this first server copy.
-      try{if(untouched())native.set.call(localStorage,storageKey,data.packed);}catch{}
+      try{if(untouched()){writeFamilyCache(storageKey,data.packed);engine.hasDurableState=true;}}catch{}
     };
     worker.onerror=()=>{worker.terminate();fallback();};
-    worker.postMessage(state);
+    worker.postMessage({state,compact:isCompactCache(storageKey)});
   }catch{fallback();}
 }
 let legacy=JSON.parse(store.getItem('bazar-organise-v1')||'null');
@@ -82,23 +99,56 @@ async function login(){
     dialog.close();resolve(data.session);
   };});
 }
-async function acquireCache(household){
-  const prefix='bazar-cloud-cache:'+household+':';
-  const keys=Object.keys(localStorage),journal='bazar-course-selection:';
-  const candidates=keys.filter(k=>k.startsWith(prefix));
-  candidates.push(...keys.filter(k=>k.startsWith(journal+prefix)).map(k=>k.slice(journal.length)));
-  const previous=sessionStorage.getItem(prefix+'tab');
-  if(previous)candidates.unshift(previous);
-  candidates.push(prefix+crypto.randomUUID());
-  if(!navigator.locks)throw Error('Ce navigateur ne fournit pas le verrouillage nécessaire aux onglets. Utiliser une version récente de Firefox.');
-  for(const name of [...new Set(candidates)]){
-    let settle;const chosen=new Promise(resolve=>settle=resolve);
+async function migrateFamilyCache(oldKey,newPrefix){
+  const original=store.getItem(oldKey);
+  if(!original)return oldKey;
+  const newKey=newPrefix+crypto.randomUUID();
+  if(!await reserveCache(newKey))return oldKey;
+  const journals=['bazar-cart-journal:','bazar-course-selection:','bazar-display:'];
+  const marker='bazar-cache-migration:'+newKey;
+  try{
+    native.set.call(localStorage,marker,oldKey);
+    store.setItem(newKey,original);
+    for(const prefix of journals){
+      const value=native.get.call(localStorage,prefix+oldKey);
+      if(value!==null)native.set.call(localStorage,prefix+newKey,value);
+    }
+    native.remove.call(localStorage,marker);
+  }catch{
+    for(const key of [newKey,...journals.map(prefix=>prefix+newKey),marker]){
+      try{native.remove.call(localStorage,key);}catch{}
+    }
+    return oldKey;
+  }
+  for(const key of [oldKey,...journals.map(prefix=>prefix+oldKey)]){
+    try{native.remove.call(localStorage,key);}catch{}
+  }
+  return newKey;
+}
+function reserveCache(name){
+  return new Promise(resolve=>{
     navigator.locks.request(name,{ifAvailable:true},async lock=>{
-      if(!lock){settle(false);return;}
-      sessionStorage.setItem(prefix+'tab',name);settle(true);
-      await new Promise(resolve=>addEventListener('pagehide',resolve,{once:true}));
-    }).catch(()=>settle(false));
-    if(await chosen)return name;
+      resolve(!!lock);
+      if(lock)await new Promise(release=>addEventListener('pagehide',release,{once:true}));
+    }).catch(()=>resolve(false));
+  });
+}
+async function acquireCache(household){
+  if(!navigator.locks)throw Error('Ce navigateur ne fournit pas le verrouillage nécessaire aux onglets. Utiliser une version récente de Firefox.');
+  const compact='bazar-cloud-cache-v2:'+household+':',legacy='bazar-cloud-cache:'+household+':';
+  const keys=Object.keys(localStorage),journal='bazar-course-selection:';
+  const candidates=[compact,legacy].flatMap(prefix=>[
+    ...keys.filter(k=>k.startsWith(prefix)),
+    ...keys.filter(k=>k.startsWith(journal+prefix)).map(k=>k.slice(journal.length))
+  ]);
+  const previous=sessionStorage.getItem(compact+'tab')||sessionStorage.getItem(legacy+'tab');
+  if(previous)candidates.unshift(previous);
+  candidates.push(compact+crypto.randomUUID());
+  for(const name of new Set(candidates)){
+    if(native.get.call(localStorage,'bazar-cache-migration:'+name)||!await reserveCache(name))continue;
+    const selected=isLegacyCache(name)?await migrateFamilyCache(name,compact):name;
+    sessionStorage.setItem(compact+'tab',selected);
+    return selected;
   }
   throw Error('Impossible de réserver le cache local.');
 }
@@ -133,7 +183,7 @@ try{
   const backend=window.__BAZAR_CLOUD_TEST__?.backend||createBackend(client,household.id,{writes:household.id==='b7322f6b-7918-4e65-996f-ee041d9942ef'});
   const storageKey=await acquireCache(household.id);
   let uiSnapshot,loaded=false,applyScheduled=false;
-  const engine=new CloudEngine({storage:store,storageKey,remote:backend,notify:()=>{
+  const engine=new CloudEngine({storage:store,storageKey,displayStorage:store,remote:backend,notify:()=>{
     if(loaded&&!applyScheduled){applyScheduled=true;queueMicrotask(()=>{applyScheduled=false;window.BazarCloud.tryApply?.();});}
   }});
   if(engine.state?.rows?.length)backend.seed?.(engine.state.rows);
@@ -207,7 +257,7 @@ try{
     }catch{} // Reapply this local migration when its copy is unavailable.
   }
   uiSnapshot=engine.view();
-  let scannedMedia,courseJournal={},courseJournalTimer;
+  let scannedMedia,courseJournal={},courseJournalTimer,storageRetryAt=0,localWriteFailed=false;
   function flushCourseJournal(){
     if(!Object.keys(courseJournal).length)return true;
     try{
@@ -216,7 +266,11 @@ try{
       courseJournal={};
       window.refreshMobileCartUndo?.();
       return true;
-    }catch(error){bridge.lastError=error.message;return false;}
+    }catch(error){
+      bridge.lastError=error.message;
+      if(error.name==='QuotaExceededError')storageRetryAt=Date.now()+30000;
+      return false;
+    }
   }
   function queueCourseJournal(){
     clearTimeout(courseJournalTimer);
@@ -234,6 +288,7 @@ try{
     initialData:uiSnapshot,booting:mobile,view:()=>engine.view(),uiSnapshot:()=>structuredClone(uiSnapshot),
     applied:value=>{uiSnapshot=structuredClone(value);},
     hasCourseSelection:()=>Object.keys(courseJournal).length>0,
+    hasUnsavedLocal:()=>localWriteFailed&&bridge.dataReference&&!equal(bridge.dataReference,uiSnapshot),
     flushCourseJournal,
     saveCourseSelection:(week,item,checked)=>{
       const before=courseWeekSelection(bridge.dataReference,week),draft={};
@@ -284,7 +339,11 @@ try{
     sameData:equal,
     reconnect:login,
     importRecipeByLink:async url=>(await recipeImport()).importRecipeByLink(client,url),
-    async sync(){
+    async sync({retryStorage=false}={}){
+      if(bridge.hasUnsavedLocal()){
+        if(!retryStorage||!save())return;
+      }
+      if(!retryStorage&&Date.now()<storageRetryAt)return;
       if(bridge.interactingWithCourses?.()){clearTimeout(courseSyncTimer);courseSyncTimer=setTimeout(()=>bridge.sync(),1250);return;}
       if(bridge.syncing){bridge.syncAgain=true;return bridge.syncing;}
       if(!flushCourseJournal())return;
@@ -319,7 +378,10 @@ try{
         if(images.length||!bridge.mediaRefresh||Date.now()-bridge.mediaRefresh>30000){await media.initialize();bridge.mediaRefresh=Date.now();}
         scannedMedia=snapshot;
         await engine.flush();bridge.status=engine.state.conflicts.length?'conflict':engine.pending().length?'pending':'synced';
-      }catch(e){bridge.status='pending';bridge.lastError=e.message;}
+      }catch(e){
+        bridge.status='pending';bridge.lastError=e.message;
+        if(e.name==='QuotaExceededError')storageRetryAt=Date.now()+30000;
+      }
       bridge.tryApply?.();
       })();
       try{await bridge.syncing;}finally{bridge.syncing=null;if(bridge.syncAgain){bridge.syncAgain=false;queueMicrotask(()=>bridge.sync());}}
@@ -329,16 +391,40 @@ try{
   const routed=new Set(['bazar-organise-v1','bazar-courses-undo','bazar-stock-last-undo-v1','bazar-organise-before-inventory-1','bazar-organise-before-packs-2']);
   const namespace=k=>'bazar-cloud-local:'+household.id+':'+k;
   Storage.prototype.getItem=function(k){
+    if(this===localStorage&&k===removalSnapshotKey)return decodeCache(native.get.call(this,k));
     if(this!==localStorage||!routed.has(k))return native.get.call(this,k);
     if(k==='bazar-organise-v1')return JSON.stringify(uiSnapshot);
     return native.get.call(this,namespace(k));
   };
+  function mirrorViewPreference(key,value){
+    // The durable family cache already contains these values.
+    try{
+      if(value===null)native.remove.call(localStorage,key);
+      else if(native.get.call(localStorage,key)!==value)native.set.call(localStorage,key,value);
+    }catch(error){
+      bridge.lastError=error.message;
+      // A stale device preference must not override the durable value on reload.
+      try{native.remove.call(localStorage,key);}catch{}
+    }
+  }
   Storage.prototype.setItem=function(k,value){
     if(this!==localStorage||!routed.has(k))return native.set.call(this,k,value);
     if(k==='bazar-organise-v1'){
-      if(!flushCourseJournal())throw Error('La sélection du caddie reste sauvegardée sur cet appareil.');
-      const next=JSON.parse(value);engine.edit(uiSnapshot,next,{page:bridge.currentPage?.(),checkpoint:!!bridge.restoring});const location=next.visualPreferences?.stockRoomTables?.view?.locationId;if(typeof location==='string'&&location)native.set.call(localStorage,stockLocationKey,location);else native.remove.call(localStorage,stockLocationKey);if(next.notebookLayout)native.set.call(localStorage,notebookLayoutKey,JSON.stringify(next.notebookLayout));else native.remove.call(localStorage,notebookLayoutKey);uiSnapshot=structuredClone(next);
-      if(loaded){
+      if(!flushCourseJournal()){
+        localWriteFailed=true;
+        throw Error('La sélection du caddie reste sauvegardée sur cet appareil.');
+      }
+      const next=JSON.parse(value);
+      let changed;
+      try{changed=engine.edit(uiSnapshot,next,{page:bridge.currentPage?.(),checkpoint:!!bridge.restoring});}
+      catch(error){if(!error.bazarDisplayOnly)localWriteFailed=true;throw error;}
+      localWriteFailed=false;
+      uiSnapshot=structuredClone(next);
+      const location=next.visualPreferences?.stockRoomTables?.view?.locationId;
+      mirrorViewPreference(stockLocationKey,typeof location==='string'&&location?location:null);
+      mirrorViewPreference(notebookLayoutKey,next.notebookLayout?JSON.stringify(next.notebookLayout):null);
+      if(loaded&&changed!==false){
+        storageRetryAt=0;
         if(phoneAppearanceLocked&&bridge.currentPage?.()==='Courses'){
           clearTimeout(courseSyncTimer);
           courseSyncTimer=setTimeout(()=>bridge.sync(),350);
@@ -394,14 +480,38 @@ try{
   setInterval(()=>{if(!document.hidden)bridge.sync();},8000);
   // Closed tabs keep their own durable queue. Drain only caches whose lifetime
   // lock is no longer held; never take over a live tab's edits.
+  const checkedDormantCaches=new Map();
   setInterval(async()=>{
-    const prefix='bazar-cloud-cache:'+household.id+':';
-    for(const name of Object.keys(localStorage).filter(k=>k.startsWith(prefix)&&k!==storageKey)){
+    const suffix=household.id+':';
+    for(const name of Object.keys(localStorage).filter(k=>k!==storageKey&&(k.startsWith('bazar-cloud-cache:'+suffix)||k.startsWith('bazar-cloud-cache-v2:'+suffix)))){
       await navigator.locks.request(name,{ifAvailable:true},async lock=>{
         if(!lock)return;
+        const marker='bazar-cache-migration:'+name,source=native.get.call(localStorage,marker);
+        if(source){
+          // An unfinished copy was never activated. The original remains recoverable.
+          if(native.get.call(localStorage,source)!==null){
+            for(const key of [name,'bazar-cart-journal:'+name,'bazar-course-selection:'+name,'bazar-display:'+name,marker]){
+              try{native.remove.call(localStorage,key);}catch{}
+            }
+          }
+          return;
+        }
+        const raw=native.get.call(localStorage,name);
+        let journal;
+        try{journal=readCourseJournal(name);}catch{return;}
+        if(raw===checkedDormantCaches.get(name)&&!Object.keys(journal).length)return;
         const other=new CloudEngine({storage:store,storageKey:name,remote:backend});
-        if(other.state)try{recoverCourseJournal(other,name);}catch{return;}
-        if(!other.state||(!other.pending().length&&!other.state.attempt&&!other.state.conflicts.length))return;
+        if(!other.state)return;
+        try{recoverCourseJournal(other,name,journal);}catch{return;}
+        if(!other.pending().length&&!other.state.attempt&&!other.state.conflicts.length){
+          try{
+            const previous=native.get.call(localStorage,name),rawState=JSON.stringify(other.state);
+            const packed=isCompactCache(name)?encodeFamilyCache(rawState):encodeCache(rawState);
+            if(previous&&packed.length<previous.length)native.set.call(localStorage,name,packed);
+            checkedDormantCaches.set(name,native.get.call(localStorage,name));
+          }catch{} // Keep the older copy intact when compaction is unavailable.
+          return;
+        }
         try{await other.flush();if(other.state.conflicts.length)bridge.externalConflict?.(other);}catch{}
       });
     }

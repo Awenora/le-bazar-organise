@@ -11,11 +11,35 @@ function courseAction(diff,base,layoutBefore,layoutAfter){
     layoutBefore:clone(layoutBefore||{}),layoutAfter:clone(layoutAfter||{})};
 }
 export class CloudEngine {
-  constructor({storage,storageKey,remote,notify=()=>{}}){
+  constructor({storage,storageKey,displayStorage,remote,notify=()=>{}}){
     this.storage=storage;this.storageKey=storageKey;this.remote=remote;this.notify=notify;this.busy=false;
     const raw=storage.getItem(storageKey);this.state=raw?JSON.parse(raw):null;
+    this.hasDurableState=!!raw;
+    this.displayStorage=displayStorage;
+    this.displayKey='bazar-display:'+storageKey;
+    if(this.state&&displayStorage){
+      try{
+        const saved=JSON.parse(displayStorage.getItem(this.displayKey)||'null');
+        if(saved?.local&&saved.epoch===(this.state.displayEpoch??null))this.state.local=saved.local;
+      }catch{} // The family cache still contains a fallback copy of preferences.
+    }
   }
-  persist(next){this.storage.setItem(this.storageKey,JSON.stringify(next));this.state=next;}
+  persist(next){
+    const changedDisplay=this.displayStorage&&this.state&&!equal(next.local,this.state.local);
+    const durable=changedDisplay?{...next,displayEpoch:crypto.randomUUID()}:next;
+    this.storage.setItem(this.storageKey,JSON.stringify(durable));
+    this.state=durable;
+    this.hasDurableState=true;
+  }
+  persistDisplay(local){
+    if(equal(local,this.state.local))return;
+    if(!this.displayStorage||!this.hasDurableState){
+      this.persist({...this.state,local});
+      return;
+    }
+    this.displayStorage.setItem(this.displayKey,JSON.stringify({epoch:this.state.displayEpoch??null,local}));
+    this.state={...this.state,local};
+  }
   initialize(rows,legacy={},prepare=state=>state,{deferDownloadCache=false}={}){
     if(this.state)return;
     if(!rows.length)throw Error('Bibliothèque familiale absente : aucun amorçage automatique autorisé.');
@@ -50,18 +74,23 @@ export class CloudEngine {
     return value;
   }
   edit(before,nextView,context={}){
-    const next=clone(this.state),local={...next.local};
+    const local={...this.state.local};
     for(const k of LOCAL_KEYS){if(Object.hasOwn(nextView,k))local[k]=clone(nextView[k]);else delete local[k];}
     if(nextView.inventory?.layout)local.inventory={layout:clone(nextView.inventory.layout)};
     local.tablePositions=Object.fromEntries((nextView.familyShopping?.stockRooms?.tables||[]).map(t=>[t.id,{column:t.column,order:t.order}]));
-    const proposed=this.shared(nextView),base=this.shared(before),current=map(next.want);
+    const proposed=this.shared(nextView),base=this.shared(before),diff=changes(base,proposed);
+    if(this.displayStorage&&!diff.length&&!context.checkpoint){
+      try{this.persistDisplay(local);}
+      catch(error){error.bazarDisplayOnly=true;throw error;}
+      return false;
+    }
+    const next=clone(this.state),current=map(next.want);
     const combined=merge(base,proposed,current);
     if(combined.conflicts.length){
       next.drafts.push({time:new Date().toISOString(),data:clone(nextView)});
       next.conflicts=combined.conflicts;next.conflictOrigin='local';next.want=array(proposed);
       next.incoming=clone(next.rows);next.conflictBase=array(base);
     }else next.want=array(combined.cells);
-    const diff=changes(base,proposed);
     if(context.page==='Courses'&&diff.length&&!diff.some(finalizesPurchase)){
       next.actions??=[];next.actions.push(courseAction(diff,base,before.coursesLayout,nextView.coursesLayout));
       next.actions=next.actions.slice(-12);
