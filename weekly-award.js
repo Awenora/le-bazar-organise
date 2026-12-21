@@ -7,12 +7,18 @@ function weeklyAwardLive(date){
  return {version:1,start:datekey(start),end:datekey(add(start,6)),votes:max,winners:max?[...rows.values()].filter(r=>r.voters.size===max).map(({voters,...r})=>({...r,votes:voters.size})):[]};
 }
 function weeklyAwardResult(date){const key=datekey(weeklyAwardMonday(date));return data.weeklyRecipeAwards?.[key]||weeklyAwardLive(date);}
+let weeklyAwardRetryAfter=0;
 function archiveFinishedWeeklyAwards(){
- if(visualEditSession)return;
+ if(visualEditSession||Date.now()<weeklyAwardRetryAfter)return;
  const current=datekey(weeklyAwardMonday(new Date())),keys=[...new Set(Object.keys(data.plans||{}).filter(k=>/^\d{4}-\d{2}-\d{2}$/.test(k)).map(k=>datekey(weeklyAwardMonday(new Date(k+'T12:00:00')))))].filter(k=>k<current&&!data.weeklyRecipeAwards?.[k]);
  const added=keys.map(k=>weeklyAwardLive(new Date(k+'T12:00:00')));if(!added.length)return;
  const before=data.weeklyRecipeAwards?structuredClone(data.weeklyRecipeAwards):null;data.weeklyRecipeAwards??={};for(const r of added)data.weeklyRecipeAwards[r.start]=r;
- if(save()===false){if(before)data.weeklyRecipeAwards=before;else delete data.weeklyRecipeAwards;}
+ if(save()===false){
+  if(before)data.weeklyRecipeAwards=before;
+  else delete data.weeklyRecipeAwards;
+  // Rendering and scrolling can request another refresh every frame.
+  weeklyAwardRetryAfter=Date.now()+5*60*1000;
+ }
 }
 
 /* Compact, non-flowing card in the unused space below the weekly rows. */

@@ -11,7 +11,15 @@ const datekey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-$
 function monday(d){let n=new Date(d.getFullYear(),d.getMonth(),d.getDate());n.setDate(n.getDate()-(n.getDay()+6)%7);return n}
 function add(d,n){let r=new Date(d);r.setDate(r.getDate()+n);return r}
 const fmt=(d,options)=>d.toLocaleDateString('fr-FR',options),recipe=id=>data.recipes.find(r=>r.id===id),avatar=n=>window.BazarFamilyAvatars?window.BazarFamilyAvatars.markup(n):(people.find(p=>p[0]===n)?.[1]||'👤'),cook=d=>['Phil','GG','Emily','GG','Jérémy','GG','Audrey'][new Date(d+'T12:00:00').getDay()];
-function save(){try{localStorage.setItem('bazar-organise-v1',JSON.stringify(data));return true}catch{toast('Enregistrement impossible : exportez vos données.');return false}}
+function save(){
+ try{
+  localStorage.setItem('bazar-organise-v1',JSON.stringify(data));
+  return true;
+ }catch(error){
+  toast(error.name==='QuotaExceededError'?'Espace de sauvegarde du navigateur plein. Exportez vos données.':'Enregistrement impossible : exportez vos données.');
+  return false;
+ }
+}
 if(!Object.keys(data.plans).length&&!localStorage.getItem('bazar-organise-v1')){for(let i=0;i<7;i++){if(i!==2){let k=datekey(add(week,i));data.plans[k]={midi:{recipeId:'r'+i,cook:cook(k),participants:[],note:''}}}}let k=datekey(week);data.plans[k].soir={recipeId:'r1',cook:cook(k),participants:[],note:'Utiliser le surplus de béchamel du midi.'};save()}
 function toast(t){$('#toast').textContent=t;$('#toast').style.display='block';setTimeout(()=>$('#toast').style.display='none',4500)}
 function modal(html){$('#dialog').innerHTML='<button class="close" aria-label="Fermer">✕</button>'+html;$('#dialog .close').onclick=()=>$('#dialog').close();if(!$('#dialog').open)$('#dialog').showModal()}
