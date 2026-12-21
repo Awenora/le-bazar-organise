@@ -123,3 +123,26 @@ test('une migration interrompue laisse les anciens fichiers complets et réessai
   assert.equal(files.get(journal+next),'coches');
   assert.equal(files.has(old),false);
 });
+
+test('une migration interrompue après libération d’espace reprend depuis sa sauvegarde',async()=>{
+  const {storage,files,block}=device();
+  const oldKey='bazar-cloud-cache:foyer:old',newKey='bazar-cloud-cache-v2:foyer:new',prefix='bazar-course-selection:';
+  const journals=[[prefix,'coches non envoyées']];
+  const backup={oldKey,newKey,raw:encodeCache('{"recettes":"à conserver"}'),journals};
+  const source=readFileSync(new URL('../cloud/bootstrap.mjs',import.meta.url),'utf8');
+  const recovery=source.slice(source.indexOf('async function recoverFamilyCache('),source.indexOf('async function migrateFamilyCache('));
+  let remaining=backup;
+  const context=vm.createContext({localStorage:storage,native:{get:storage.getItem,set:storage.setItem,remove:storage.removeItem},
+    store:storage,decodeCache,backup,migrationRecovery:{remove:async()=>{remaining=null;}}});
+  vm.runInContext(recovery,context);
+  const recover=()=>vm.runInContext('recoverFamilyCache(backup)',context);
+  block(prefix+newKey);
+  assert.equal(await recover(),oldKey);
+  assert.equal(files.get(oldKey),backup.raw);
+  assert.equal(remaining,backup);
+  block(null);
+  assert.equal(await recover(),newKey);
+  assert.equal(files.get(newKey),decodeCache(backup.raw));
+  assert.equal(files.get(prefix+newKey),'coches non envoyées');
+  assert.equal(remaining,null);
+});

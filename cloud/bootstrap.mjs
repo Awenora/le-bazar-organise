@@ -99,6 +99,64 @@ async function login(){
     dialog.close();resolve(data.session);
   };});
 }
+// Interrupted quota migrations are recoverable from a separate browser database.
+function migrationBackups(){
+  const connection=new Promise((resolve,reject)=>{
+    const request=indexedDB.open('bazar-cache-migration',1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('backups',{keyPath:'oldKey'});
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+    request.onblocked=()=>reject(Error('Sauvegarde temporaire indisponible.'));
+  });
+  async function run(mode,action){
+    const db=await connection;
+    return new Promise((resolve,reject)=>{
+      const transaction=db.transaction('backups',mode);
+      const request=action(transaction.objectStore('backups'));
+      transaction.oncomplete=()=>resolve(request.result);
+      transaction.onabort=transaction.onerror=()=>reject(transaction.error||request.error);
+    });
+  }
+  return {
+    list:()=>run('readonly',store=>store.getAll()),
+    put:backup=>run('readwrite',store=>store.put(backup)),
+    remove:key=>run('readwrite',store=>store.delete(key)),
+  };
+}
+let migrationRecovery;
+async function recoverFamilyCache(backup){
+  const {oldKey,newKey,raw,journals}=backup;
+  const marker='bazar-cache-migration:'+newKey;
+  // A new cache without a marker already completed all writes before interruption.
+  if(native.get.call(localStorage,newKey)&&!native.get.call(localStorage,marker)){
+    await migrationRecovery.remove(oldKey).catch(()=>{});
+    return newKey;
+  }
+  const current=native.get.call(localStorage,oldKey);
+  if(current!==null&&current!==raw)return oldKey;
+  try{
+    native.remove.call(localStorage,oldKey);
+    native.set.call(localStorage,marker,oldKey);
+    store.setItem(newKey,decodeCache(raw));
+    for(const [prefix,value] of journals){
+      if(value!==null)native.set.call(localStorage,prefix+newKey,value);
+    }
+    native.remove.call(localStorage,marker);
+  }catch{
+    for(const key of [newKey,...journals.map(([prefix])=>prefix+newKey),marker]){
+      try{native.remove.call(localStorage,key);}catch{}
+    }
+    try{native.set.call(localStorage,oldKey,raw);}catch{
+      throw Error('La copie locale est conservée dans la sauvegarde de migration. Réessaie la connexion.');
+    }
+    return oldKey;
+  }
+  for(const [prefix] of journals){
+    try{native.remove.call(localStorage,prefix+oldKey);}catch{}
+  }
+  await migrationRecovery.remove(oldKey).catch(()=>{});
+  return newKey;
+}
 async function migrateFamilyCache(oldKey,newPrefix){
   const original=store.getItem(oldKey);
   if(!original)return oldKey;
@@ -114,11 +172,19 @@ async function migrateFamilyCache(oldKey,newPrefix){
       if(value!==null)native.set.call(localStorage,prefix+newKey,value);
     }
     native.remove.call(localStorage,marker);
-  }catch{
+  }catch(error){
     for(const key of [newKey,...journals.map(prefix=>prefix+newKey),marker]){
       try{native.remove.call(localStorage,key);}catch{}
     }
-    return oldKey;
+    if(error.name!=='QuotaExceededError'||typeof indexedDB==='undefined')return oldKey;
+    const raw=native.get.call(localStorage,oldKey);
+    if(raw===null)return oldKey;
+    const backup={oldKey,newKey,raw,journals:journals.map(prefix=>[prefix,native.get.call(localStorage,prefix+oldKey)])};
+    try{
+      migrationRecovery??=migrationBackups();
+      await migrationRecovery.put(backup);
+    }catch{return oldKey;}
+    return recoverFamilyCache(backup);
   }
   for(const key of [oldKey,...journals.map(prefix=>prefix+oldKey)]){
     try{native.remove.call(localStorage,key);}catch{}
@@ -136,6 +202,17 @@ function reserveCache(name){
 async function acquireCache(household){
   if(!navigator.locks)throw Error('Ce navigateur ne fournit pas le verrouillage nécessaire aux onglets. Utiliser une version récente de Firefox.');
   const compact='bazar-cloud-cache-v2:'+household+':',legacy='bazar-cloud-cache:'+household+':';
+  if(typeof indexedDB!=='undefined'){
+    let backups=[];
+    try{migrationRecovery??=migrationBackups();backups=await migrationRecovery.list();}catch{}
+    for(const backup of backups){
+      if(!backup.oldKey.startsWith(legacy)||!backup.newKey.startsWith(compact))continue;
+      if(!await reserveCache(backup.oldKey)||!await reserveCache(backup.newKey))continue;
+      const selected=await recoverFamilyCache(backup);
+      sessionStorage.setItem(compact+'tab',selected);
+      return selected;
+    }
+  }
   const keys=Object.keys(localStorage),journal='bazar-course-selection:';
   const candidates=[compact,legacy].flatMap(prefix=>[
     ...keys.filter(k=>k.startsWith(prefix)),
