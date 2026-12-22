@@ -4,6 +4,10 @@ function receipt(d,wk,item){return d.shoppingStockReceipts?.[wk]?.[item.identity
 function manualSource(identity){
  try{const source=JSON.parse(identity)[0];return typeof source==='string'&&source.startsWith('manual:')?source:null;}catch{return null;}
 }
+function orderKey(item){
+ const source=item.manual&&manualSource(item.identity);
+ return source&&/^manual:(?:one-off-|automatic-restock:)/.test(source)?source.slice(7):null;
+}
 function habitualSource(d,identity){
  try{
   const [kind,id,,dimension]=JSON.parse(identity);
@@ -17,6 +21,13 @@ function settled(d,wk,item,currentWeek){
  const complete=r=>r?.finalized===true||Boolean(currentWeek&&wk<currentWeek&&r?.applied&&r.stockId);
  if(complete(direct))return true;
  const source=item.manual?manualSource(item.identity):null,habitual=habitualSource(d,item.identity);
+ // Each one-off purchase and automatic Restock cycle has a permanent order key.
+ // A stale device can move that order to a different week without changing its key.
+ const order=orderKey(item);
+ if(order&&d.shoppingOrderCheckouts?.[order])return true;
+ if(order&&Object.entries(d.shoppingStockReceipts||{}).some(([week,receipts])=>
+  week!==wk&&Object.entries(receipts).some(([id,r])=>manualSource(id)===source&&
+   (r?.finalized===true||Boolean(r?.applied&&r.stockId)))))return true;
  return Object.entries(year).some(([id,r])=>{
   if(!complete(r))return false;
   if((source&&manualSource(id)===source)||r.coordinatedIds?.includes(item.identity))return true;
@@ -125,6 +136,12 @@ function validate(d,wk,items,choices){
  for(const plan of plans){
   const {item,prior,table,unit,quantity,current,product}=plan;
   d.shoppingStockReceipts??={};d.shoppingStockReceipts[wk]??={};
+  const order=orderKey(item);
+  if(order){
+   // A concurrent checkout of this order must touch the same shared cell.
+   d.shoppingOrderCheckouts??={};
+   d.shoppingOrderCheckouts[order]=JSON.stringify([wk,item.identity]);
+  }
   if(prior?.applied){prior.finalized=true;close(d,wk,item);continue;}
   let row=plan.row;
   if(!row){

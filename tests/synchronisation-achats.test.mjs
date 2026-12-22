@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {CloudEngine} from '../cloud/engine.mjs';
+import {flatten,inflate} from '../cloud/records.mjs';
+import {mergeRemote} from '../cloud/synchronised-purchases.mjs';
+const require=createRequire(import.meta.url);
+const checkout=require('../courses-checkout-model.js');
+const old='2026-12-07',moved='2026-12-21';
+const order=key=>({key,text:'Achat',shoppingWeek:old,...(key.startsWith('one-off-')?{oneOff:true}:{automaticRestock:{catalogId:'p',cycle:1}})});
+const identity=(key,store='Lidl')=>JSON.stringify(['manual:'+key,store,'Achats']);
+const paid={applied:true,finalized:true,quantity:2,unit:'paquet',stockId:'stock'};
+const rows=(data,revision)=>[...flatten(data)].map(([key,payload])=>({path:JSON.parse(key),payload,revision,deleted:false}));
+const storage=()=>({getItem:()=>null,setItem(){}});
+
+test('un appareil en retard abandonne les reports déjà achetés et transmet ses autres modifications',async()=>{
+ const ids=['one-off-1','automatic-restock:p:1'];
+ const older={manualShopping:[...ids.map(order),order('one-off-unpaid')],
+  automaticRestock:{p:{week:old,key:ids[1],cycle:1}},shoppingStockReceipts:{[old]:Object.fromEntries(ids.map(key=>[identity(key),{applied:false}]))},
+  inventory:{items:[{id:'stock',quantity:1}]},plans:{}};
+ const local=structuredClone(older),shared=structuredClone(older);
+ local.manualShopping=local.manualShopping.map(row=>({...row,shoppingWeek:moved}));
+ local.automaticRestock.p.week=moved;
+ local.shoppingStockReceipts={[old]:{},[moved]:Object.fromEntries(ids.map(key=>[identity(key),{applied:false}]))};
+ local.shoppingQuantities={[moved]:{[identity(ids[0])]:{quantity:2},[identity('one-off-unpaid')]:{quantity:3}}};
+ local.shoppingCaddie={[moved]:{[identity(ids[1])]:true,[identity('one-off-unpaid')]:true}};
+ local.plans['2026-12-23']={midi:{recipeId:'recette'}};
+ shared.shoppingStockReceipts[old]=Object.fromEntries(ids.map(key=>[identity(key),paid]));
+ shared.inventory.items[0].quantity=5;
+ shared.plans['2026-12-24']={soir:{recipeId:'autre-recette'}};
+ let sharedRows=rows(shared,2),commits=0;
+ const remote={read:async()=>structuredClone(sharedRows),async commit(attempt){
+  commits++;
+  const records=attempt.changes.map(c=>({path:c.path,value:c.value,deleted:c.deleted,revision:3}));
+  const next=new Map(sharedRows.map(r=>[JSON.stringify(r.path),r]));
+  for(const r of records)next.set(JSON.stringify(r.path),{...r,payload:r.value});
+  sharedRows=[...next.values()];
+  return {accepted:true,records};
+ }};
+ const phone=new CloudEngine({storage:storage(),storageKey:'phone',remote});
+ phone.initialize(rows(older,1));
+ phone.edit(phone.view(),local);
+ await phone.flush();
+ assert.equal(phone.state.conflicts.length,0);
+ const pc=new CloudEngine({storage:storage(),storageKey:'pc',remote});
+ pc.initialize(rows(older,1));
+ await pc.flush();
+ assert.deepEqual(phone.view(),pc.view());
+ assert.deepEqual(Object.keys(pc.view().plans).sort(),['2026-12-23','2026-12-24']);
+ assert.equal(pc.view().inventory.items[0].quantity,5);
+ assert.equal(pc.view().automaticRestock.p.week,old);
+ assert.equal(pc.view().manualShopping.find(row=>row.key==='one-off-unpaid').shoppingWeek,moved);
+ assert.equal(pc.view().shoppingCaddie[moved][identity('one-off-unpaid')],true);
+ assert.equal(pc.view().shoppingCaddie[moved][identity(ids[1])],undefined);
+ assert.equal(pc.view().shoppingQuantities[moved][identity('one-off-unpaid')].quantity,3);
+ assert.deepEqual(pc.view().shoppingStockReceipts[old],shared.shoppingStockReceipts[old]);
+ assert.equal(commits,1);
+});
+
+test('un report déjà publié ne peut être racheté, même après changement de magasin ou de semaine',()=>{
+ const keys=['one-off-1','automatic-restock:p:1'];
+ const data={inventory:{items:[{id:'stock',quantity:5}]},shoppingStockReceipts:{[old]:Object.fromEntries(keys.map(key=>[identity(key),paid]))}};
+ const items=keys.map(key=>({key,manual:true,identity:identity(key,'Intermarché')}));
+ const fresh={key:'automatic-restock:p:2',manual:true,identity:identity('automatic-restock:p:2')};
+ data.shoppingCaddie={[moved]:Object.fromEntries(items.map(item=>[item.identity,true]))};
+ assert.deepEqual(checkout.listed(data,moved,[...items,fresh]),[fresh]);
+ assert.equal(checkout.validate(data,moved,items,{}),0);
+ assert.equal(data.inventory.items[0].quantity,5);
+});
+
+test('deux validations concurrentes du même achat restent protégées même entre des semaines différentes',()=>{
+ const key='one-off-1',item=order(key),base={manualShopping:[item],shoppingStockReceipts:{}};
+ const local={...base,manualShopping:[{...item,shoppingWeek:moved}],shoppingStockReceipts:{[moved]:{[identity(key)]:paid}}};
+ const remote={...base,shoppingStockReceipts:{[old]:{[identity(key)]:paid}}};
+ const merged=mergeRemote(flatten(base),flatten(local),flatten(remote));
+ assert.ok(merged.conflicts.length);
+ assert.deepEqual(inflate(merged.cells),remote);
+});

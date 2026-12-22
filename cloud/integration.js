@@ -100,7 +100,7 @@
       const checkoutConflict=cloud.engine.checkoutConflict();
       $('#cloudKeep').disabled=structural||checkoutConflict;$('#cloudKeep').title=checkoutConflict?'Un achat ou son stock a changé sur un autre appareil. Reprendre les données partagées.':structural?'Un élément a été supprimé ou réorganisé ailleurs : conserver une copie avant de reprendre.':'';
       $('#cloudKeep').onclick=()=>{cloud.engine.resolve('local');$('#dialog').close();cloud.sync();};
-      $('#cloudRemote').onclick=()=>{exportLocal();cloud.engine.resolve('remote');$('#dialog').close();cloud.sync();};
+      $('#cloudRemote').disabled=cloud.engine.state.conflicts.some(c=>c.reason==='duplicate-purchase');$('#cloudRemote').onclick=()=>{exportLocal();cloud.engine.resolve('remote');$('#dialog').close();cloud.sync();};
       $('#cloudCompare').onclick=exportComparison;
       $('#cloudLater').onclick=()=>{cloud.conflictMuted=true;$('#dialog').close();};return;
     }

@@ -1,4 +1,5 @@
 import {flatten,inflate,merge,changes,equal,LOCAL_KEYS} from './records.mjs?v=synchronisation-comparaison-1';
+import {mergeRemote} from "./synchronised-purchases.mjs";
 const clone=v=>structuredClone(v), key=p=>JSON.stringify(p);
 const cells=rows=>new Map(rows.filter(r=>!r.deleted).map(r=>[key(r.path),clone(r.payload)]));
 const array=map=>[...map];
@@ -134,7 +135,7 @@ export class CloudEngine {
     if(this.state.attempt)return; // Resolve a possibly committed request first.
     if(equal(this.state.rows,rows)&&!this.state.conflicts.length)return;
     const next=clone(this.state),base=cells(next.rows),incoming=cells(rows);
-    const result=merge(base,map(next.want),incoming);
+    const result=mergeRemote(base,map(next.want),incoming);
     // Preserve existing or locally detected conflicts until both versions have
     // been compared. A new conflict from a remote rebase can clear on convergence.
     if(next.conflicts.length&&next.conflictOrigin!=='remote'){
@@ -144,6 +145,7 @@ export class CloudEngine {
       if(equal(next.incoming,rows)&&equal(next.conflicts,result.conflicts))return;
       next.conflicts=result.conflicts;next.conflictOrigin='remote';next.incoming=clone(rows);next.conflictBase=array(base);
     }else{
+      if(result.recovered)next.drafts.push({time:new Date().toISOString(),data:this.view(),reason:"reconciled-purchases"});
       next.rows=clone(rows);next.want=array(result.cells);next.incoming=null;next.conflicts=[];
       delete next.conflictBase;delete next.conflictOrigin;
     }
@@ -174,6 +176,7 @@ export class CloudEngine {
   resolve(choice){
     const next=clone(this.state);
     if(!next.incoming||!next.conflicts.length)return;
+    if(next.conflicts.some(c=>c.reason==='duplicate-purchase'))throw Error("Deux validations du même achat : les données partagées et la copie locale sont conservées.");
     if(choice==='local'&&this.checkoutConflict())throw Error('Un achat ou son stock a changé ailleurs. Reprends les données partagées avant de valider à nouveau.');
     if(choice==='local'&&next.conflicts.some(c=>c.reason==='structure-changed'))throw Error('Conflit de structure : exporter votre version avant de reprendre la version partagée.');
     const base=map(next.conflictBase||array(cells(next.rows))),ours=map(next.want),result=cells(next.incoming);
