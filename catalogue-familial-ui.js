@@ -1,9 +1,9 @@
 /* The existing catalogue dialog remains the entry point. */
 (function(){
 'use strict';
-window.catalogueProductInput=function(input,{query=()=>input.value,search=value=>model.suggestions(data,value),choose=product=>{input.value=product.name;}}={}){
+window.catalogueProductInput=function(input,{inline=false,query=()=>input.value,search=value=>model.suggestions(data,value),choose=product=>{input.value=product.name;}}={}){
  const list=document.createElement('div');
- list.className='catalogue-suggestions';list.id='catalogue-suggestions-'+input.id+'-'+crypto.randomUUID();
+ list.className=inline?'catalogue-suggestions catalogue-suggestions-inline':'catalogue-suggestions';list.id='catalogue-suggestions-'+input.id+'-'+crypto.randomUUID();
  list.hidden=true;list.setAttribute('role','listbox');
  input.after(list);input.autocomplete='off';
  if(input.tagName==='INPUT')input.setAttribute('role','combobox');
@@ -18,7 +18,7 @@ window.catalogueProductInput=function(input,{query=()=>input.value,search=value=
   close();choose(product);selected={id:product.id,value:input.value};
  }
  function position(){
-  if(list.hidden)return;
+  if(inline||list.hidden)return;
   const rect=input.getBoundingClientRect(),viewport=window.visualViewport;
   const bottom=viewport?viewport.offsetTop+viewport.height:window.innerHeight;
   const below=bottom-rect.bottom,above=rect.top-(viewport?.offsetTop||0),up=below<160&&above>below;
@@ -49,6 +49,7 @@ window.catalogueProductInput=function(input,{query=()=>input.value,search=value=
   if(event.isComposing||list.hidden)return;
   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();return;}
   if(event.key==='Enter'&&highlight>=0){event.preventDefault();pick(highlight);return;}
+  if(inline&&event.key==='Enter'){close();return;}
   if(!['ArrowDown','ArrowUp'].includes(event.key))return;
   event.preventDefault();
   highlight=highlight<0?(event.key==='ArrowDown'?0:items.length-1):(highlight+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;
@@ -72,7 +73,7 @@ window.catalogueIngredientInput=function(input){
   const at=line.lastIndexOf(name);
   return at<0?{name:''}:{name,start:start+at,end:start+at+name.length,lineStart:start,lineEnd};
  }
- catalogueProductInput(input,{query:()=>ingredient().name,choose:product=>{
+ catalogueProductInput(input,{inline:true,query:()=>ingredient().name,choose:product=>{
   const {name,start,end,lineStart,lineEnd}=ingredient();if(!name)return;
   input.setRangeText(product.name,start,end,'end');
   choices.set(input.value.slice(lineStart,lineEnd+product.name.length-(end-start)).trim(),product.id);
