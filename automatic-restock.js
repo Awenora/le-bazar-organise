@@ -28,8 +28,9 @@
  let reconciling=false;const issues=new Map();
  function reportIssue(p,info){if(info.incompatible||info.blocked){const card=familyShop.officialReference(data,p.id);issues.set(p.id,{name:card?.name||p.name,courseNote:info.reason,catalogId:card?.id});}}
  model.review=()=>[...issues.values()];
+ const waitingForSharedData=()=>{const cloud=window.BazarCloud;return cloud&&(!cloud.maintenanceReady||cloud.engine.state.conflicts.length);};
  function reconcile(wk){
-  if(reconciling||visualEditSession)return false;
+  if(reconciling||visualEditSession||waitingForSharedData())return false;
   reconciling=true;issues.clear();
   const items=new Map();
   const invalidate=()=>{items.clear();window.invalidateCourseReadCache?.();};
@@ -49,7 +50,7 @@
  function markChecked(wk){checkedData=data;checkedWeek=wk;}
  const beforeSave=save;
  save=function(){
-  if(reconciling||visualEditSession)return beforeSave();
+  if(reconciling||visualEditSession||waitingForSharedData())return beforeSave();
   const wk=currentWeek();
   invalidate();
   reconcile(wk);
@@ -61,7 +62,7 @@
  render=function(){
   // Data edits go through save; the cloud bridge invalidates after applying remote data.
   const wk=currentWeek();
-  if(!reconciling&&!visualEditSession&&(checkedData!==data||checkedWeek!==wk)){
+  if(!reconciling&&!visualEditSession&&!waitingForSharedData()&&(checkedData!==data||checkedWeek!==wk)){
    const changed=reconcile(wk);
    if(!changed||beforeSave())markChecked(wk);
   }

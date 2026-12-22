@@ -383,7 +383,7 @@ try{
     },350);
   }
   const bridge=window.BazarCloud={engine,client,backend,household:household.id,patch,
-    initialData:uiSnapshot,booting:mobile,view:()=>engine.view(),uiSnapshot:()=>structuredClone(uiSnapshot),
+    initialData:uiSnapshot,booting:mobile,maintenanceReady:false,remoteReady:false,view:()=>engine.view(),uiSnapshot:()=>structuredClone(uiSnapshot),
     applied:value=>{uiSnapshot=structuredClone(value);},
     hasCourseSelection:()=>Object.keys(courseJournal).length>0,
     hasUnsavedView:()=>localWriteFailed&&bridge.dataReference&&!equal(bridge.dataReference,uiSnapshot),
@@ -477,7 +477,9 @@ try{
         }
         if(images.length||!bridge.mediaRefresh||Date.now()-bridge.mediaRefresh>30000){await media.initialize();bridge.mediaRefresh=Date.now();}
         scannedMedia=snapshot;
-        await engine.flush();bridge.status=engine.state.conflicts.length?'conflict':engine.pending().length?'pending':'synced';
+        await engine.flush();
+        bridge.remoteReady=true;
+        bridge.status=engine.state.conflicts.length?'conflict':engine.pending().length?'pending':'synced';
       }catch(e){
         bridge.status='pending';bridge.lastError=e.message;
         if(e.name==='QuotaExceededError')storageRetryAt=Date.now()+30000;

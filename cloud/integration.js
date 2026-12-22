@@ -105,17 +105,23 @@
       $('#cloudLater').onclick=()=>{cloud.conflictMuted=true;$('#dialog').close();};return;
     }
     const state=cloud.engine.state;
-    if(state===appliedState)return;
+    const startMaintenance=cloud.remoteReady&&!cloud.maintenanceReady;
+    if(state===appliedState&&!startMaintenance)return;
     if(performance.now()-lastViewScroll<300){
       clearTimeout(viewRefreshTimer);
       viewRefreshTimer=setTimeout(()=>cloud.tryApply(),320);
       return;
     }
     const next=cloud.engine.view();
-    if(same(data,next)||cloud.sameData(data,next)){appliedState=state;return;}
+    if(same(data,next)||cloud.sameData(data,next)){
+      appliedState=state;
+      if(startMaintenance){cloud.maintenanceReady=true;render();}
+      return;
+    }
     cloud.patch(data,next);cloud.applied(data);
     window.BazarAutomaticRestock?.invalidate?.();
     if(typeof budgetEmpty!=='undefined')budgetEmpty=null;
+    if(startMaintenance)cloud.maintenanceReady=true;
     render();
     appliedState=state;
 

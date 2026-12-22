@@ -9,7 +9,8 @@ function weeklyAwardLive(date){
 function weeklyAwardResult(date){const key=datekey(weeklyAwardMonday(date));return data.weeklyRecipeAwards?.[key]||weeklyAwardLive(date);}
 let weeklyAwardRetryAfter=0;
 function archiveFinishedWeeklyAwards(){
- if(visualEditSession||Date.now()<weeklyAwardRetryAfter)return;
+ const cloud=window.BazarCloud;
+ if(visualEditSession||(cloud&&(!cloud.maintenanceReady||cloud.engine.state.conflicts.length))||Date.now()<weeklyAwardRetryAfter)return;
  const current=datekey(weeklyAwardMonday(new Date())),keys=[...new Set(Object.keys(data.plans||{}).filter(k=>/^\d{4}-\d{2}-\d{2}$/.test(k)).map(k=>datekey(weeklyAwardMonday(new Date(k+'T12:00:00')))))].filter(k=>k<current&&!data.weeklyRecipeAwards?.[k]);
  const added=keys.map(k=>weeklyAwardLive(new Date(k+'T12:00:00')));if(!added.length)return;
  const before=data.weeklyRecipeAwards?structuredClone(data.weeklyRecipeAwards):null;data.weeklyRecipeAwards??={};for(const r of added)data.weeklyRecipeAwards[r.start]=r;

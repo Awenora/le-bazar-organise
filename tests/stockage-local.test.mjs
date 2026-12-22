@@ -159,3 +159,24 @@ test('une tentative ne part pas vers Supabase tant que la sauvegarde de secours 
   assert.equal(sends,0);
   assert.ok(engine.state.attempt);
 });
+
+test('le Restock attend les données partagées avant de modifier les courses',()=>{
+  const source=readFileSync(new URL('../automatic-restock.js',import.meta.url),'utf8');
+  const guarded=source.slice(source.indexOf(' const waitingForSharedData='),source.indexOf(' // The origin'));
+  let reconciliations=0,saves=0;
+  const cloud={maintenanceReady:false,engine:{state:{conflicts:[]}}};
+  const ctx=vm.createContext({window:{BazarCloud:cloud},model:{reconcile:()=>{reconciliations++;return true;}},
+    data:{},visualEditSession:null,reconciling:false,issues:new Map(),currentWeek:()=> '2026-12-21',
+    familyShop:{withProductReadCache:read=>read()},familyProduct:()=>{},reportIssue:()=>{},
+    render:()=>{},save:()=>{saves++;return true;}});
+  vm.runInContext(guarded+'\n render();save();',ctx);
+  assert.equal(reconciliations,0);
+  assert.equal(saves,1); // An explicit edit can still be saved offline.
+  cloud.maintenanceReady=true;
+  vm.runInContext('render()',ctx);
+  assert.equal(reconciliations,1);
+  assert.equal(saves,2);
+  cloud.engine.state.conflicts.push({key:'receipt'});
+  vm.runInContext('model.invalidate();render();',ctx);
+  assert.equal(reconciliations,1);
+});
