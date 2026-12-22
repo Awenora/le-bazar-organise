@@ -42,6 +42,7 @@ html.bazar-dark .catalogue-paper,html.bazar-dark #bazar-catalogue th{background:
 
 .catalogue-suggestions{position:fixed;z-index:30;overflow:auto;overscroll-behavior:contain;
  background:var(--cream,#fff4df);color:var(--ink);border:1px solid var(--line,#bc9c78);border-radius:8px;box-shadow:0 4px 12px #0002}
+.catalogue-suggestions[hidden]{display:none}
 .catalogue-suggestions [role=option]{padding:7px 10px;cursor:pointer;line-height:1.3}
 .catalogue-suggestions [role=option]:hover,.catalogue-suggestions [aria-selected=true]{background:var(--accent-soft,#dfba8c55)}
 .catalogue-suggestions small{display:block;color:var(--muted);font-size:.82em}
