@@ -91,7 +91,10 @@ const activationFields={
  stock:new Set(['name','legacyStockName','catalogId','commercialCatalogId','stockCountReview'])
 };
 function planActivation(data,source){
- if(source?.kind!=='bazar-commercial-activation'||source.version!==1||!Array.isArray(source.records)||source.records.length>2000)throw Error('Dossier d’activation non reconnu.');
+ const stockRelease=source?.version===2;
+ if(source?.kind!=='bazar-commercial-activation'||!stockRelease&&source.version!==1||
+    !Array.isArray(source.records)||source.records.length>2000||
+    stockRelease&&(!Array.isArray(source.additions)||source.additions.length>500))throw Error('Dossier d’activation non reconnu.');
  const inventory={catalogue:new Map((data.shoppingCatalog||[]).map(row=>[row.id,row])),stock:new Map((data.inventory?.items||[]).map(row=>[row.id,row]))};
  const equal=(a,b)=>JSON.stringify(a,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(key=>[key,v[key]])):v)===
   JSON.stringify(b,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(key=>[key,v[key]])):v);
@@ -103,14 +106,56 @@ function planActivation(data,source){
   if(!row){conflicts.push(entry.id);continue;}
   for(const field of entry.fields){
    const key=entry.group+':'+entry.id+':'+field.key;
-   if(!fields.has(field.key)||seen.has(key))throw Error('Champ d’activation inattendu.');
+   const releaseField=stockRelease&&(entry.group==='stock'?['tableId','locationId'].includes(field.key):field.key==='active'&&field.after===true);
+   if((!fields.has(field.key)&&!releaseField)||seen.has(key))throw Error('Champ d’activation inattendu.');
    seen.add(key);
    if(equal(row[field.key],field.after))continue;
    if(!equal(row[field.key],field.before)){conflicts.push(row.name);continue;}
    edits.push({group:entry.group,row,key:field.key,after:field.after});
   }
  }
- return {edits,conflicts:[...new Set(conflicts)]};
+ const additions=[];
+ if(stockRelease){
+  const cards=new Map((data.shoppingCatalog||[]).map(card=>[card.id,structuredClone(card)]));
+  const places=new Map((data.familyShopping?.stockRooms?.tables||[]).filter(table=>!table.deletedAt).map(table=>[table.id,table.locationId]));
+  const stockEdits=new Map();
+  for(const edit of edits){
+   const {row,key,after}=edit;
+   if(edit.group==='catalogue'){
+    const card=cards.get(row.id);
+    if(after===undefined)delete card[key];else card[key]=after;
+   }else{
+    if(!stockEdits.has(row.id))stockEdits.set(row.id,{row:{...row},fields:new Set()});
+    const pending=stockEdits.get(row.id);
+    pending.row[key]=after;pending.fields.add(key);
+   }
+  }
+  const supplied=new Set();
+  for(const card of source.additions){
+   if(typeof card?.id!=='string'||!card.id||supplied.has(card.id)||!selectable(card)||!text(card.name)||
+      Object.keys(card).some(key=>key!=='id'&&key!=='active'&&!activationFields.catalogue.has(key)))throw Error('Nouvelle fiche d’activation invalide.');
+   supplied.add(card.id);
+   if(cards.has(card.id)){
+    if(!equal(cards.get(card.id),card))conflicts.push(card.name);
+    continue;
+   }
+   cards.set(card.id,card);
+   additions.push(card);
+  }
+  const official=[...cards.values()].filter(selectable);
+  for(const card of additions){
+   if(official.some(other=>other.id!==card.id&&names(other).includes(key(card.name))))conflicts.push(card.name);
+  }
+  const changedCards=new Set([...additions.map(card=>card.id),...edits.filter(edit=>edit.group==='catalogue').map(edit=>edit.row.id)]);
+  for(const card of official){
+   if(changedCards.has(card.id))try{validateProduct(official,card);}catch{conflicts.push(card.name);}
+  }
+  for(const {row,fields} of stockEdits.values()){
+   if(fields.has('catalogId')&&!selectable(cards.get(row.catalogId)))conflicts.push(row.name);
+   if((fields.has('tableId')||fields.has('locationId'))&&(!places.has(row.tableId)||places.get(row.tableId)!==row.locationId))conflicts.push(row.name);
+  }
+ }
+ return {edits,additions,conflicts:[...new Set(conflicts)]};
 }
 function applyActivation(data,source){
  const plan=planActivation(data,source);
@@ -118,7 +163,8 @@ function applyActivation(data,source){
  for(const {row,key,after} of plan.edits){
   if(after===undefined)delete row[key];else row[key]=structuredClone(after);
  }
- return plan.edits.length;
+ if(plan.additions.length)(data.shoppingCatalog??=[]).push(...plan.additions.map(card=>structuredClone(card)));
+ return plan.edits.length+plan.additions.length;
 }
 function sameStockPackage(row,product,format){
  const p=product&&commercialFields(product),recorded=stockMeasures(row);

@@ -123,7 +123,6 @@ function edit(id){
      unit:c?.unit||window.BazarCommercialCourses.purchaseUnit(window.BazarCommercialCourses.describe(card))});
    }
    model.saveCard(data,card,p);
-   window.BazarCatalogueReconciliation?.applyHistorical(data);
   },false)){
    if(!p)Object.assign(state,{search:card.name,store:card.store,aisle:'',place:''});
    finish();
@@ -165,9 +164,9 @@ function previewActivation(source){
  const plan=model.planActivation(data,source);
  const products=new Set(plan.edits.filter(edit=>edit.group==='catalogue').map(edit=>edit.row.id));
  const stock=new Set(plan.edits.filter(edit=>edit.group==='stock').map(edit=>edit.row.id));
- familyModal(heading('Activer le catalogue et ses liaisons',close)+'<p>'+products.size+' fiches catalogue et '+stock.size+' lignes de Stock à mettre à jour. Les comptages et rangements sont conservés.</p>'+
+ familyModal(heading('Activer le catalogue et ses liaisons',close)+'<p>'+plan.additions.length+' nouvelles fiches, '+products.size+' fiches catalogue et '+stock.size+' lignes de Stock à mettre à jour. Les quantités sont conservées.</p>'+
   (plan.conflicts.length?'<p>'+esc(plan.conflicts.join(', '))+' ont changé depuis la préparation.</p>':'')+
-  '<button type="button" id="catalogue-apply-activation" '+(plan.conflicts.length||!plan.edits.length?'disabled':'')+'>Appliquer les liaisons validées</button>');
+  '<button type="button" id="catalogue-apply-activation" '+(plan.conflicts.length||!(plan.edits.length+plan.additions.length)?'disabled':'')+'>Appliquer les liaisons validées</button>');
  $('#catalogue-apply-activation').onclick=()=>{
   if(window.BazarCloud?.engine.state.conflicts.length){toast('Vérifie la synchronisation familiale avant de continuer.');return;}
   if(familyCommit(()=>{model.applyActivation(data,source);familyShop.invalidateProductReadCache();},false)){

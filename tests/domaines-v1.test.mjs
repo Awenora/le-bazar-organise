@@ -1115,3 +1115,24 @@ test('la référence commerciale identifie un ancien libellé et un format incer
  assert.equal(d.inventory.items[0].quantity,0);
  assert.equal(d.inventory.items[1].quantity,2);
 });
+
+test('l’activation Stock vérifie les doublons et préserve le comptage saisi depuis la préparation',()=>{
+ const d=base();
+ d.inventory.items[0].name='Bocal de céleri';
+ d.inventory.items[0].quantity=5;
+ const product={id:'celeri',name:'Bocal de céleri',catalogueOrigin:'manuel',catalogueSection:'commercial',catalogueReference:true,active:true};
+ const change={kind:'bazar-commercial-activation',version:2,additions:[product],records:[
+  {group:'stock',id:stockRow.id,fields:[{key:'catalogId',after:product.id}]}
+ ]};
+ const competing={...official,id:'other',name:'Céleri au naturel',aliases:'Bocal de céleri',purchaseFormat:'300 g'};
+ d.shoppingCatalog=[competing];
+ const baseline=structuredClone(d);
+ assert.throws(()=>catalogue.applyActivation(d,change),/Actualise le rapprochement/);
+ assert.deepEqual(d,baseline);
+ d.shoppingCatalog=[];
+ assert.equal(catalogue.applyActivation(d,change),2);
+ assert.equal(d.inventory.items[0].quantity,5);
+ assert.equal(d.inventory.items[0].catalogId,product.id);
+ assert.equal(catalogue.applyActivation(d,change),0);
+ assert.throws(()=>catalogue.applyActivation(d,{...change,records:[{group:'stock',id:stockRow.id,fields:[{key:'quantity',before:5,after:9}]}]}),/Champ d’activation inattendu/);
+});
