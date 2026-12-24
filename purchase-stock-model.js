@@ -32,6 +32,15 @@ function unitOf(row,product){
   (row.quantity===0||sameName||!format&&row.commercialCatalogId===product.id))return catalogue.stockUnit(product);
  return '';
 }
+function countDetails(row,product){
+ const catalogue=root.BazarCatalogueFamille;
+ const quantity=Number.isFinite(row.quantity)&&row.quantity>=0?row.quantity:null;
+ const unit=unitOf(row,product),officialUnit=catalogue.stockUnit(product);
+ const incompatible=quantity>0&&Boolean(row.stockCountReview||catalogue.conflictingStockMeasurement(row));
+ const samePackage=!officialUnit||catalogue.sameStockPackage(row,product);
+ const usesCatalogue=!!officialUnit&&samePackage&&root.BazarCommercialCourses.unitKey(unit)===root.BazarCommercialCourses.unitKey(officialUnit);
+ return {quantity,unit,officialUnit,incompatible,usesCatalogue,confirmed:quantity!==null&&(quantity===0||Boolean(unit)&&!incompatible)};
+}
 function isRestock(item){return !!(item.automaticRestock||item.restockPresentation);}
 const produce=value=>root.BazarCommercialCourses?.freshIngredient(ingredient(value));
 function ingredient(value){return norm(value).replace(/\s+[–—-]\s+(?:lidl|intermarche|carrefour)$/,'').replace(/[’‘]/g,"'").replace(/œ/g,'oe').replace(/[()]/g,' ').replace(/\b(?:frais|fraiches?|bio|emincee?s?|pelee?s?|coupee?s?)\b/g,'').replace(/\s+/g,' ').trim();}
@@ -132,13 +141,12 @@ function apply(data,items,week,tools){
     const {row,left}=record;
     if(left===0)continue;
     if(left===null){uncertain=true;stockNotes.push('Renseigne la quantité en stock pour '+row.name+'.');continue;}
-    const stockProduct=record.commercial,stockUnit=unitOf(row,stockProduct);
-    const conflicting=root.BazarCatalogueFamille.conflictingStockMeasurement(row);
-    const capacity=row.stockCountReview||conflicting?null:organisation.convert(1,stockUnit,item.unit,stockProduct,row,tools,estimate('stock',estimateNotes));
+    const stockProduct=record.commercial,count=countDetails(row,stockProduct),stockUnit=count.unit;
+    const capacity=count.confirmed?organisation.convert(1,stockUnit,item.unit,stockProduct,row,tools,estimate('stock',estimateNotes)):null;
     if(!Number.isFinite(capacity)||capacity<=0){
      uncertain=true;
      const recorded=unitLabel(left,stockUnit)+' en stock pour '+row.name;
-     const instructions=typeof row.stockCountReview==='string'&&row.stockCountReview|| (row.stockCountReview||conflicting?'Confirme le conditionnement réellement compté dans le Stock.':
+     const instructions=typeof row.stockCountReview==='string'&&row.stockCountReview|| (count.incompatible?'Confirme le conditionnement réellement compté dans le Stock.':
       !stockUnit?'Renseigne l’unité de comptage dans le Stock.':
       'Il manque l’équivalence entre « '+stockUnit+' » et « '+item.unit+' ». Confirme la mesure du conditionnement ou vérifie le comptage.');
      stockNotes.push(recorded+' : '+instructions);
@@ -176,7 +184,7 @@ function apply(data,items,week,tools){
   const quantity=purchaseEstimate?buyQuantity(requestedPackages??1,buyIn,tools):buyQuantity(raw,unit,tools);
   const measured=Number.isFinite(item.required)?unitLabel(item.required,item.unit):'';
   const checked=!!data.shoppingCaddie?.[week]?.[item.identity];
-  const hasCountedStock=matches.some(({row,left,commercial})=>left>0&&!row.stockCountReview&&!!unitOf(row,commercial)&&!root.BazarCatalogueFamille.conflictingStockMeasurement(row));
+  const hasCountedStock=matches.some(({row,left,commercial})=>left>0&&countDetails(row,commercial).confirmed);
   const stockContextOnly=needed===null&&hasCountedStock;
   const reviewOnly=quantity===null&&!checked&&!purchaseNeedsInput;
   const currentStock=stockNotes.length?stockNotes:needed===null?matches.filter(record=>record.left>0).map(record=>unitLabel(record.left,unitOf(record.row,record.commercial))+' en stock pour '+record.row.name):[];
@@ -279,5 +287,5 @@ function apply(data,items,week,tools){
  }
  return output.filter(row=>!skip.has(row));
 }
-const api={norm,verified,catalogueCountUnit,unitOf,isRestock,apply};root.BazarPurchaseStock=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={norm,verified,catalogueCountUnit,unitOf,countDetails,isRestock,apply};root.BazarPurchaseStock=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

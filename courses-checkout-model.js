@@ -79,14 +79,14 @@ function matches(d,item){
  if(item.replacementTarget?.startsWith('stock:'))linked.add(item.replacementTarget.slice(6));
  return (d.inventory?.items||[]).filter(row=>{
   const reference=root.BazarFamilyShopping.officialStock(d,row);
-  const same=product?reference?.id===product.id:!reference&&(linked.has(row.id)||
+  const same=product?reference?.id===product.id:!reference&&(item.stockRowId?item.stockRowId===row.id:linked.has(row.id)||
    root.BazarStockRooms.key(row.name)===root.BazarStockRooms.key(item.name));
   return same&&compatiblePackage(row,product,item);
  });
 }
 function compatiblePackage(row,product,item){
  if(row.quantity===0)return true;
- if(row.quantity>0&&(row.stockCountReview||!root.BazarPurchaseStock.unitOf(row,product)))return false;
+ if(row.quantity>0&&!root.BazarPurchaseStock.countDetails(row,product).confirmed)return false;
  return root.BazarCatalogueFamille.sameStockPackage(row,product,item.purchaseDisplay?.format);
 }
 function defaults(d,item,row){

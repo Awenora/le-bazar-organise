@@ -1,6 +1,5 @@
 /* Family purchasing extends the existing catalogue, inventory, list and visual draft. */
 const familyShop=window.BazarFamilyShopping;
-let familyStockSearch='';
 function familyState(){return familyShop.ensure(data);}
 function familyCommit(fn,redraw=true){if(visualEditSession){toast('Termine la personnalisation avant de modifier les produits.');return false;}const before=structuredClone(data);try{fn();if(!save())throw Error('Enregistrement impossible.');if(redraw){if(page==='Courses')shopping();else if(page==='Réserves')reserves();}return true;}catch(error){for(const k of Object.keys(data))delete data[k];Object.assign(data,before);toast(error.message);return false;}}
 function familyClose(){document.querySelector('#dialog')?.close();}

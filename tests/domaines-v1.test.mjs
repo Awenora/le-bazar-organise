@@ -1042,3 +1042,40 @@ test('les achats ponctuels ouverts sont reportés sans réactiver les anciens ca
  assert.equal(archive.shoppingWeek,week);
  assert.equal(legacy.shoppingWeek,old);
 });
+
+test('la recherche du Stock conserve les lieux et comptages, avec le nom et les synonymes du Catalogue',()=>{
+ const d=base(),p={...official,id:'rice-new',name:'Riz long complet',aliases:'riz familial',purchaseUnit:'Paquet',purchaseFormat:'1 kg'};
+ d.shoppingCatalog=[p];
+ d.inventory.items=[
+  {...stockRow,id:'present',name:'Ancien libellé',catalogId:p.id,quantity:3,unit:'Paquet'},
+  {...stockRow,id:'zero',name:p.name,catalogId:p.id,quantity:0,unit:'Paquet'},
+  {...stockRow,id:'not-counted',name:p.name,catalogId:p.id,quantity:null,unit:'Paquet'}
+ ];
+ const options={cardOf:row=>family.officialStock(d,row),placeOf:row=>row.tableId};
+ const before=structuredClone(d);
+ const results=globalThis.BazarStockRooms.search(d,'riz fam',options);
+ assert.deepEqual(results.map(r=>[r.name,r.count.quantity,r.count.unit,r.place]),[
+  [p.name,3,'Paquet','table'],[p.name,0,'Paquet','table'],[p.name,null,'Paquet','table']
+ ]);
+ assert.ok(results[1].count.confirmed);
+ assert.ok(!results[2].count.confirmed);
+ assert.deepEqual(d,before);
+});
+
+test('un achat depuis un rangement reste lié à son comptage et utilise le Catalogue après rattachement',()=>{
+ const d=base(),p={...official,id:'tomato',name:'Sauce tomate',purchaseUnit:'Pot',purchaseFormat:'400 g'};
+ d.shoppingCatalog=[p];
+ const one={manual:true,oneOff:true,stockRowId:'free-target',name:'Sauce tomate'};
+ d.inventory.items=[
+  {...stockRow,id:'other',name:one.name,unit:'pot'},
+  {...stockRow,id:'free-target',name:one.name,unit:'pot'}
+ ];
+ assert.deepEqual(checkout.matches(d,one).map(row=>row.id),['free-target']);
+ d.inventory.items[1].catalogId=p.id;
+ assert.equal(family.officialPurchase(d,one),p);
+ assert.deepEqual(checkout.matches(d,one).map(row=>row.id),['free-target']);
+ catalogue.setStockCount(d.inventory.items[1],2,p);
+ assert.equal(d.inventory.items[1].format,undefined);
+ assert.deepEqual(d.inventory.items[1].packSize,{quantity:400,unit:'g'});
+ assert.equal(stock.countDetails(d.inventory.items[1],p).confirmed,true);
+});

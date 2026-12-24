@@ -84,7 +84,6 @@
   notebooks=preservePosition(notebooks);
   stockRoomRender=preservePosition(stockRoomRender);
   reserves=preservePosition(reserves);
-  familyRenderStock=preservePosition(familyRenderStock);
   budgetRender=preservePosition(budgetRender);
   let appliedState;
   cloud.tryApply=()=>{

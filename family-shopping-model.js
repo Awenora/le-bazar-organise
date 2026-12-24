@@ -165,8 +165,8 @@ function officialStock(d,row){
  if(currentProduct(owner))return owner;
  const equivalent=find(owner?.commercialEquivalentId);
  if(currentProduct(equivalent))return equivalent;
- const historical=historicalReference(d,owner);
- return historical&&root.BazarCatalogueFamille.sameStockPackage(row,historical)?historical:null;
+ // Physical counts follow an established link. A name match is only a suggestion.
+ return null;
 }
 function officialOwner(d,owner){
  if(currentProduct(owner))return owner;
@@ -207,7 +207,10 @@ function officialReference(d,id){
 }
 function officialPurchase(d,item,tools=root.BazarStockTools){
  if(!item||item.orphan||item.freshWithoutReference)return null;
- if(item.oneOff)return officialReference(d,item.catalogId);
+ if(item.oneOff){
+  const stock=item.stockRowId&&(d.inventory?.items||[]).find(row=>row.id===item.stockRowId);
+  return stock?officialStock(d,stock):officialReference(d,item.catalogId);
+ }
  if(item.replacementTarget?.startsWith('stock:')){
   const row=(d.inventory?.items||[]).find(r=>r.id===item.replacementTarget.slice(6));
   return row?officialStock(d,row):null;

@@ -1531,6 +1531,37 @@ body:has(.family-stock-page) #visualEditorPanel [hidden]{display:none!important}
 html:not(.phone-appearance-locked) .sr-page .sr-heading{cursor:grab;user-select:none;touch-action:none}
 html:not(.phone-appearance-locked) .sr-page .sr-dragging .sr-heading{cursor:grabbing}
 
+/* The free layout remains the surface for table placement and styling. */
+.sr-focus{display:grid;grid-template-columns:minmax(10rem,16rem) minmax(0,1fr);gap:14px;align-items:start}
+.sr-rail{display:grid;gap:6px;min-width:0}
+.sr-rail button{text-align:left;overflow-wrap:anywhere}
+.sr-rail [aria-pressed=true]{font-weight:700;background:var(--bazar-bar,#e4cbaa);border-color:#8b5b37}
+.sr-page :is(.sr-focus,.sr-accordion) .sr-table{position:relative;inset:auto!important;width:100%!important;height:auto!important;min-height:0}
+.sr-page :is(.sr-focus,.sr-accordion) :is(.sr-grip,.sr-resize){display:none}
+.sr-page :is(.sr-focus,.sr-accordion) .sr-body{max-height:none;overflow:auto}
+.sr-page .sr-body[hidden]{display:none}
+.sr-count{display:flex;align-items:center;gap:4px}
+.sr-count input{min-width:0;flex:1}
+.sr-count button{padding:3px 6px}
+.sr-page[data-sr-presentation=free] .sr-count button{display:none}
+.sr-focus col.sr-stock-col{width:max(122px,var(--sr-quantityWidth,64px))}
+.sr-page .sr-found{outline:2px solid #8b5b37;outline-offset:-2px}
+.sr-page #srSearchResults button{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;min-height:42px}
+.sr-page #srSearchResults button small{display:block}
+.sr-accordion .sr-heading[aria-expanded=true]::before{content:"▾ "}
+.sr-accordion .sr-heading[aria-expanded=false]::before{content:"▸ "}
+.sr-accordion .sr-count button{min-width:32px;min-height:36px}
+@media (max-width:760px){
+ .sr-accordion .sr-body table{table-layout:auto}
+ .sr-accordion .sr-body colgroup{display:none}
+ .sr-accordion .sr-body :is(td,th){padding-inline:3px}
+ .sr-accordion .sr-count input{width:3.3em;padding-inline:2px}
+ .sr-accordion .sr-table .sr-product-cell{overflow-wrap:anywhere}
+}
+
+.sr-count-review{display:block;font-size:.8em}
+.sr-page .sr-accordion .sr-heading{flex:1;min-height:44px;text-align:left}
+
 /* recipe-sheet-memory.css */
 #dialog.rs-sheet,#dialog.rs-plan{box-sizing:border-box;max-width:calc(100vw - 20px);max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;line-height:1.5;box-shadow:0 10px 36px #49332233}
 #dialog.rs-sheet .rs-top{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-18px;z-index:4;padding:7px 0;background:#fff5e5;border:0;min-height:36px;font-size:.8em}

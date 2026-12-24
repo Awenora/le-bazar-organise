@@ -348,8 +348,10 @@ function setStockCount(row,quantity,product){
  const details=commercialFields(product);
  delete row.format;
  delete row.packSize;
- if(details.purchaseFormat)row.format=details.purchaseFormat;
- if(details.purchasePack)row.packSize=structuredClone(details.purchasePack);
+ // Keep one record of the package actually counted, even if the Catalogue changes later.
+ const size=details.purchasePack||packSize(details.purchaseFormat);
+ if(size)row.packSize=structuredClone(size);
+ else if(details.purchaseFormat)row.format=details.purchaseFormat;
 }
 const api={selectable,suggestions,prepareCommercialCatalogue,planActivation,applyActivation,plan,apply,packSize,packageUnitLabel,reconciliation,reconcile,followup,integrate,bridgeVersion,excelRow,saveCard,productFields,sameStockPackage,conflictingStockMeasurement:row=>stockMeasures(row).size>1,commercialFields,verified,stockUnit,setStockCount,key};root.BazarCatalogueFamille=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

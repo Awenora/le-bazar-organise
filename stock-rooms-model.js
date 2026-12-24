@@ -29,5 +29,25 @@ function ensure(d){const state=d.familyShopping;state.stockRooms??={version:1,ta
 function tableItems(d,id){return d.inventory.items.filter(i=>i.tableId===id).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'fr',{sensitivity:'base',numeric:true}));}
 function addTable(d,values){const rooms=ensure(d);if(!d.familyShopping.locations.some(l=>l.id===values.locationId))throw Error('Lieu introuvable.');const name=String(values.name||'').trim();if(!name)throw Error('Indique un titre.');const t={id:uid('stock-table'),locationId:values.locationId,name,emoji:values.emoji||'📦',column:Math.max(0,Math.min(2,Number(values.column)||0)),order:rooms.tables.filter(t=>t.locationId===values.locationId&&!t.deletedAt).length};rooms.tables.push(t);return t;}
 function removeTable(d,id,targetId){const rooms=ensure(d),table=rooms.tables.find(t=>t.id===id),items=tableItems(d,id),target=rooms.tables.find(t=>t.id===targetId&&!t.deletedAt&&t.id!==id);if(!table)throw Error('Tableau introuvable.');if(items.length&&!target)throw Error('Choisis le tableau qui recevra les produits.');for(const i of items){i.tableId=target.id;i.locationId=target.locationId;}table.deletedAt=new Date().toISOString();return {table:JSON.parse(JSON.stringify(table)),items:items.map(i=>i.id),targetId:target?.id};}
-const api={key,uid,ensure,tableItems,addTable,removeTable,isPasta,tableSeeds,inventorySeeds};root.BazarStockRooms=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+function searchWords(value){
+ return String(value??'').normalize('NFD').replace(/\p{M}/gu,'').replace(/œ/gi,'oe').toLowerCase().match(/[a-z0-9]+/g)||[];
+}
+function search(d,query,{cardOf,placeOf}){
+ const terms=searchWords(query);
+ if(!terms.length)return [];
+ const rank=value=>{
+  const words=searchWords(value);
+  if(!terms.every(term=>words.some(word=>word.startsWith(term))))return Infinity;
+  return words[0].startsWith(terms[0])?0:1;
+ };
+ return (d.inventory?.items||[]).flatMap(row=>{
+  const product=cardOf(row),name=product?.name||row.name;
+  const score=Math.min(rank(name),2+rank(row.legacyStockName||row.name),
+   ...String(product?.aliases||'').split(/[,;\n]/).map(alias=>2+rank(alias)),
+   4+rank([product?.brand,product?.purchaseFormat,row.note].filter(Boolean).join(' ')));
+  if(!Number.isFinite(score))return [];
+  return [{row,name,score,place:placeOf(row),count:root.BazarPurchaseStock.countDetails(row,product)}];
+ }).sort((a,b)=>a.score-b.score||a.name.localeCompare(b.name,'fr'));
+}
+const api={key,uid,ensure,tableItems,search,addTable,removeTable,isPasta,tableSeeds,inventorySeeds};root.BazarStockRooms=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
