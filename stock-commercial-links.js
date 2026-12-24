@@ -13,13 +13,15 @@ function termsFor(value){
   .filter(word=>!['a','au','de','du','des','la','le'].includes(word))
   .map(word=>word.length>4?word.replace(/s$/,''):word).join(' ');
 }
-function aliases(card){return text(card.aliases).split(/[,;\n]/).map(name).filter(Boolean);}
+function labels(card){return text(card?.aliases).split(/[,;\n]/).map(text).filter(Boolean);}
+function aliases(card){return labels(card).map(name).filter(Boolean);}
 function fingerprint(value){return normal(value).replace(/[^a-z0-9]/g,'');}
 function conflicts(actual,expected){return Boolean(actual&&expected&&fingerprint(actual)!==fingerprint(expected));}
 function linkPlan(data,review={}){
  const model=root.BazarCatalogueFamille,all=data.shoppingCatalog||[],rows=data.inventory?.items||[];
  const cards=all.filter(model.selectable),byId=new Map(all.map(p=>[p.id,p]));
  const matches=[],pending=[],unlisted=[],measures=[];
+ const locations=new Map((data.familyShopping?.stockRooms?.tables||[]).map(t=>[t.id,t]));
  for(const row of rows){
   const legacy=byId.get(row.catalogId),linked=byId.get(row.commercialCatalogId);
   const known=[linked,legacy].filter(model.selectable);
@@ -46,30 +48,38 @@ function linkPlan(data,review={}){
   const wording=new Set([termsFor(row.name),termsFor(legacy?.name)].filter(Boolean));
   const store=legacy?.store||normal(row.name).match(knownShops)?.[1];
   const brand=row.brand||legacy?.brand;
+  const code=text(row.commercialReference||legacy?.commercialReference);
+  const fresh=root.BazarCommercialCourses?.freshAisle(row.name);
+  const shelf=locations.get(row.tableId)?.name||'';
   const possible=cards.map(p=>{
+   const exactCode=/^\d{8,14}$/.test(code)&&code===text(p.commercialReference);
+   if(/^\d{8,14}$/.test(code)&&/^\d{8,14}$/.test(text(p.commercialReference))&&!exactCode)return null;
    const direct=terms.has(name(p.name));
    const base=terms.has(withoutSize(p.name));
    const synonym=aliases(p).some(term=>terms.has(term));
-   const variant=[p.name,...text(p.aliases).split(/[,;\n]/)].some(label=>wording.has(termsFor(label)));
-   if(!direct&&!base&&!synonym&&!variant)return null;
+   const variant=[p.name,...labels(p)].some(label=>wording.has(termsFor(label)));
+   if(!exactCode&&!direct&&!base&&!synonym&&!variant)return null;
+   if(!exactCode&&/\bepices?\b/.test(normal(shelf))&&root.BazarRecipeMeasures?.excludeFromMenuCourses({head:row.name,qualifiers:[]})&&!direct&&!base&&!root.BazarRecipeMeasures.excludeFromMenuCourses({head:p.name,qualifiers:[]}))return null;
    const source=normal(row.name),target=normal(p.name);
-   if(!direct&&!base&&(/^sauce\b/.test(target)&&!/^sauce\b/.test(source)&&source.split(/\s+/).length===1||
+   if(!exactCode&&!direct&&!base&&(/^sauce\b/.test(target)&&!/^sauce\b/.test(source)&&source.split(/\s+/).length===1||
     /^tranches?\b/.test(source)&&/^emince/.test(target)))return null;
-   const code=row.commercialReference||legacy?.commercialReference;
-   const exactCode=/^\d{8,14}$/.test(text(code))&&text(code)===text(p.commercialReference);
    if(!exactCode&&(conflicts(brand,p.brand)||conflicts(store,p.store)))return null;
-    const compatiblePack=model.sameStockPackage(row,p);
+   const compatiblePack=model.sameStockPackage(row,p);
    const exactBrand=Boolean(brand&&p.brand&&fingerprint(brand)===fingerprint(p.brand));
    const exactStore=Boolean(store&&p.store&&fingerprint(store)===fingerprint(p.store));
    const pack=row.packSize||model.packSize(row.format)||model.packSize(row.unit);
-   const targetPack=p.purchasePack||model.packSize(p.purchaseFormat);
+   const selling=model.commercialFields(p);
+   const targetPack=selling.purchasePack||model.packSize(selling.purchaseFormat);
    const physicalEvidence=Boolean(pack&&targetPack&&compatiblePack);
-   const sameProductForm=(p.purchaseUnit&&row.unit&&fingerprint(p.purchaseUnit).replace(/s$/,'')===fingerprint(row.unit).replace(/s$/,''));
-   return {p,compatiblePack,strong:exactCode||direct||base&&(exactBrand||exactStore||physicalEvidence),score:exactCode?100:(direct?10:base?8:1)+(exactBrand?5:0)+(exactStore?3:0)+(physicalEvidence?5:0)+(sameProductForm?2:0)};
+   const sameProductForm=Boolean(selling.purchaseUnit&&row.unit&&fingerprint(selling.purchaseUnit).replace(/s$/,'')===fingerprint(row.unit).replace(/s$/,''));
+   const sameFreshKind=Boolean(fresh&&fresh===p.family&&fresh===root.BazarCommercialCourses?.freshAisle(p.name)&&sameProductForm);
+   const strong=exactCode||compatiblePack&&(direct||base&&(exactBrand||physicalEvidence)||synonym&&(physicalEvidence||exactBrand&&sameProductForm||sameFreshKind));
+   const score=exactCode?100:(direct?12:base?9:synonym?8:3)+(exactBrand?5:0)+(exactStore?2:0)+(physicalEvidence?6:0)+(sameFreshKind?4:0)+(sameProductForm?2:0);
+   return {p,compatiblePack,strong,score};
   }).filter(Boolean).sort((a,b)=>b.score-a.score);
   const best=possible[0];
   if(!best){unlisted.push({row});continue;}
-  if((best.strong&&best.score>=10||best.score===100)&&best.score>(possible[1]?.score||0)){
+  if(best.strong&&best.score>(possible[1]?.score||0)){
    matches.push({row,target:best.p,strength:1});
   }else pending.push({row,choices:possible.map(({p})=>p),reason:!best.compatiblePack?'Conditionnement différent':possible.length===1?'Appellation seule': 'Plusieurs références possibles'});
  }
@@ -87,6 +97,50 @@ function linkPlan(data,review={}){
  }
  return {accepted,links,pending,unlisted,measures};
 }
+function canonicalize(data,onlyOwner){
+ const model=root.BazarCatalogueFamille;
+ const cards=new Map((data.shoppingCatalog||[]).map(card=>[card.id,card]));
+ const owners=new Map(),rows=data.inventory?.items||[],redirects=[],changes=[];
+ for(const row of rows){
+  if(!row.catalogId||onlyOwner&&row.catalogId!==onlyOwner)continue;
+  if(!owners.has(row.catalogId))owners.set(row.catalogId,[]);
+  owners.get(row.catalogId).push(row);
+ }
+ for(const [id,counts] of owners){
+  const legacy=cards.get(id);
+  if(!legacy||legacy.active===false||model.selectable(legacy))continue;
+  const candidates=new Set(counts.map(row=>row.commercialCatalogId||legacy.commercialEquivalentId));
+  if(candidates.size!==1){
+   // A previous shared ID can cover two clearly distinct products. Move only
+   // the explicitly confirmed rows and leave the old ID with its own product.
+   const stays=counts.filter(row=>!row.commercialCatalogId&&name(row.name)===name(legacy.name));
+   const confirmed=counts.filter(row=>!stays.includes(row));
+   if(!legacy.commercialEquivalentId&&stays.length&&confirmed.length&&confirmed.every(row=>{
+    const target=cards.get(row.commercialCatalogId);
+    return model.selectable(target)&&name(row.name)===name(target.name)&&name(row.name)!==name(legacy.name);
+   })){
+    for(const row of confirmed){
+     row.catalogId=row.commercialCatalogId;
+     delete row.commercialCatalogId;
+     changes.push({id:row.id,from:id,to:row.catalogId});
+    }
+   }
+   continue;
+  }
+  const target=cards.get([...candidates][0]);
+  if(!model.selectable(target)||legacy.commercialEquivalentId&&legacy.commercialEquivalentId!==target.id)continue;
+  if(!legacy.commercialEquivalentId){
+   legacy.commercialEquivalentId=target.id;
+   redirects.push({from:legacy.id,to:target.id});
+  }
+  for(const row of counts){
+   row.catalogId=target.id;
+   delete row.commercialCatalogId;
+   changes.push({id:row.id,from:id,to:target.id});
+  }
+ }
+ return {changes,redirects};
+}
 function apply(data,review){
  const plan=linkPlan(data,review);
  for(const {row,target,measureNote} of plan.accepted){
@@ -94,6 +148,7 @@ function apply(data,review){
   else setOfficialName(row,target);
   if(measureNote&&row.quantity>0)row.stockCountReview=measureNote;
  }
+ plan.canonical=canonicalize(data);
  return plan;
 }
 function assign(row,target){
@@ -120,7 +175,7 @@ function restore(data,id,tableId){
  rooms.deletedItems.splice(index,1);
  return row;
 }
-const api={linkPlan,apply,assign,restore};
+const api={linkPlan,apply,assign,canonicalize,restore};
 root.BazarStockCommercialLinks=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -24,7 +24,7 @@ function inheritedCatalogueNames(d,catalogue,byId){
   links.get(id).add(card.id);
  };
  for(const owner of catalogue)if(owner.commercialEquivalentId)remember(owner.id,byId.get(owner.commercialEquivalentId));
- for(const row of d.inventory?.items||[])if(currentProduct(byId.get(row.commercialCatalogId)))remember(row.catalogId,officialStock(d,row));
+ for(const [id,entry] of stockOwnerLinks(d))if(!entry.unresolved&&entry.cards.size===1)remember(id,entry.cards.values().next().value);
  return [...links].flatMap(([id,targets])=>{
   const owner=byId.get(id);
   return owner&&owner.active!==false&&targets.size===1?[{target:[...targets][0],names:[owner.name,...String(owner.aliases||'').split(/[,;\n]/)]}]:[];
@@ -168,25 +168,28 @@ function officialStock(d,row){
  // Physical counts follow an established link. A name match is only a suggestion.
  return null;
 }
+function stockOwnerLinks(d){
+ if(!productReadScope)return withProductReadCache(()=>stockOwnerLinks(d));
+ const scope=productReadIndex(d);
+ if(scope?.stockOwnership)return scope.stockOwnership;
+ const owners=new Map();
+ for(const row of d.inventory?.items||[]){
+  if(!row.catalogId)continue;
+  if(!owners.has(row.catalogId))owners.set(row.catalogId,{cards:new Map(),unresolved:false});
+  const entry=owners.get(row.catalogId),card=officialStock(d,row);
+  if(card)entry.cards.set(card.id,card);
+  else entry.unresolved=true;
+ }
+ if(scope)scope.stockOwnership=owners;
+ return owners;
+}
 function officialOwner(d,owner){
  if(currentProduct(owner))return owner;
  if(!owner)return null;
  const redirect=(d.shoppingCatalog||[]).find(p=>p.id===owner.commercialEquivalentId);
  if(currentProduct(redirect))return redirect;
-  const scope=productReadIndex(d);
- let byOwner=scope?.stockOwnership;
- if(!byOwner){
-  byOwner=new Map();
-  for(const row of d.inventory?.items||[]){
-   if(!row.catalogId)continue;
-   const card=officialStock(d,row);if(!card)continue;
-   if(!byOwner.has(row.catalogId))byOwner.set(row.catalogId,new Map());
-   byOwner.get(row.catalogId).set(card.id,card);
-  }
-  if(scope)scope.stockOwnership=byOwner;
- }
- const linked=byOwner.get(owner.id);
- return linked?.size===1?[...linked.values()][0]:null;
+ const entry=stockOwnerLinks(d).get(owner.id);
+ return entry&&!entry.unresolved&&entry.cards.size===1?entry.cards.values().next().value:null;
 }
 function historicalReference(d,owner){
  if(!['historical','household'].includes(owner?.catalogueSection)||owner.active===false)return null;
@@ -201,7 +204,7 @@ function officialReference(d,id){
  const scope=productReadIndex(d);
  if(scope?.references.has(id))return scope.references.get(id);
  const catalog=d.shoppingCatalog||[],owner=scope?scope.ids.get(id):catalog.find(card=>card.id===id);
- const card=owner?.active===false?null:officialOwner(d,owner)||historicalReference(d,owner);
+ const card=!owner||owner.active===false?null:officialOwner(d,owner)||(!stockOwnerLinks(d).has(id)?historicalReference(d,owner):null);
  scope?.references.set(id,card);
  return card;
 }

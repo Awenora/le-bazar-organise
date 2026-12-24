@@ -148,14 +148,7 @@ shoppingCatalogDialog=function(...args){return controls(before.apply(this,args))
 familyCatalogDialog=function(...args){return controls(beforeStock.apply(this,args));};
 async function reconcileOnReady(){
  if(!window.BazarCloud||visualEditSession||window.BazarCloud.engine.state.conflicts.length)return;
- if((data.shoppingCatalog||[]).some(model.selectable)){
-  const reconciliation=window.BazarCatalogueReconciliation;
-  const plan=reconciliation?.planHistorical(data);
-  if(plan?.links.length&&familyCommit(()=>{
-   reconciliation.applyHistorical(data,plan);familyShop.invalidateProductReadCache();
-  },false)&&!document.querySelector('#dialog')?.open)render();
-  return;
- }
+ if((data.shoppingCatalog||[]).some(model.selectable))return;
  if(model.followup(data)&&familyCommit(()=>model.followup(data,true),false)){
   familyShop.invalidateProductReadCache();
   if(!document.querySelector('#dialog')?.open)render();

@@ -57,7 +57,10 @@ function familyStockItemDialog(id,catalogId){
    target.locationId=String(values.get('locationId')||'');
    if(!catalogue)target.unit=String(values.get('unit')||'').trim();
    if(typeof stockRoomApplyForm==='function'&&tableId)stockRoomApplyForm(target,values);
-   if(selected&&item)window.BazarStockCommercialLinks.assign(target,selected);
+   if(selected&&item){
+    window.BazarStockCommercialLinks.assign(target,selected);
+    window.BazarStockCommercialLinks.canonicalize(data,target.catalogId);
+   }
    else target.name=reference?.name||String(values.get('name')).trim();
    if(!item&&reference)target.catalogId=reference.id;
    const officialUnit=model.stockUnit(reference);

@@ -1079,3 +1079,39 @@ test('un achat depuis un rangement reste lié à son comptage et utilise le Cata
  assert.deepEqual(d.inventory.items[1].packSize,{quantity:400,unit:'g'});
  assert.equal(stock.countDetails(d.inventory.items[1],p).confirmed,true);
 });
+
+test('un identifiant historique partagé ne mélange plus un ingrédient avec un autre produit',()=>{
+ const links=require('../stock-commercial-links.js');
+ const d=base();
+ const legacy={id:'legacy',name:'Muscade',catalogueSection:'household'};
+ const puree={...official,id:'puree',name:'Purée à la muscade',aliases:'Muscade',purchaseUnit:'Boîte',purchaseFormat:'400 g'};
+ d.shoppingCatalog=[legacy,puree];
+ d.inventory.items=[
+  {...stockRow,id:'muscade',catalogId:legacy.id,name:legacy.name,unit:'pot'},
+  {...stockRow,id:'puree',catalogId:legacy.id,commercialCatalogId:puree.id,name:puree.name,unit:'boîte'}
+ ];
+ const result=links.canonicalize(d);
+ assert.equal(legacy.commercialEquivalentId,undefined);
+ assert.deepEqual(result.changes,[{id:'puree',from:legacy.id,to:puree.id}]);
+ assert.equal(family.officialReference(d,legacy.id),null);
+ assert.equal(family.officialStock(d,d.inventory.items[0]),null);
+ assert.equal(family.officialStock(d,d.inventory.items[1]),puree);
+ assert.deepEqual(links.canonicalize(d),{changes:[],redirects:[]});
+});
+
+test('la référence commerciale identifie un ancien libellé et un format incertain reste à vérifier',()=>{
+ const links=require('../stock-commercial-links.js');
+ const d=base();
+ const reference={...official,id:'beans',name:'Haricots blancs 400 g',store:'Intermarché',commercialReference:'3600000000001',purchaseUnit:'Boîte',purchaseFormat:'400 g'};
+ const large={...reference,id:'beans-large',name:'Haricots blancs 800 g',commercialReference:'3600000000002',purchaseFormat:'800 g'};
+ d.shoppingCatalog=[reference,large];
+ d.inventory.items=[
+  {...stockRow,id:'unknown-label',name:'Ancien libellé',commercialReference:reference.commercialReference,quantity:0,unit:'boîte'},
+  {...stockRow,id:'unknown-size',name:'Haricots blancs',quantity:2,unit:'boîte'}
+ ];
+ const plan=links.linkPlan(d);
+ assert.deepEqual(plan.links.map(({row,target})=>[row.id,target.id]),[['unknown-label',reference.id]]);
+ assert.deepEqual(plan.pending[0].choices.map(card=>card.id),[reference.id,large.id]);
+ assert.equal(d.inventory.items[0].quantity,0);
+ assert.equal(d.inventory.items[1].quantity,2);
+});

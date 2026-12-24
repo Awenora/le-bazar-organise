@@ -261,55 +261,26 @@ function apply(data,preview){
  }
 }
 const bridgeVersion='catalogue-stock-dec2026';
-function label(value){return key(text(value).replace(/[’']/g,' ').replace(/\s+[–—-]\s+(?:Lidl|Intermarché|Carrefour)$/i,'').replace(/\s*\(?\d+(?:[,.]\d+)?\s*(?:kg|g|ml|cl|l)\)?$/i,'').replace(/\b(?:de|du|des|au|aux|a|à|d)\b/gi,''));}
+function stockLinks(){return root.BazarStockCommercialLinks||(typeof module!=='undefined'&&module.exports?require('./stock-commercial-links.js'):null);}
 function reconciliation(data){
- const products=data.shoppingCatalog||[],inventory=data.inventory?.items||[],commercial=products.filter(verified).map(commercialFields);
- const byId=new Map(products.map(p=>[p.id,p])),links=[],review=[];let known=0;
- for(const row of inventory){
-  const old=byId.get(row.catalogId),previous=byId.get(row.commercialCatalogId);
-  if(verified(old)||verified(previous)||old?.commercialEquivalentId){known++;continue;}
-  const sourceNames=new Set([label(row.name),label(old?.name)].filter(Boolean));
-  const explicitSize=row.packSize||packSize(row.format)||packSize(row.unit);
-  const normalizedSize=p=>p&&({g:p.quantity,kg:p.quantity*1000,ml:p.quantity,cl:p.quantity*10,l:p.quantity*1000})[key(p.unit)];
-  const dimension=p=>['g','kg'].includes(key(p?.unit))?'mass':['ml','cl','l'].includes(key(p?.unit))?'volume':'';
-  const candidates=[];
-  for(const product of commercial){
-   const barcode=row.commercialReference||old?.commercialReference;
-   const exactReference=barcode&&key(barcode)===key(product.commercialReference);
-   if(barcode&&product.commercialReference&&!exactReference)continue;
-   if(different(row.brand||old?.brand,product.brand)||different(old?.store,product.store))continue;
-   const direct=sourceNames.has(label(product.name));
-   const alias=aliases(product.aliases).some(name=>sourceNames.has(label(name)));
-   if(!exactReference&&!direct&&!alias)continue;
-   const size=product.purchasePack||packSize(product.purchaseFormat);
-   if(!exactReference&&dimension(explicitSize)&&size&&(dimension(explicitSize)!==dimension(size)||normalizedSize(explicitSize)!==normalizedSize(size)))continue;
-   const brand=(row.brand||old?.brand)&&key(row.brand||old?.brand)===key(product.brand);
-   const evidence=Boolean(brand||dimension(explicitSize)&&size);
-   if(!exactReference&&!direct&&!evidence)continue;
-   candidates.push({product,rank:(exactReference?100:0)+(direct?10:0)+(evidence?5:0)});
-  }
-  candidates.sort((a,b)=>b.rank-a.rank);
-  if(!candidates.length)continue;
-  if(candidates[1]?.rank===candidates[0].rank){review.push({stockId:row.id,name:row.name,choices:candidates.filter(x=>x.rank===candidates[0].rank).map(x=>x.product.name)});continue;}
-  const target=candidates[0].product;
-  if(candidates[0].rank===10&&inventory.some(other=>other!==row&&(other.catalogId===target.id||other.commercialCatalogId===target.id))){review.push({stockId:row.id,name:row.name,choices:[target.name]});continue;}
-  if(row.catalogId===target.id){known++;continue;}
-  links.push({stockId:row.id,productId:target.id,legacyId:row.catalogId||null});
- }
- return {links,review,known};
+ const {accepted,links,pending}=stockLinks().linkPlan(data);
+ return {
+  known:accepted.length-links.length,
+  links:links.map(({row,target})=>({stockId:row.id,productId:target.id,legacyId:row.catalogId||null})),
+  review:pending.map(({row,choices,reason})=>({stockId:row.id,name:row.name,choices:choices.map(card=>card.name),reason}))
+ };
 }
 function reconcile(data){
  const result=reconciliation(data),byId=new Map((data.inventory?.items||[]).map(row=>[row.id,row]));
  const cards=new Map((data.shoppingCatalog||[]).map(p=>[p.id,p]));
  for(const link of result.links){
-  const row=byId.get(link.stockId);
-  // Existing IDs still own the household's Restock rules and saved choices.
-  if(link.legacyId)row.commercialCatalogId=link.productId;else row.catalogId=link.productId;
-  const target=cards.get(link.productId),spelling=text(row.name);
+  const row=byId.get(link.stockId),target=cards.get(link.productId),spelling=text(row.name);
+  stockLinks().assign(row,target);
   if(spelling&&!names(target).includes(key(spelling))&&![...cards.values()].some(p=>p.id!==target.id&&verified(p)&&names(p).includes(key(spelling)))){
    target.aliases=[...aliases(target.aliases),spelling].join(', ');
   }
  }
+ result.canonical=stockLinks().canonicalize(data);
  return result;
 }
 function integrate(data,rows){

@@ -141,6 +141,7 @@ function stockSimpleTableProduct(tableId,stockId){
    const row=data.inventory.items.find(i=>i.id===stockId);
    if(!row||stockRoomCatalogueProduct(row))throw Error('Cette ligne a changé. Rouvre son menu.');
    window.BazarStockCommercialLinks.assign(row,card);
+   window.BazarStockCommercialLinks.canonicalize(data,row.catalogId);
   },false)){familyClose();stockRoomRender();}
  }});
 }
