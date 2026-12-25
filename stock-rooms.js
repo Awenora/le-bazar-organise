@@ -17,17 +17,20 @@ function stockRoomSections(location,tables){
    shown.filter(entry=>entry.style.column===n).map(({table})=>stockRoomTable(table)).join('')+'</div>').join('')+'</div>';
  }
  const visible=shown.filter(entry=>!entry.style.hidden);
- if(!visible.length)return '<p>Aucun tableau visible dans ce lieu.</p>';
+ if(!visible.length){
+  const empty='<p>Aucun tableau visible dans ce lieu.</p>';
+  return stockRoomPresentation()==='focus'?'<div class="sr-current">'+empty+'</div>':empty;
+ }
  const selected=visible.find(({table})=>table.id===stockRoomSelectedTables.get(location.id))||visible[0];
  if(stockRoomPresentation()==='accordion'){
   const opened=stockRoomOpenTables.get(location.id)||new Set([selected.table.id]);
   stockRoomOpenTables.set(location.id,opened);
   return '<div class="sr-accordion">'+visible.map(({table})=>stockRoomTable(table,opened.has(table.id))).join('')+'</div>';
  }
- return '<div class="sr-focus"><nav class="sr-rail" aria-label="Tableaux de rangement">'+visible.map(({table,style})=>
+ return '<div class="sr-focus"><div class="sr-rail" role="navigation" aria-label="Tableaux de rangement">'+visible.map(({table,style})=>
   '<button type="button" data-sr-focus="'+esc(table.id)+'" aria-pressed="'+(table.id===selected.table.id)+'">'+
   esc(style.emoji||'')+' '+esc(style.title||table.name)+'</button>').join('')+
-  '</nav><div class="sr-current">'+stockRoomTable(selected.table)+'</div></div>';
+  '</div><div class="sr-current">'+stockRoomTable(selected.table)+'</div></div>';
 }
 function stockRoomBindPresentation(root){
  root.querySelector('#srViewMode')?.addEventListener('click',()=>{
