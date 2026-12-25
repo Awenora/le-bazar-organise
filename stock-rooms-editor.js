@@ -194,7 +194,13 @@ window.addEventListener('pointerup',stockRoomPointerEnd,true);
 window.addEventListener('pointercancel',stockRoomPointerEnd,true);
 window.addEventListener('lostpointercapture',e=>{if(stockRoomDrag?.pointerId===e.pointerId)stockRoomEndMove(stockRoomDrag,true);},true);
 window.addEventListener('blur',()=>{if(stockRoomDrag)stockRoomEndMove(stockRoomDrag,true);});
-window.addEventListener('resize',()=>{if(stockRoomDrag)stockRoomEndMove(stockRoomDrag,true);});
+window.addEventListener('resize',()=>{
+ if(stockRoomDrag)stockRoomEndMove(stockRoomDrag,true);
+ if(page!=='Réserves')return;
+ const view=document.querySelector('.sr-page')?.dataset.srPresentation;
+ // Keyboard and browser chrome alter height without changing the layout.
+ if(view&&(view==='accordion')!==(stockRoomPresentation()==='accordion'))stockRoomRender();
+});
 window.addEventListener('keydown',e=>{
  if(e.key!=='Escape'||!stockRoomDrag)return;
  e.preventDefault();
