@@ -190,7 +190,44 @@
   const store=courseExplicitRoute(item).store;
   return store&&!['lidl','intermarche','autres'].includes(model.norm(store))?store:'';
  }
- function openMenu(button,item){
+ let stockRefreshTimer;
+ function alreadyInStock(button,item,items){
+  const wk=currentWeek(),journal=window.BazarCloud?.saveCourseStockExclusion;
+  if(!journal){
+   if(transact(()=>{
+    courseList.exclude(data,wk,item);
+    data.shoppingExcluded[wk][item.identity].reason='stock';
+   }))shopping();
+   return;
+  }
+  if(!journal(wk,item)){
+   toast('Impossible d’enregistrer ce changement. L’article reste dans les Courses.');
+   button.focus({preventScroll:true});
+   return;
+  }
+  courseLastInput=performance.now();
+  window.invalidateCourseReadCache?.();
+  const board=button.closest('.courses-board');
+  const removed=new Set([item.identity,...(item.coordinatedIds||[])]);
+  for(const row of board?.querySelectorAll('.courses-line[data-course-index]')||[]){
+   if(removed.has(items[Number(row.dataset.courseIndex)]?.identity))row.remove();
+  }
+  const count=courseList.counts(items,courseList.weekState(data,wk));
+  const remaining=$('#main .courses-remaining:not(#courseTotalCount)'),total=$('#courseTotalCount');
+  if(remaining)remaining.textContent=count.remaining+' article'+(count.remaining===1?'':'s')+' restant'+(count.remaining===1?'':'s');
+  if(total)total.textContent=count.total+' article'+(count.total===1?'':'s')+' au total';
+  updateCourseCartCount(count.checked);
+  window.updateCourseCheckout?.(items,wk);
+  const undo=$('#listUndo');
+  if(undo)undo.hidden=false;
+  // Let the browser paint the shorter list before rebuilding the derived shopping view.
+  clearTimeout(stockRefreshTimer);
+  stockRefreshTimer=setTimeout(()=>{
+   window.invalidateCourseReadCache?.();
+   if(page==='Courses'&&currentWeek()===wk&&board?.isConnected)shopping();
+  },180);
+ }
+ function openMenu(button,item,items){
   const same=$('#courseDestinationChoice')?.anchor===button;
   closeMenu();
   if(same)return;
@@ -203,13 +240,7 @@
    ...(item.courseNote||item.stockIssue?[['Détails du calcul',()=>familyModal('<h2>'+esc(item.name)+'</h2>'+[item.courseNote,item.stockIssue].filter(Boolean).map(note=>'<p>'+esc(note)+'</p>').join('')+'<button data-family-close>Fermer</button>')]]:[]),
    [store?'Déplacer / classer · '+store:'Déplacer / classer',()=>classify(item)],
    ['Accéder au Stock',()=>openStock(item)],
-   ...(!item.automaticRestock?[['Déjà en stock',()=>{
-    if(transact(()=>{
-     const wk=currentWeek();
-     courseList.exclude(data,wk,item);
-     data.shoppingExcluded[wk][item.identity].reason='stock';
-    }))shopping();
-   }]]:[]),
+   ...(!item.automaticRestock?[['Déjà en stock',()=>alreadyInStock(button,item,items)]]:[]),
    ['Retirer des courses',()=>{if(transact(()=>courseList.exclude(data,currentWeek(),item)))shopping();}]
   ];
   for(const [label,fn] of entries){
@@ -247,7 +278,7 @@
    button.dataset.siteVisualKey='ui:course-purchase-menu';
    button.textContent='⋯';button.setAttribute('aria-label','Actions · '+item.name);
    button.setAttribute('aria-expanded','false');
-   button.onclick=()=>{if(!visualEditSession)openMenu(button,item);};
+   button.onclick=()=>{if(!visualEditSession)openMenu(button,item,items);};
    actions.replaceChildren(button);
    if(item.automaticRestock)row.querySelector('.course-product-name')?.removeAttribute('draggable');
    const issue=row.querySelector('.course-simple-issue');

@@ -382,6 +382,19 @@ try{
       else flush();
     },350);
   }
+  function saveCourseWeekChange(week,change){
+    const before=courseWeekSelection(bridge.dataReference,week),draft={};
+    applyCourseWeekSelection(draft,week,before);
+    change(draft);
+    const after=courseWeekSelection(draft,week);
+    const next={...courseJournal,[week]:{before:courseJournal[week]?.before||before,after}};
+    try{native.set.call(localStorage,courseJournalKey(storageKey),JSON.stringify(next));}
+    catch(error){bridge.lastError=error.message;return false;}
+    courseJournal=next;
+    applyCourseWeekSelection(bridge.dataReference,week,after);
+    queueCourseJournal();
+    return true;
+  }
   const bridge=window.BazarCloud={engine,client,backend,household:household.id,patch,
     initialData:uiSnapshot,booting:mobile,maintenanceReady:false,remoteReady:false,view:()=>engine.view(),uiSnapshot:()=>structuredClone(uiSnapshot),
     applied:value=>{uiSnapshot=structuredClone(value);},
@@ -389,19 +402,12 @@ try{
     hasUnsavedView:()=>localWriteFailed&&bridge.dataReference&&!equal(bridge.dataReference,uiSnapshot),
     hasUnsavedLocal:()=>bridge.hasUnsavedView()||!!cacheOverflow?.isPending(storageKey),
     flushCourseJournal,
-    saveCourseSelection:(week,item,checked)=>{
-      const before=courseWeekSelection(bridge.dataReference,week),draft={};
-      applyCourseWeekSelection(draft,week,before);
-      window.BazarCoursesList.setChecked(draft,week,item,checked);
-      const after=courseWeekSelection(draft,week);
-      const next={...courseJournal,[week]:{before:courseJournal[week]?.before||before,after}};
-      try{native.set.call(localStorage,courseJournalKey(storageKey),JSON.stringify(next));}
-      catch(error){bridge.lastError=error.message;return false;}
-      courseJournal=next;
-      applyCourseWeekSelection(bridge.dataReference,week,after);
-      queueCourseJournal();
-      return true;
-    },
+    saveCourseSelection:(week,item,checked)=>saveCourseWeekChange(week,draft=>
+      window.BazarCoursesList.setChecked(draft,week,item,checked)),
+    saveCourseStockExclusion:(week,item)=>saveCourseWeekChange(week,draft=>{
+      window.BazarCoursesList.exclude(draft,week,item);
+      draft.shoppingExcluded[week][item.identity].reason='stock';
+    }),
     saveViewPreference:(key,value)=>{
       if(!Object.hasOwn(viewValidators,key)||!viewValidators[key](value))return false;
       try{native.set.call(localStorage,viewKey(key),JSON.stringify(value));}catch{return false;}
