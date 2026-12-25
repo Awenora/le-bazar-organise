@@ -27,10 +27,10 @@ function stockRoomSections(location,tables){
   stockRoomOpenTables.set(location.id,opened);
   return '<div class="sr-accordion">'+visible.map(({table})=>stockRoomTable(table,opened.has(table.id))).join('')+'</div>';
  }
- return '<div class="sr-focus"><div class="sr-rail" role="navigation" aria-label="Tableaux de rangement">'+visible.map(({table,style})=>
+ const rail=visible.length>1?'<div class="sr-rail" role="navigation" aria-label="Tableaux de rangement">'+visible.map(({table,style})=>
   '<button type="button" data-sr-focus="'+esc(table.id)+'" aria-pressed="'+(table.id===selected.table.id)+'">'+
-  esc(style.emoji||'')+' '+esc(style.title||table.name)+'</button>').join('')+
-  '</div><div class="sr-current">'+stockRoomTable(selected.table)+'</div></div>';
+  esc(style.emoji||'')+' '+esc(style.title||table.name)+'</button>').join('')+'</div>':'';
+ return '<div class="sr-focus">'+rail+'<div class="sr-current">'+stockRoomTable(selected.table)+'</div></div>';
 }
 function stockRoomBindPresentation(root){
  root.querySelector('#srViewMode')?.addEventListener('click',()=>{
