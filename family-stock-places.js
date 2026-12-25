@@ -8,10 +8,12 @@ function familyStockItemDialog(id,catalogId){
  const count=item&&window.BazarPurchaseStock.countDetails(item,catalogue);
  const review=managed&&count?.quantity>0&&(!count.usesCatalogue||count.incompatible);
  const countUnit=review?count.unit:managed||item?.unit||'';
+ const equivalent=review&&count.confirmed?window.BazarCoursesOrganisation.convert(count.quantity,count.unit,managed,catalogue,item):null;
  familyModal('<h2>'+esc(item?'Modifier le Stock':'Ajouter au Stock')+'</h2><form id="familyStockForm"><label>Produit<input name="name" '+(catalogue?'readonly':'')+' required value="'+esc(name)+'"></label>'+
   '<label>Lieu<select name="locationId" required><option value="">Choisir…</option>'+familyState().locations.map(l=>'<option value="'+esc(l.id)+'" '+(l.id===location?'selected':'')+'>'+esc(l.name)+'</option>').join('')+'</select></label>'+
   '<label>Stock réel (facultatif)<input name="quantity" type="number" min="0" step="any" value="'+esc(item?.quantity??'')+'" placeholder="Non renseigné"></label>'+
   '<label>Unité / format<input name="unit" '+(managed?'readonly':'')+' value="'+esc(countUnit)+'" placeholder="À renseigner"></label>'+
+  (Number.isFinite(equivalent)?'<p>Équivalent selon le Catalogue : '+esc(new Intl.NumberFormat('fr-FR',{maximumFractionDigits:6}).format(equivalent))+' '+esc(managed)+'.</p>':'')+
   (review?'<label><input name="confirmCatalogueUnit" type="checkbox"> La quantité saisie correspond à cette unité du Catalogue : '+esc(managed)+'</label>':'')+
   '<div data-stock-restock></div>'+(item&&!catalogue?'<button type="button" id="srLinkFromEdit">Rattacher au catalogue</button>':'')+
   '<button>Enregistrer</button><button type="button" data-family-close>Annuler</button></form>');

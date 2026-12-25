@@ -194,18 +194,15 @@ html:not(.phone-appearance-locked) .sr-page[data-sr-presentation=focus] .sr-head
 .sr-page .sr-compact .sr-cart>span:not([hidden]) button{width:22px}
 .sr-tag{display:inline-block;padding:2px 7px;border-radius:99px;font-size:12px;font-weight:600}
 .sr-tag-low{background:#8b4829;color:#fff}
-.sr-tag-fix{border:1px dashed currentColor}
 .sr-tag-zero{background:#e6d7bd;color:#5b4a3a}
 .sr-tag-found{margin-left:4px;background:#4d3323;color:#fff}
 #main .sr-page[data-sr-presentation=focus] .sr-compact tbody tr.sr-found{background:#efd2aa!important}
 @media(max-width:890px){.sr-page .sr-current .sr-header{flex-wrap:wrap}.sr-table-meta{display:none}}
 .sr-page[data-sr-filter=low] tr[data-sr-row]:not([data-sr-state=low]),
-.sr-page[data-sr-filter=fix] tr[data-sr-row]:not([data-sr-state=fix]),
 .sr-page[data-sr-filter=zero] tr[data-sr-row]:not([data-sr-state=zero]){display:none}
 .sr-filter-empty{display:none}
 .sr-page[data-sr-filter=all] .sr-compact:not(:has([data-sr-row]))+.sr-filter-empty,
 .sr-page[data-sr-filter=low] .sr-compact:not(:has([data-sr-state=low]))+.sr-filter-empty,
-.sr-page[data-sr-filter=fix] .sr-compact:not(:has([data-sr-state=fix]))+.sr-filter-empty,
 .sr-page[data-sr-filter=zero] .sr-compact:not(:has([data-sr-state=zero]))+.sr-filter-empty{display:block}
 .sr-page .sr-accordion .sr-table{position:relative;inset:auto!important;width:100%!important;height:auto!important;min-height:0}
 .sr-page :is(.sr-focus,.sr-accordion) :is(.sr-grip,.sr-resize){display:none}
