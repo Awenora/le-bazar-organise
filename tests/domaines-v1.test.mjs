@@ -1136,3 +1136,18 @@ test('l’activation Stock vérifie les doublons et préserve le comptage saisi 
  assert.equal(catalogue.applyActivation(d,change),0);
  assert.throws(()=>catalogue.applyActivation(d,{...change,records:[{group:'stock',id:stockRow.id,fields:[{key:'quantity',before:5,after:9}]}]}),/Champ d’activation inattendu/);
 });
+
+test('la fiche recette indique la même disponibilité que les Courses, avec le conditionnement officiel',()=>{
+ const d=base(),product={...official,id:'sauce',name:'Sauce tomate cuisinée',aliases:'Sauce famille',purchaseUnit:'Pot',purchaseFormat:'200 g'};
+ d.shoppingCatalog=[product];
+ d.inventory.items=[{...stockRow,catalogId:product.id,name:'Sauce maison ancien nom',quantity:2,unit:'pot'}];
+ const recipe={id:'preview',name:'Plat familial',ingredients:['300 g de Sauce famille','200 g de Sauce famille'],portions:4};
+ d.recipes=[recipe];
+ const snapshot=structuredClone(d);
+ assert.deepEqual(stock.recipeAvailability(d,recipe,tools),[false,false]);
+ assert.deepEqual(d,snapshot);
+ d.inventory.items[0].quantity=3;
+ assert.deepEqual(stock.recipeAvailability(d,recipe,tools),[true,true]);
+ d.inventory.items[0].stockCountReview='Ancien comptage à confirmer.';
+ assert.deepEqual(stock.recipeAvailability(d,recipe,tools),[false,false]);
+});

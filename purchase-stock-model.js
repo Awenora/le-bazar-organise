@@ -73,7 +73,7 @@ function reviewNote(measurements,stock,format,uncertain,unit){
 }
 function whole(unit,tools){return !['mass','volume'].includes(tools.unitInfo(unit)[0])&&!!unit;}
 function buyQuantity(quantity,unit,tools){return quantity===null?null:whole(unit,tools)?Math.ceil(quantity-1e-8):Math.round(quantity*1e8)/1e8;}
-function apply(data,items,week,tools){
+function apply(data,items,week,tools,{onStockCovered}={}){
  const family=root.BazarFamilyShopping,organisation=root.BazarCoursesOrganisation;
  const catalogue=data.shoppingCatalog||[],commercial=root.BazarCommercialCourses;
  const records=(data.inventory?.items||[]).map(row=>({row,commercial:family.officialStock(data,row),left:tools.amount(row.quantity)}));
@@ -157,7 +157,11 @@ function apply(data,items,week,tools){
     remaining=Math.max(0,remaining-usedHere);used+=usedHere;
     if(remaining<=1e-8)break;
    }
-   if(remaining<=1e-8){results.set(index,data.shoppingCaddie?.[week]?.[item.identity]?item:null);continue;}
+   if(remaining<=1e-8){
+    onStockCovered?.(item);
+    results.set(index,data.shoppingCaddie?.[week]?.[item.identity]?item:null);
+    continue;
+   }
   }
   // An explicit household confirmation remains usable when there is no inventory record.
   if(!matches.length&&!explicit&&!verified(resolved)&&(item.baseKeys||[]).some(key=>data.confirmedIngredients?.[key]&&data.stock?.[key]!==false)){results.set(index,null);continue;}
@@ -287,5 +291,25 @@ function apply(data,items,week,tools){
  }
  return output.filter(row=>!skip.has(row));
 }
-const api={norm,verified,catalogueCountUnit,unitOf,countDetails,isRestock,apply};root.BazarPurchaseStock=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+function recipeAvailability(data,recipe,tools){
+ const needs=root.BazarShoppingNeeds,measures=root.BazarRecipeMeasures;
+ const day='2000-01-03';
+ // Preview one recipe at its original portions, independently of orders and past meals.
+ const preview={...data,plans:{[day]:{midi:{recipeId:recipe.id}}},manualShopping:[],
+  shoppingStockReceipts:{},shoppingCaddie:{},shoppingExcluded:{},shoppingQuantities:{},shoppingBuyQuantities:{},
+  confirmedIngredients:{},stock:{}};
+ const covered=new Set();
+ root.BazarFamilyShopping.withProductReadCache(()=>{
+  const rows=needs.collect(preview,day,day,tools,day);
+  const items=needs.aggregate(rows,{tools,storeOf:()=>'',familyOf:()=>''});
+  apply(preview,items,day,tools,{onStockCovered:item=>{
+   for(const use of item.uses)if(use.recipeId===recipe.id)covered.add(use.originalText);
+  }});
+ });
+ return (recipe.ingredients||[]).map(line=>{
+  const parts=measures.ingredientParts(line);
+  return parts.length>0&&parts.every(text=>covered.has(text));
+ });
+}
+const api={norm,verified,catalogueCountUnit,unitOf,countDetails,isRestock,apply,recipeAvailability};root.BazarPurchaseStock=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
