@@ -9,6 +9,15 @@ function stockRoomPresentation(){
  if(visualViewportMode==='mobile')return 'accordion';
  return stockRoomFreeView||visualEditSession?'free':'focus';
 }
+function stockRoomTablePreference(locationId){
+ return 'bazar-stock-last-table:'+(data.householdId||'local')+':'+locationId;
+}
+function stockRoomRememberTable(locationId,tableId){
+ stockRoomSelectedTables.set(locationId,tableId);
+ if(stockRoomPresentation()!=='focus')return;
+ // This is a device preference. Keep the in-session choice if storage is unavailable.
+ try{localStorage.setItem(stockRoomTablePreference(locationId),tableId);}catch{}
+}
 function stockRoomSections(location,tables){
  const shown=tables.map(table=>({table,style:stockRoomStyle(table)}))
   .sort((a,b)=>a.style.column-b.style.column||a.style.order-b.style.order);
@@ -21,7 +30,11 @@ function stockRoomSections(location,tables){
   const empty='<p>Aucun tableau visible dans ce lieu.</p>';
   return stockRoomPresentation()==='focus'?'<div class="sr-current">'+empty+'</div>':empty;
  }
- const selected=visible.find(({table})=>table.id===stockRoomSelectedTables.get(location.id))||visible[0];
+ let selectedId=stockRoomSelectedTables.get(location.id);
+ if(!selectedId&&stockRoomPresentation()==='focus'){
+  try{selectedId=localStorage.getItem(stockRoomTablePreference(location.id));}catch{}
+ }
+ const selected=visible.find(({table})=>table.id===selectedId)||visible[0];
  if(stockRoomPresentation()==='accordion'){
   const opened=stockRoomOpenTables.get(location.id)||new Set([selected.table.id]);
   stockRoomOpenTables.set(location.id,opened);
@@ -38,7 +51,7 @@ function stockRoomBindPresentation(root){
  });
  root.querySelectorAll('[data-sr-focus]').forEach(button=>button.onclick=()=>{
   const id=button.dataset.srFocus;
-  stockRoomSelectedTables.set(stockRoomLocation().id,id);
+  stockRoomRememberTable(stockRoomLocation().id,id);
   stockRoomRender();
   root.querySelector('[data-sr-focus="'+CSS.escape(id)+'"]')?.focus();
  });
@@ -129,7 +142,7 @@ function stockRoomSearchResults(){
   if(!row)return stockRoomSearchResults();
   if(!table||stockRoomStyle(table).hidden)return stockRoomEdit(row.id);
   if(!stockRoomView(view=>view.locationId=table.locationId))return;
-  stockRoomSelectedTables.set(table.locationId,table.id);
+  stockRoomRememberTable(table.locationId,table.id);
   const opened=stockRoomOpenTables.get(table.locationId)||new Set();
   opened.add(table.id);stockRoomOpenTables.set(table.locationId,opened);
   stockRoomFound=row.id;stockRoomSearch='';
