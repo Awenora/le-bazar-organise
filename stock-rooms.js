@@ -83,7 +83,7 @@ function stockRoomSections(location,tables,navigation){
  const visible=shown.filter(entry=>!entry.style.hidden);
  if(!visible.length){
   const empty='<p>Aucun tableau visible dans ce lieu.</p>';
-  return stockRoomPresentation()==='focus'?'<div class="sr-focus"><aside>'+navigation+'</aside><div class="sr-current">'+empty+'</div></div>':empty;
+  return stockRoomPresentation()==='focus'?'<div class="sr-focus"><aside class="sr-sidebar">'+navigation+'</aside><div class="sr-current">'+empty+'</div></div>':empty;
  }
  let selectedId=stockRoomSelectedTables.get(location.id);
  if(!selectedId&&stockRoomPresentation()==='focus'){
@@ -217,11 +217,8 @@ function stockRoomNavigation(location,focused){
  };
  const menu='<button id="srLocations" aria-label="Menu du Stock" title="Menu du Stock">'+(focused?'Gérer les rangements':'⋯')+'</button>';
  if(!focused)return '<nav id="stockRoomNav" class="sr-nav" aria-label="Lieux du Stock">'+places.map(placeButton).join('')+menu+'</nav>';
- const first=places.slice(0,5);
- if(places.length>5&&!first.some(p=>p.id===location.id))first[4]=location;
- const more=places.filter(p=>!first.includes(p));
- return '<div class="sr-nav-label">Pièces</div><nav id="stockRoomNav" class="sr-nav" aria-label="Lieux du Stock">'+first.map(placeButton).join('')+
-  '<details class="sr-more"><summary>Plus…</summary><div class="sr-more-panel">'+more.map(placeButton).join('')+menu+
+ return '<div class="sr-nav-label">Pièces</div><nav id="stockRoomNav" class="sr-nav" aria-label="Lieux du Stock">'+places.map(placeButton).join('')+
+  '<details class="sr-more"><summary aria-label="Commandes du Stock" title="Commandes du Stock">⋯</summary><div class="sr-more-panel">'+menu+
   '<button type="button" id="srViewMode">Tous les tableaux</button></div></details></nav>';
 }
 function stockRoomSearchBar(focused){

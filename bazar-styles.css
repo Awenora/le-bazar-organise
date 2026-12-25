@@ -1533,8 +1533,8 @@ html:not(.phone-appearance-locked) .sr-page .sr-dragging .sr-heading{cursor:grab
 
 /* The free layout remains the surface for table placement and styling. */
 /* Desktop Stock follows the approved reference; the mobile accordion keeps its own rules. */
-.sr-page[data-sr-presentation=focus]{--sr-search-width:min(590px,100%);--sr-accent:#70482f}
-.sr-page[data-sr-presentation=focus] .sr-welcome{margin-bottom:12px}
+.sr-page[data-sr-presentation=focus]{display:flex;flex-direction:column;overflow:hidden;--sr-search-width:min(590px,100%);--sr-accent:#70482f}
+.sr-page[data-sr-presentation=focus] .sr-welcome{flex:none;margin-bottom:12px}
 .sr-page[data-sr-presentation=focus] .sr-tools{width:var(--sr-search-width)}
 .sr-search-frame{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 12px;box-sizing:border-box;border:2px solid var(--sr-accent);border-radius:10px;background:var(--bazar-card,#fff9ed)}
 .sr-page[data-sr-presentation=focus] #srSearch{flex:1;min-width:0;width:100%;border:0;padding:8px 0;background:transparent}
@@ -1551,8 +1551,8 @@ html:not(.phone-appearance-locked) .sr-page .sr-dragging .sr-heading{cursor:grab
 .sr-search-footer{display:block;padding:9px 13px}
 .sr-page[data-sr-presentation=focus] mark{color:inherit;background:#f2d9b4;border-radius:3px}
 body:has(.sr-page[data-sr-presentation=focus]) #calendarTodayTab{display:none!important}
-.sr-focus{display:grid;grid-template-columns:clamp(195px,25%,280px) minmax(0,1fr);gap:14px;align-items:start}
-.sr-sidebar{min-width:0;padding:4px 0;background:#f4e3c778;border-radius:8px}
+.sr-focus{display:grid;flex:1;min-height:0;grid-template-columns:clamp(195px,25%,280px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:14px}
+.sr-sidebar{align-self:start;max-height:100%;overflow:auto;box-sizing:border-box;min-width:0;padding:4px 0;background:#f4e3c778;border-radius:8px}
 .sr-nav-label{font-size:12px;text-transform:uppercase;opacity:.85;margin:0 0 6px 3px}
 #main .sr-page[data-sr-presentation=focus] #stockRoomNav{justify-content:flex-start;align-items:start;gap:5px;min-height:0;margin-bottom:14px}
 #main .sr-page[data-sr-presentation=focus] .sr-place-select{padding:7px 10px!important}
@@ -1567,9 +1567,10 @@ body:has(.sr-page[data-sr-presentation=focus]) #calendarTodayTab{display:none!im
 #main .sr-page[data-sr-presentation=focus] .sr-rail-item:not([aria-pressed=true]):not(:hover){background:transparent!important}
 .sr-rail-meta{display:inline-flex;align-items:center;gap:4px;font-size:12px}
 #main .sr-page[data-sr-presentation=focus] :is(.sr-filters,.sr-rail,#stockRoomNav) button[aria-pressed=true]{background:var(--sr-accent)!important;color:#fff4e3!important;border-color:var(--sr-accent)!important;box-shadow:none!important}
-.sr-page .sr-current{min-width:0}
-.sr-page .sr-current .sr-table{position:static;width:100%;min-height:max(14rem,calc(100dvh - 135px));border-radius:12px}
-.sr-page .sr-current .sr-body{flex:1 1 auto;margin:0;padding:0 16px 10px}
+.sr-page .sr-current{min-width:0;min-height:0}
+.sr-page .sr-current .sr-table{position:static;width:100%;height:100%;min-height:0;border-radius:12px}
+.sr-page .sr-current .sr-body{flex:1 1 0;overflow:auto;margin:0;padding:0 16px 10px}
+.sr-page .sr-current .sr-filters{flex:none}
 .sr-page .sr-current .sr-header{padding:12px 16px 5px}
 .sr-page .sr-current .sr-heading{font:700 clamp(20px,2.1vw,28px)/1.15 Georgia,serif}
 .sr-page .sr-current [data-sr-emoji]{display:none}
