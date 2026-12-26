@@ -212,7 +212,7 @@ html.bazar-dark #main .sr-page[data-sr-presentation=focus] :is(.sr-rail,.sr-comp
 .sr-page .sr-compact :is(.sr-count button,[data-sr-cart],[data-sr-row-menu]){box-sizing:border-box;width:32px;min-width:32px;height:32px;border:1px solid var(--line,#bc9c78);border-radius:8px;background:#fff5e3;font-size:16px}
 #main .sr-page[data-sr-presentation=focus] :is(.sr-compact,.sr-current .sr-header) :is([data-sr-row-menu],[data-sr-table-menu]){min-width:32px;border:1px solid var(--line,#bc9c78);background:#fff5e3}
 .sr-page .sr-compact [data-sr-row-menu]{margin-left:7px}
-.sr-compact .sr-actions{white-space:nowrap}
+.sr-page .sr-compact td.sr-actions{padding-inline-start:20px;white-space:nowrap}
 .sr-compact .sr-cart{display:inline-grid;grid-template-columns:32px 57px;column-gap:6px}
 .sr-compact .sr-cart [data-sr-cart]{grid-area:1 / 1}
 .sr-compact .sr-cart>span{grid-area:1 / 2;justify-self:start}
