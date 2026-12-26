@@ -25,7 +25,7 @@ html.bazar-dark :is(body>header,dialog,#visualEditorPanel,#weeklyRecipeAward,.ba
 html.bazar-dark dialog::backdrop{background:#000a}
 html.bazar-dark body :is(.panel,.month-panel,.side-panel,.card,.notebook-cover,.notebook-removable,.open-notebook,.shop-store,.courses-table,.sr-table,.budget-panel,.winner,.weekly-award,.notice,.settings-coming){background-color:#292d31!important}
 html.bazar-dark body :is(.weekday,.day,.dayhead,.day-number,.evening,.weekrow,.weekmeal,.date,.tabs,.side-tabs,.courses-table-heading,.courses-primary-category>summary,.courses-arrow-nav,.courses-remaining,.cart-undo,.courses-list-empty,.courses-list-error,.course-column-labels,.sr-header,.sr-page thead,.budget-panel-title,.budget-balance,.budget-category-total,.budget-month-anchor){background-color:#32363a!important}
-html.bazar-dark body :is(.calendar,.day-meals,.courses-board,.courses-workspace,.sr-page,.sr-columns){background-color:transparent!important}
+html.bazar-dark body :is(.calendar,.day-meals,.courses-board,.courses-workspace,.sr-page){background-color:transparent!important}
 html.bazar-dark body :is(.courses-line,.sr-page tbody tr,.budget-scroll tbody tr){background-color:#292d31!important}
 html.bazar-dark body :is(.courses-line:nth-child(even),.sr-page tbody tr:nth-child(even),.budget-scroll tbody tr:nth-child(even)){background-color:#303438!important}
 html.bazar-dark body .courses-line.is-in-cart{background-color:#353c36!important}

@@ -1,15 +1,14 @@
 /* Stock rooms adapt the existing inventory, catalogue and visual edit session. */
 const stockRoomModel=window.BazarStockRooms;
-let stockRoomSearch='',stockRoomDrag=null,stockRoomAdding=null,stockRoomLastUndo=null;
+let stockRoomSearch='',stockRoomAdding=null,stockRoomLastUndo=null;
 const stockRoomExpanded=new Set();
-let stockRoomGesturePrefs=null;
-let stockRoomFreeView=false,stockRoomFound=null,stockRoomFilter='all',stockRoomSearchMatch=null;
+let stockRoomFound=null,stockRoomFilter='all',stockRoomSearchMatch=null;
 const stockRoomStateLabels={zero:'Conservé à 0',empty:'Épuisé',low:'À racheter'};
 const stockRoomFilterLabels={all:'Tout',low:'À racheter',zero:'Conservés à 0'};
 const stockRoomSelectedTables=new Map(),stockRoomOpenTables=new Map();
 function stockRoomPresentation(){
  if(visualViewportMode==='mobile')return 'accordion';
- return (visualEditSession?.stockFreeLayout??stockRoomFreeView)?'free':'focus';
+ return 'focus';
 }
 function stockRoomTablePreference(locationId){
  return 'bazar-stock-last-table:'+(data.householdId||'local')+':'+locationId;
@@ -72,22 +71,17 @@ function stockRoomRefreshFilters(){
   tr.querySelector('.sr-row-tag').innerHTML=stockRoomTag(state,stockRoomStateLabels[state]);
  }
 }
-function stockRoomOrderedTables(tables,focus){
- const desktop=focus?stockRoomPrefs().modes.desktop:null;
- return tables.map(table=>({table,style:stockRoomStyle(table)})).sort((a,b)=>{
+function stockRoomOrderedTables(tables,mode=visualViewportMode){
+ const ranks=stockRoomPrefs().modes[mode]||{};
+ return tables.map(table=>({table,style:stockRoomStyle(table,mode)})).sort((a,b)=>{
   const prior=a.style.column-b.style.column||a.style.order-b.style.order;
-  if(!desktop)return prior;
-  const rankA=desktop[a.table.id]?.railOrder??Infinity,rankB=desktop[b.table.id]?.railOrder??Infinity;
+  const rankA=ranks[a.table.id]?.railOrder??Infinity,rankB=ranks[b.table.id]?.railOrder??Infinity;
   return rankA===rankB?prior:rankA-rankB;
  });
 }
 function stockRoomSections(location,tables,navigation){
  const focused=stockRoomPresentation()==='focus';
- const shown=stockRoomOrderedTables(tables,focused);
- if(stockRoomPresentation()==='free'){
-  return '<div class="sr-columns">'+[0,1,2].map(n=>'<div class="sr-column" data-sr-column="'+n+'">'+
-   shown.filter(entry=>entry.style.column===n).map(({table})=>stockRoomTable(table)).join('')+'</div>').join('')+'</div>';
- }
+ const shown=stockRoomOrderedTables(tables);
  const visible=shown.filter(entry=>!entry.style.hidden);
  if(!visible.length){
   const empty='<p>Aucun tableau visible dans ce lieu.</p>';
@@ -118,26 +112,7 @@ function stockRoomCurrent(content){
  return '<div id="stockRoomCurrent" class="sr-current" aria-label="Tableau des produits">'+content+'</div>';
 }
 function stockRoomBindPresentation(root){
- const details=root.querySelector('.sr-more'),popup=details?.querySelector('[popover]');
- if(popup?.showPopover){
-  details.addEventListener('toggle',()=>{
-   if(!details.open){
-    if(popup.matches(':popover-open'))popup.hidePopover();
-    return;
-   }
-   if(!popup.matches(':popover-open'))popup.showPopover();
-   const anchor=details.querySelector('summary').getBoundingClientRect();
-   const {width,height}=popup.getBoundingClientRect();
-   const below=anchor.bottom+5;
-   popup.style.left=Math.max(8,Math.min(anchor.left,innerWidth-width-8))+'px';
-   popup.style.top=Math.max(8,below+height<=innerHeight-8?below:anchor.top-height-5)+'px';
-  });
-  popup.addEventListener('toggle',event=>{if(event.newState==='closed')details.open=false;});
- }
  for(const input of root.querySelectorAll('[data-sr-auto],[data-sr-threshold]'))input.onchange=()=>stockRoomEditRestock(input);
- root.querySelector('#srViewMode')?.addEventListener('click',()=>{
-  stockRoomFreeView=!stockRoomFreeView;stockRoomRender();(stockRoomFreeView?$('#srViewMode'):$('.sr-more summary'))?.focus();
- });
  const board=root.querySelector('.sr-page[data-sr-presentation=focus]');
  if(board){
   board.dataset.srFilter=stockRoomFilter;
@@ -194,11 +169,10 @@ function stockRoomCountControl(input){
  return ok;
 }
 
-function stockRoomRoot(){return visualEditSession?.draft||stockRoomGesturePrefs||data.visualPreferences;}
+function stockRoomRoot(){return visualEditSession?.draft||data.visualPreferences;}
 function stockRoomState(){return stockRoomModel.ensure(data);}
 function stockRoomPrefs(){const root=stockRoomRoot();root.stockRoomTables??={view:{},modes:{desktop:{},mobile:{}}};return root.stockRoomTables;}
-function stockRoomDefaultHeight(t){const pageEl=document.querySelector('.sr-page'),board=document.querySelector('.sr-columns'),pageRect=pageEl?.getBoundingClientRect(),boardRect=board?.getBoundingClientRect();const available=Math.max(420,(pageEl?.clientHeight||innerHeight-180)-(boardRect&&pageRect?boardRect.top-pageRect.top+pageEl.scrollTop:110)-12);const all=stockRoomState().tables.filter(x=>!x.deletedAt&&x.locationId===t.locationId),count=all.filter(x=>x.column===t.column).length||1;const usable=available-12*(count-1);const weight=t.id==='utility-fridge'&&count===2?.58:t.id==='utility-freezer'&&count===2?.42:1/count;return Math.max(140,Math.floor(usable*weight));}
-function stockRoomStyle(t){const p=stockRoomPrefs(),mode=sharedMode(),root=stockRoomRoot(),prior={...root.familyShoppingVisual?.modes?.desktop?.[t.locationId],...root.familyShoppingVisual?.modes?.[mode]?.[t.locationId]};delete prior.title;delete prior.emoji;const desktop=p.modes?.desktop?.[t.id],specific=p.modes?.[mode]?.[t.id];return {...familyPlaceBase(),...prior,x:0,width:0,height:specific?.height??desktop?.height??stockRoomDefaultHeight(t),tableGap:12,maxBodyHeight:0,borderWidth:1,radius:17,cartSize:30,formatWidth:64,productWidth:0,headerWeight:600,headerSize:0,buyWidth:132,rowSpace:4,column:t.column,order:t.order,hidden:false,...p.modes?.desktop?.[t.id],...p.modes?.[mode]?.[t.id],cartSize:p.cartSizes?.[mode]||p.cartSizes?.desktop||30,emoji:p.modes?.[mode]?.[t.id]?.emoji??p.modes?.desktop?.[t.id]?.emoji??t.emoji};}
+function stockRoomStyle(t,mode=sharedMode()){const p=stockRoomPrefs(),root=stockRoomRoot(),prior={...root.familyShoppingVisual?.modes?.desktop?.[t.locationId],...root.familyShoppingVisual?.modes?.[mode]?.[t.locationId]};delete prior.title;delete prior.emoji;return {...familyPlaceBase(),...prior,borderWidth:1,radius:17,cartSize:30,formatWidth:64,productWidth:0,headerWeight:600,headerSize:0,buyWidth:132,rowSpace:4,column:t.column,order:t.order,hidden:false,...p.modes?.desktop?.[t.id],...p.modes?.[mode]?.[t.id],cartSize:p.cartSizes?.[mode]||p.cartSizes?.desktop||30,emoji:p.modes?.[mode]?.[t.id]?.emoji??p.modes?.desktop?.[t.id]?.emoji??t.emoji};}
 function stockRoomLocationKey(l){return l.visualKey||((l.emoji?l.emoji+' ':'')+l.name).trim();}
 function stockRoomLocationPresentation(l){const key=stockRoomLocationKey(l),root=visualEditSession?.draft||data.visualPreferences,cfg=root.sharedCommandGroups?.['stock-room-navigation']?.modes?.[sharedMode()]?.items?.[key],label=String(cfg?.label||'').trim();if(!label)return {name:l.name,emoji:l.emoji||''};const emoji=l.emoji||'';return {name:emoji&&label.startsWith(emoji)?label.slice(emoji.length).trim():label,emoji:emoji&&label.startsWith(emoji)?emoji:''};}
 function stockRoomUpdateLocationLabel(l){const key=stockRoomLocationKey(l);l.visualKey=key;for(const root of [data.visualPreferences,visualEditSession?.draft,visualEditSession?.baseline].filter(Boolean))for(const mode of ['desktop','mobile']){const cfg=root.sharedCommandGroups?.['stock-room-navigation']?.modes?.[mode]?.items?.[key];if(cfg)cfg.label=((l.emoji?l.emoji+' ':'')+l.name).trim();}}
@@ -311,7 +285,7 @@ function stockRoomDisplayUnit(count,unit,format,description,unknownUnit,review){
  return unit?'<select disabled title="'+esc(description)+'" aria-label="'+esc(description)+'"><option>'+esc([unit,format].filter(Boolean).join(' · '))+'</option></select>'+
   (review?'<small class="sr-count-review">'+esc(review)+'</small>':''):unknownUnit;
 }
-function stockRoomTable(t,opened,focus){const rows=focus?null:stockRoomModel.tableItems(data,t.id),refs=t.referencePasta?data.shoppingCatalog.filter(p=>window.BazarCatalogueFamille.selectable(p)&&stockRoomModel.isPasta(p.name)&&!data.inventory.items.some(i=>i.tableId===t.id&&i.catalogId===p.id)):[];return '<article id="sr-table-'+esc(t.id)+'" class="sr-table" data-sr-table="'+esc(t.id)+'"><header class="sr-header"><button class="sr-grip" data-sr-grip="'+esc(t.id)+'" title="Déplacer ce tableau" aria-label="Déplacer '+esc(t.name)+'">⠿</button>'+(opened===undefined?'<span class="sr-heading">':'<button type="button" class="sr-heading" data-sr-toggle="'+esc(t.id)+'" aria-controls="sr-body-'+esc(t.id)+'" aria-expanded="'+opened+'">')+'<span data-sr-emoji>'+esc(t.emoji)+'</span> <span data-sr-title>'+esc(t.name)+'</span>'+(opened===undefined?'</span>':'</button>')+(focus?'<small class="sr-table-meta">'+esc(focus.location)+' · '+focus.rows.length+' produit'+(focus.rows.length===1?'':'s')+'</small>':'')+'<button data-sr-add="'+esc(t.id)+'" title="Ajouter un produit à ce tableau">＋ Produit</button><button data-sr-table-menu="'+esc(t.id)+'" aria-label="Réglages de '+esc(t.name)+'">⋯</button></header>'+(focus?stockRoomFilters(focus.rows):'')+'<div class="sr-body" id="sr-body-'+esc(t.id)+'" '+(opened===false?'hidden':'')+'>'+(focus?'<table class="sr-compact" aria-label="Produits et quantités"><colgroup><col data-sr-focus-width="focusProductWidth"><col class="sr-state-col" data-sr-focus-width="focusStateWidth"><col class="sr-qty-col" data-sr-focus-width="focusStockWidth"><col class="sr-actions-col" data-sr-focus-width="focusCoursesWidth"><col class="sr-auto-col" data-sr-focus-width="focusAutoWidth"><col class="sr-threshold-col" data-sr-focus-width="focusThresholdWidth"></colgroup><thead><tr><th scope="col" data-sr-col="focusProductWidth">Produit</th><th scope="col" data-sr-col="focusStateWidth">État</th><th scope="col" data-sr-col="focusStockWidth" class="sr-stock-heading">Stock</th><th scope="col" data-sr-col="focusCoursesWidth" class="sr-courses-heading">Courses</th><th scope="col" data-sr-col="focusAutoWidth" class="sr-restock-heading" aria-label="Renouvellement automatique">Auto</th><th scope="col" data-sr-col="focusThresholdWidth" class="sr-restock-heading">Seuil</th></tr></thead><tbody>'+focus.rows.map(({row,state})=>stockRoomRow(row,state)).join('')+'</tbody></table><p class="sr-filter-empty">Aucun produit dans cette vue.</p>':'<table><colgroup><col class="sr-stock-col"><col class="sr-format-col"><col class="sr-product-col"><col class="sr-buy-col"></colgroup><thead><tr><th data-sr-col="quantityWidth">Quantité</th><th data-sr-col="formatWidth">Format</th><th data-sr-col="productWidth">Produit</th><th data-sr-col="buyWidth">🛒</th></tr></thead><tbody>'+rows.map(row=>stockRoomRow(row)).join('')+'</tbody></table>')+(opened!==undefined&&!rows.length?'<p class="sr-mobile-empty">Aucun produit dans ce rangement.</p>':'')+(refs.length?'<details class="sr-references"><summary>Catalogue · présence à confirmer ('+refs.length+')</summary>'+refs.map(p=>'<div>'+esc(p.name)+' <button data-sr-reference="'+esc(p.id)+'" data-sr-destination="'+esc(t.id)+'">Inventorier</button></div>').join('')+'</details>':'')+'</div><button type="button" class="sr-resize" data-sr-resize="'+esc(t.id)+'" aria-label="Redimensionner '+esc(t.name)+'" title="Tirer pour redimensionner">↘</button></article>';}
+function stockRoomTable(t,opened,focus){const rows=focus?null:stockRoomModel.tableItems(data,t.id),refs=t.referencePasta?data.shoppingCatalog.filter(p=>window.BazarCatalogueFamille.selectable(p)&&stockRoomModel.isPasta(p.name)&&!data.inventory.items.some(i=>i.tableId===t.id&&i.catalogId===p.id)):[];return '<article id="sr-table-'+esc(t.id)+'" class="sr-table" data-sr-table="'+esc(t.id)+'"><header class="sr-header">'+ (opened===undefined?'<span class="sr-heading">':'<button type="button" class="sr-heading" data-sr-toggle="'+esc(t.id)+'" aria-controls="sr-body-'+esc(t.id)+'" aria-expanded="'+opened+'">')+'<span data-sr-emoji>'+esc(t.emoji)+'</span> <span data-sr-title>'+esc(t.name)+'</span>'+(opened===undefined?'</span>':'</button>')+(focus?'<small class="sr-table-meta">'+esc(focus.location)+' · '+focus.rows.length+' produit'+(focus.rows.length===1?'':'s')+'</small>':'')+'<button data-sr-add="'+esc(t.id)+'" title="Ajouter un produit à ce tableau">＋ Produit</button><button data-sr-table-menu="'+esc(t.id)+'" aria-label="Réglages de '+esc(t.name)+'">⋯</button></header>'+(focus?stockRoomFilters(focus.rows):'')+'<div class="sr-body" id="sr-body-'+esc(t.id)+'" '+(opened===false?'hidden':'')+'>'+(focus?'<table class="sr-compact" aria-label="Produits et quantités"><colgroup><col data-sr-focus-width="focusProductWidth"><col class="sr-state-col" data-sr-focus-width="focusStateWidth"><col class="sr-qty-col" data-sr-focus-width="focusStockWidth"><col class="sr-actions-col" data-sr-focus-width="focusCoursesWidth"><col class="sr-auto-col" data-sr-focus-width="focusAutoWidth"><col class="sr-threshold-col" data-sr-focus-width="focusThresholdWidth"></colgroup><thead><tr><th scope="col" data-sr-col="focusProductWidth">Produit</th><th scope="col" data-sr-col="focusStateWidth">État</th><th scope="col" data-sr-col="focusStockWidth" class="sr-stock-heading">Stock</th><th scope="col" data-sr-col="focusCoursesWidth" class="sr-courses-heading">Courses</th><th scope="col" data-sr-col="focusAutoWidth" class="sr-restock-heading" aria-label="Renouvellement automatique">Auto</th><th scope="col" data-sr-col="focusThresholdWidth" class="sr-restock-heading">Seuil</th></tr></thead><tbody>'+focus.rows.map(({row,state})=>stockRoomRow(row,state)).join('')+'</tbody></table><p class="sr-filter-empty">Aucun produit dans cette vue.</p>':'<table><colgroup><col class="sr-stock-col"><col class="sr-format-col"><col class="sr-product-col"><col class="sr-buy-col"></colgroup><thead><tr><th>Quantité</th><th>Format</th><th>Produit</th><th>🛒</th></tr></thead><tbody>'+rows.map(row=>stockRoomRow(row)).join('')+'</tbody></table>')+(opened!==undefined&&!rows.length?'<p class="sr-mobile-empty">Aucun produit dans ce rangement.</p>':'')+(refs.length?'<details class="sr-references"><summary>Catalogue · présence à confirmer ('+refs.length+')</summary>'+refs.map(p=>'<div>'+esc(p.name)+' <button data-sr-reference="'+esc(p.id)+'" data-sr-destination="'+esc(t.id)+'">Inventorier</button></div>').join('')+'</details>':'')+'</div></article>';}
 function stockRoomNavigation(location,focused){
  const places=typeof stockRoomLocationList==='function'?stockRoomLocationList(focused?'desktop':undefined):familyState().locations;
  const placeButton=loc=>{
@@ -319,18 +293,15 @@ function stockRoomNavigation(location,focused){
   return '<span class="sr-place-tab" id="'+esc(stockRoomLocationKey(loc))+'" data-sr-place="'+esc(loc.id)+'"><button class="sr-place-select" data-sr-location="'+esc(loc.id)+
    '" aria-pressed="'+(loc.id===location.id)+'" title="'+esc(shown.name)+'">'+esc(!focused&&shown.emoji?shown.emoji+' ':'')+esc(shown.name)+'</button></span>';
  };
- const menu='<button id="srLocations" aria-label="Menu du Stock" title="Menu du Stock">'+(focused?'Gérer les rangements':'⋯')+'</button>';
- if(!focused)return '<nav id="stockRoomNav" class="sr-nav" aria-label="Lieux du Stock">'+places.map(placeButton).join('')+menu+'</nav>';
  return '<nav id="stockRoomNav" class="sr-nav" aria-label="Lieux du Stock">'+places.map(placeButton).join('')+
-  '<details class="sr-more"><summary aria-label="Commandes du Stock" title="Commandes du Stock">⋯</summary><div class="sr-more-panel" popover="auto">'+menu+
-  '<button type="button" id="srViewMode">Tous les tableaux</button></div></details></nav>';
+  '<button type="button" id="srLocations" aria-label="Gérer les rangements" title="Gérer les rangements">⋯</button></nav>';
 }
 function stockRoomSearchBar(focused){
  const match=focused&&stockRoomSearchMatch;
  return '<div id="stockRoomTools" class="sr-tools">'+(focused?'<div class="sr-search-frame"><span class="sr-search-icon" aria-hidden="true"></span>':'')+
   '<input id="srSearch" type="search" placeholder="Rechercher un produit dans tout le stock…" aria-label="Recherche globale Stock" value="'+esc(stockRoomSearch)+'"'+(match?' hidden':'')+'>'+
   (match?'<span class="sr-search-match"><strong>'+esc(match.name)+'</strong><small>'+esc(match.path)+'</small></span><button type="button" id="srClearMatch" aria-label="Effacer le résultat">×</button>':'')+
-  (focused?'</div>':'')+(stockRoomPresentation()==='free'&&!visualEditSession?'<button type="button" id="srViewMode">Un tableau à la fois</button>':'')+'</div>'+
+  (focused?'</div>':'')+'</div>'+
   '<div id="srSearchResults" '+(!stockRoomSearch?'hidden':'')+'></div>';
 }
 function stockRoomRender(){
@@ -406,7 +377,89 @@ function stockRoomRestoreItems(){
 }
 function stockRoomRenderUndo(){document.querySelector('.sr-undo')?.remove();if(!stockRoomLastUndo)return;const button=document.createElement('button');button.type='button';button.id='srUndo';button.className='sr-undo';button.textContent='↶ Annuler';button.setAttribute('aria-label','Annuler la dernière suppression du Stock');button.onclick=()=>{const fn=stockRoomLastUndo;if(fn&&familyCommit(fn,false)){stockRoomLastUndo=null;stockRoomRender();}};document.querySelector('#stockRoomNav')?.append(button);applyVisualPreferences();}
 function stockRoomUndo(text,fn){stockRoomLastUndo=fn;stockRoomRenderUndo();}
-function stockRoomAddTable(){familyModal('<h2>Ajouter un tableau</h2><form id="srNewTable"><label>Titre<input name="name" required></label><label>Emoji<input name="emoji" value="📦"></label><label>Colonne<select name="column"><option value="0">1</option><option value="1">2</option><option value="2">3</option></select></label><button>Ajouter</button><button type="button" data-family-close>Annuler</button></form>');$('#srNewTable').onsubmit=e=>{e.preventDefault();const v=new FormData(e.target);if(familyCommit(()=>stockRoomModel.addTable(data,{name:v.get('name'),emoji:v.get('emoji'),column:v.get('column'),locationId:stockRoomLocation().id}),false)){familyClose();stockRoomRender();}};}
+function stockRoomSetTableOrder(ids,mode=visualViewportMode){
+ const ranks=stockRoomPrefs().modes[mode];
+ ids.forEach((id,index)=>(ranks[id]??={}).railOrder=index);
+}
+function stockRoomAppendTable(id,locationId){
+ const others=stockRoomState().tables.filter(t=>!t.deletedAt&&t.locationId===locationId&&t.id!==id);
+ for(const mode of ['desktop','mobile']){
+  const order=stockRoomOrderedTables(others,mode).map(entry=>entry.table.id);
+  stockRoomSetTableOrder([...order,id],mode);
+ }
+}
+function stockRoomAddTable(){
+ const locationId=stockRoomLocation().id;
+ familyModal('<h2>Ajouter un rangement</h2><form id="srNewTable"><label>Nom<input name="name" required></label>'+
+  '<label>Emoji (facultatif)<input name="emoji" value="📦"></label><button>Ajouter</button>'+
+  '<button type="button" data-family-close>Annuler</button></form>');
+ $('#srNewTable').onsubmit=e=>{
+  e.preventDefault();
+  const values=new FormData(e.target);
+  let table;
+  if(familyCommit(()=>{
+   table=stockRoomModel.addTable(data,{name:values.get('name'),emoji:values.get('emoji'),locationId});
+   stockRoomAppendTable(table.id,locationId);
+  },false)){
+   stockRoomSearchMatch=null;
+   stockRoomRememberTable(locationId,table.id);
+   if(stockRoomPresentation()==='accordion'){
+    const opened=stockRoomOpenTables.get(locationId)||new Set();
+    opened.add(table.id);
+    stockRoomOpenTables.set(locationId,opened);
+   }
+   familyClose();stockRoomRender();
+  }
+ };
+}
+function stockRoomReorderTables(){
+ const locationId=stockRoomLocation().id,mode=visualViewportMode;
+ const tables=()=>stockRoomState().tables.filter(t=>!t.deletedAt&&t.locationId===locationId);
+ const ordered=stockRoomOrderedTables(tables(),mode).map(entry=>entry.table);
+ const original=ordered.map(t=>t.id);
+ familyModal('<h2>Réorganiser les rangements</h2><form id="srReorderTables">'+
+  '<label>Rangement<select name="table"></select></label>'+
+  '<p><button type="button" data-sr-step="-1">Monter</button> <button type="button" data-sr-step="1">Descendre</button></p>'+
+  '<button>Enregistrer</button><button type="button" data-family-close>Annuler</button></form>');
+ const form=$('#srReorderTables'),select=form.elements.table;
+ const steps=[...form.querySelectorAll('[data-sr-step]')];
+ const update=()=>steps.forEach(button=>button.disabled=!ordered[select.selectedIndex+Number(button.dataset.srStep)]||select.selectedIndex<0);
+ const draw=selected=>{
+  select.innerHTML=ordered.map(t=>'<option value="'+esc(t.id)+'">'+esc(stockRoomStyle(t).title||t.name)+'</option>').join('');
+  if(selected)select.value=selected;
+  update();
+ };
+ select.onchange=update;
+ for(const button of steps)button.onclick=()=>{
+  const from=select.selectedIndex,to=from+Number(button.dataset.srStep);
+  if(from<0||!ordered[to])return;
+  [ordered[from],ordered[to]]=[ordered[to],ordered[from]];
+  draw(ordered[to].id);
+  if(button.disabled)select.focus();
+ };
+ draw();
+ form.onsubmit=e=>{
+  e.preventDefault();
+  if(ordered.every((table,index)=>table.id===original[index]))return familyClose();
+  if(familyCommit(()=>{
+   const current=stockRoomOrderedTables(tables(),mode).map(({table})=>table.id);
+   if(current.length!==original.length||current.some((id,index)=>id!==original[index]))throw Error('Les rangements ont changé. Rouvre leur gestion.');
+   stockRoomSetTableOrder(ordered.map(t=>t.id),mode);
+  },false)){familyClose();stockRoomRender();}
+ };
+}
+function stockRoomShowHiddenTables(){
+ const mode=visualViewportMode,locationId=stockRoomLocation().id;
+ const hidden=stockRoomState().tables.filter(t=>!t.deletedAt&&t.locationId===locationId&&stockRoomStyle(t).hidden);
+ familyModal('<h2>Rangements masqués</h2><div class="sr-menu">'+hidden.map(t=>
+  '<button type="button" data-sr-show-table="'+esc(t.id)+'">Afficher '+esc(stockRoomStyle(t).title||t.name)+'</button>').join('')+
+  '</div><button data-family-close>Fermer</button>');
+ $('#dialog').querySelectorAll('[data-sr-show-table]').forEach(button=>button.onclick=()=>{
+  if(familyCommit(()=>{(stockRoomPrefs().modes[mode][button.dataset.srShowTable]??={}).hidden=false;},false)){
+   familyClose();stockRoomRender();
+  }
+ });
+}
 function stockRoomTableMenu(id){const current=stockRoomState().tables.find(t=>t.id===id),title=stockRoomStyle(current).title||current.name;familyModal('<h2>'+esc(title)+'</h2><div class="sr-menu"><button id="srPersonalize">Personnaliser / renommer</button><button id="srMoveTable">Changer de lieu</button><button id="srDeleteTable">Supprimer le tableau</button></div><button data-family-close>Fermer</button>');const personalize=$('#srPersonalize');if(phoneAppearanceLocked)personalize.remove();else personalize.onclick=()=>{familyClose();stockRoomSelect(id);};$('#srMoveTable').onclick=()=>stockRoomMoveLocation(id);$('#srDeleteTable').onclick=()=>{const t=stockRoomState().tables.find(t=>t.id===id),others=stockRoomState().tables.filter(t=>!t.deletedAt&&t.id!==id),items=stockRoomModel.tableItems(data,id);familyModal('<h2>Retirer '+esc(t.name)+' ?</h2><form id="srRemoveTable">'+(items.length?'<label>Déplacer ses '+items.length+' produits vers<select name="target" required><option value="">Choisir…</option>'+others.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join('')+'</select></label>':'<p>Aucun produit dans ce tableau.</p>')+'<button>Confirmer la suppression</button><button type="button" data-family-close>Annuler</button></form>');$('#srRemoveTable').onsubmit=e=>{e.preventDefault();const positions=items.map(i=>({id:i.id,locationId:i.locationId,tableId:i.tableId}));if(familyCommit(()=>stockRoomModel.removeTable(data,id,new FormData(e.target).get('target')),false)){familyClose();stockRoomRender();stockRoomUndo('Tableau retiré',()=>{delete t.deletedAt;for(const p of positions){const i=data.inventory.items.find(i=>i.id===p.id);if(i)Object.assign(i,p);}});}};};}
 function stockRoomLocations(){if(typeof stockSimpleAddLocation==='function')stockSimpleAddLocation();}
 /* Purchase ownership is separate from recipe quantities and physical inventory. */
@@ -446,7 +499,25 @@ function stockRoomBindCarts(root){
   input.onchange=()=>{if(input.value!==''&&input.validity.valid)change(Number(input.value));};
  });
 }
-function stockRoomMoveLocation(id){const table=stockRoomState().tables.find(t=>t.id===id);familyModal('<h2>Déplacer '+esc(table.name)+'</h2><form id="srMoveTableForm"><label>Lieu<select name="location" required>'+familyState().locations.map(l=>'<option value="'+esc(l.id)+'" '+(l.id===table.locationId?'selected':'')+'>'+esc(l.name)+'</option>').join('')+'</select></label><label>Colonne<select name="column">'+[0,1,2].map(n=>'<option value="'+n+'" '+(n===stockRoomStyle(table).column?'selected':'')+'>'+(n+1)+'</option>').join('')+'</select></label><button>Déplacer</button><button type="button" data-family-close>Annuler</button></form>');$('#srMoveTableForm').onsubmit=e=>{e.preventDefault();const values=new FormData(e.target),locationId=String(values.get('location')),column=Number(values.get('column'));if(familyCommit(()=>{table.locationId=locationId;table.column=column;table.order=Math.max(-1,...stockRoomState().tables.filter(t=>t.id!==id&&!t.deletedAt&&t.locationId===locationId).map(t=>Number(t.order)||0))+1;for(const i of stockRoomModel.tableItems(data,id))i.locationId=locationId;for(const mode of ['desktop','mobile']){const cfg=data.visualPreferences.stockRoomTables?.modes?.[mode]?.[id];if(cfg)for(const k of ['column','order','y'])delete cfg[k];}},false)){familyClose();stockRoomRender();}};}
+function stockRoomMoveLocation(id){
+ const table=stockRoomState().tables.find(t=>t.id===id&&!t.deletedAt);
+ if(!table)return;
+ familyModal('<h2>Déplacer '+esc(stockRoomStyle(table).title||table.name)+'</h2><form id="srMoveTableForm">'+
+  '<label>Pièce de destination<select name="location" required>'+familyState().locations.map(l=>
+   '<option value="'+esc(l.id)+'" '+(l.id===table.locationId?'selected':'')+'>'+esc(stockRoomLocationPresentation(l).name)+'</option>').join('')+
+  '</select></label><button>Déplacer</button><button type="button" data-family-close>Annuler</button></form>');
+ $('#srMoveTableForm').onsubmit=e=>{
+  e.preventDefault();
+  const locationId=new FormData(e.target).get('location');
+  if(locationId===table.locationId)return familyClose();
+  if(familyCommit(()=>{
+   if(!familyState().locations.some(l=>l.id===locationId))throw Error('Pièce introuvable.');
+   table.locationId=locationId;
+   for(const i of stockRoomModel.tableItems(data,id))i.locationId=locationId;
+   stockRoomAppendTable(id,locationId);
+  },false)){familyClose();stockRoomRender();}
+ };
+};
 
 // Search is an anchored overlay; it never changes the board's flow or dimensions.
 document.addEventListener('click',e=>{if(page!=='Réserves')return;const panel=document.getElementById('srSearchResults');if(panel&&!e.target.closest('#srSearchResults,#srSearch'))panel.hidden=true;});

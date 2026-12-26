@@ -21,7 +21,7 @@
 .phone-appearance-locked :is(.menu-width-handle, .notebook-position-grip,
   [data-free-head], .courses-resize-handle, .course-table-grip, .course-table-resize,
   #courseStoreHandles, .course-store-move, #courseArrange, [data-family-place-menu],
-  [data-sr-grip], [data-sr-resize], .layout-edit-check,
+  .layout-edit-check,
   [data-organize-type='shop-store'] .organize-grip,
   [data-organize-type='shop-category'] .organize-grip) {
   display: none !important;
