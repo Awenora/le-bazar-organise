@@ -7,6 +7,8 @@ const map=list=>new Map(list);
 const finalizesPurchase=change=>{const path=JSON.parse(change.key);return path[0]==='shoppingStockReceipts'&&path.at(-1)==='finalized'&&change.value?.value===true;};
 const cartFields=['shoppingCaddie','shoppingExcluded','shoppingStockReceipts'];
 const cartCell=key=>cartFields.some(field=>key.startsWith('["'+field+'"'));
+const stockEditFields=new Set(['inventory','familyShopping','manualShopping','shops','productFamilies',
+  'shoppingQuantities','shoppingBuyQuantities','shoppingCaddie','shoppingExcluded','shoppingHidden','automaticRestock']);
 function courseAction(diff,base,layoutBefore,layoutAfter){
   return {page:'Courses',changes:diff.map(c=>({...c,before:base.get(c.key),hadBefore:base.has(c.key)})),
     layoutBefore:clone(layoutBefore||{}),layoutAfter:clone(layoutAfter||{})};
@@ -25,10 +27,10 @@ export class CloudEngine {
       }catch{} // The family cache still contains a fallback copy of preferences.
     }
   }
-  persist(next){
+  persist(next,stock=false){
     const changedDisplay=this.displayStorage&&this.state&&next.local!==this.state.local&&!equal(next.local,this.state.local);
     const durable=changedDisplay?{...next,displayEpoch:crypto.randomUUID()}:next;
-    this.storage.setItem(this.storageKey,JSON.stringify(durable));
+    if(!stock||!this.storage.writeStockState?.(this.storageKey,durable))this.storage.setItem(this.storageKey,JSON.stringify(durable));
     this.state=durable;
     this.hasDurableState=true;
   }
@@ -54,8 +56,8 @@ export class CloudEngine {
     if(deferDownloadCache&&!Object.keys(legacy).length)this.state=next;
     else this.persist(next);
   }
-  shared(view){
-    const value=clone(view),base=inflate(cells(this.state.rows));
+  shared(view,scope){
+    const value=clone(view),base=inflate(cells(scope?this.state.rows.filter(row=>scope.has(row.path[0])):this.state.rows));
     // Display coordinates belong to the device even though historical defaults
     // were embedded in imported table descriptors. Preserve those server defaults.
     const tables=base.familyShopping?.stockRooms?.tables||[];
@@ -74,11 +76,15 @@ export class CloudEngine {
     }
     return value;
   }
-  edit(before,nextView,context={}){
+  localForEdit(nextView){
     const local={...this.state.local};
     for(const k of LOCAL_KEYS){if(Object.hasOwn(nextView,k))local[k]=clone(nextView[k]);else delete local[k];}
     if(nextView.inventory?.layout)local.inventory={layout:clone(nextView.inventory.layout)};
     local.tablePositions=Object.fromEntries((nextView.familyShopping?.stockRooms?.tables||[]).map(t=>[t.id,{column:t.column,order:t.order}]));
+    return local;
+  }
+  edit(before,nextView,context={}){
+    const local=this.localForEdit(nextView);
     const proposed=this.shared(nextView),base=this.shared(before),diff=changes(base,proposed);
     if(this.displayStorage&&!diff.length&&!context.checkpoint){
       try{this.persistDisplay(local);}
@@ -110,8 +116,39 @@ export class CloudEngine {
     if(equal(before,after))return true;
     const want=this.state.want.slice();
     want[index]=[key,{...current,value:clone(after)}];
-    this.persist({...this.state,want});
-    // The Stock already displays this local action. The queued sync handles remote updates.
+    this.persist({...this.state,want},true);
+    return true;
+  }
+  editStockFields(before,after){
+    if(this.state.conflicts.length)return null;
+    const scope=new Set();
+    for(const field of new Set([...Object.keys(before),...Object.keys(after)])){
+      if(JSON.stringify(before[field])===JSON.stringify(after[field]))continue;
+      if(LOCAL_KEYS.has(field))continue;
+      if(!stockEditFields.has(field))return null;
+      scope.add(field);
+    }
+    const local=this.localForEdit(after);
+    const displayOnly=()=>{
+      try{this.persistDisplay(local);}
+      catch(error){error.bazarDisplayOnly=true;throw error;}
+      return false;
+    };
+    if(!scope.size)return displayOnly();
+    const pick=view=>Object.fromEntries([...scope].filter(field=>Object.hasOwn(view,field)).map(field=>[field,view[field]]));
+    const base=this.shared(pick(before),scope),proposed=this.shared(pick(after),scope);
+    const belongs=key=>scope.has(JSON.parse(key)[0]);
+    const current=new Map(this.state.want.filter(([key])=>belongs(key)));
+    const combined=merge(base,proposed,current);
+    if(combined.conflicts.length)return null;
+    const diff=changes(current,combined.cells);
+    if(!diff.length)return displayOnly();
+    const want=map(this.state.want);
+    for(const change of diff){
+      if(change.deleted)want.delete(change.key);
+      else want.set(change.key,change.value);
+    }
+    this.persist({...this.state,want:array(want),local},true);
     return true;
   }
   courseSelection(){return inflate(new Map(this.state.want.filter(([key])=>cartCell(key))));}

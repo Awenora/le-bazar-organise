@@ -1,17 +1,36 @@
 import {encodeCache,decodeCache} from './cache-codec.mjs?v=perf-cache';
 import {equal} from './records.mjs?v=synchronisation-comparaison-1';
 
+const rowIndexes=rows=>new Map(rows.map((row,index)=>[JSON.stringify(row.path),index]));
+function wantedEntry(rows,indexes,entry){
+  const index=indexes.get(entry[0]),row=rows[index];
+  return row&&!row.deleted&&equal(row.payload,entry[1])?index:entry;
+}
+const compactState=(state,want)=>JSON.stringify({...state,want,wantReferences:1});
+
 // In the durable cache, unchanged pending-view values point to confirmed rows.
 export function encodeFamilyCache(raw,{compress=true}={}){
   const state=JSON.parse(raw);
   if(!Array.isArray(state.rows)||!Array.isArray(state.want))return compress?encodeCache(raw):raw;
-  const byPath=new Map(state.rows.map((row,index)=>[JSON.stringify(row.path),index]));
-  const wanted=state.want.map(([path,value])=>{
-    const index=byPath.get(path),row=state.rows[index];
-    return row&&!row.deleted&&equal(row.payload,value)?index:[path,value];
-  });
-  const compact=JSON.stringify({...state,want:wanted,wantReferences:1});
+  const indexes=rowIndexes(state.rows);
+  const compact=compactState(state,state.want.map(entry=>wantedEntry(state.rows,indexes,entry)));
   return compress?encodeCache(compact):compact;
+}
+export function createStockCacheEncoder(){
+  let rows,indexes,entries;
+  return state=>{
+    // Engine edits replace entries and replace the rows array on a remote revision.
+    if(rows!==state.rows){
+      rows=state.rows;
+      indexes=rowIndexes(rows);
+      entries=new WeakMap();
+    }
+    const want=state.want.map(entry=>{
+      if(!entries.has(entry))entries.set(entry,wantedEntry(rows,indexes,entry));
+      return entries.get(entry);
+    });
+    return compactState(state,want);
+  };
 }
 export function decodeFamilyCache(raw){
   const text=decodeCache(raw);

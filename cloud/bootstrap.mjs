@@ -1,10 +1,10 @@
 import {config} from './config.mjs';
-import {CloudEngine} from './engine.mjs?v=stock-clics-rapides';
+import {CloudEngine} from './engine.mjs?v=stock-sauvegarde-ciblee';
 import {equal} from './records.mjs?v=synchronisation-comparaison-1';
 import {createBackend} from './backend.mjs?v=photos-recettes';
 import {PrivateMedia} from './media.mjs?v=avatar-reference-20261110-1';
 import {encodeCache,decodeCache} from './cache-codec.mjs?v=perf-cache';
-import {encodeFamilyCache,decodeFamilyCache} from './family-cache.mjs';
+import {encodeFamilyCache,decodeFamilyCache,createStockCacheEncoder} from './family-cache.mjs?v=stock-sauvegarde-ciblee';
 import {openCacheOverflow} from './cache-overflow.mjs';
 import {applyPublicationVisuals} from './publication-visuals.mjs?v=mobile-start';
 import {applyAllMonthVisuals} from './publication-seasonal-visuals.mjs?v=mobile-start';
@@ -56,10 +56,23 @@ function writeFamilyCache(key,packed){
     return native.set.call(localStorage,key,packed);
   }
 }
-const store={flush:k=>cacheOverflow?.flush(k),getItem:k=>{const raw=cacheOverflow?.get(k)??native.get.call(localStorage,k);return isCompactCache(k)?decodeFamilyCache(raw):isLegacyCache(k)?decodeCache(raw):raw;},setItem:(k,v)=>{
+const encodeStockCache=createStockCacheEncoder();
+const store={
+ writeStockState(k,state){
+  if(!isCompactCache(k))return false;
+  try{
+   native.set.call(localStorage,k,encodeStockCache(state));
+   cacheOverflow?.forget(k);
+   return true;
+  }catch(error){
+   if(error.name!=='QuotaExceededError')throw error;
+   return false;
+  }
+ },
+ flush:k=>cacheOverflow?.flush(k),getItem:k=>{const raw=cacheOverflow?.get(k)??native.get.call(localStorage,k);return isCompactCache(k)?decodeFamilyCache(raw):isLegacyCache(k)?decodeCache(raw):raw;},setItem:(k,v)=>{
   if(!isCache(k))return native.set.call(localStorage,k,v);
-  // Fast edits still persist synchronously. Compress when the compact JSON cannot fit.
-  if(window.BazarCloud?.writingStockCount||document.documentElement.classList.contains('phone-appearance-locked')&&window.BazarCloud?.currentPage?.()==='Courses'){
+  // The compact JSON fallback stays available for phone Courses edits.
+  if(document.documentElement.classList.contains('phone-appearance-locked')&&window.BazarCloud?.currentPage?.()==='Courses'){
     try{
       native.set.call(localStorage,k,isCompactCache(k)?encodeFamilyCache(v,{compress:false}):v);
       cacheOverflow?.forget(k);
@@ -537,13 +550,13 @@ try{
           // Fall back to the full transaction when Restock generated other changes
           // or when the edit also touched another part of the family data.
           if(JSON.stringify({...next,inventory:{...next.inventory,items:comparison}})===JSON.stringify(uiSnapshot)){
-            bridge.writingStockCount=true;
-            try{fast=engine.editStockCount(before,items[index]);}
-            finally{bridge.writingStockCount=false;}
+            fast=engine.editStockCount(before,items[index]);
           }
         }
         if(fast)fastStockIndex=index;
-        changed=fast?true:engine.edit(uiSnapshot,next,{page:bridge.currentPage?.(),checkpoint:!!bridge.restoring});
+        const page=bridge.currentPage?.(),checkpoint=!!bridge.restoring;
+        const stockEdit=!fast&&!checkpoint&&page==='Réserves'?engine.editStockFields(uiSnapshot,next):null;
+        changed=fast?true:stockEdit??engine.edit(uiSnapshot,next,{page,checkpoint});
       }
       catch(error){if(!error.bazarDisplayOnly)localWriteFailed=true;throw error;}
       localWriteFailed=false;

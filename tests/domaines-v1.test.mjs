@@ -1287,3 +1287,39 @@ test('une écriture rapide du Stock persiste le comptage et refuse une base modi
  assert.deepEqual(restored.recipes,d.recipes);
  assert.deepEqual(restored.familyShopping,d.familyShopping);
 });
+
+test('une sauvegarde ciblée du Stock préserve les préférences locales et refuse un conflit',()=>{
+ const d=base(),rows=[...flatten(d)].map(([key,payload])=>({path:JSON.parse(key),payload,revision:1,deleted:false}));
+ const values=new Map();
+ const storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
+ const engine=new CloudEngine({storage,storageKey:'targeted-stock',remote:{},displayStorage:storage});
+ engine.initialize(rows);
+ const before=engine.view(),after=structuredClone(before);
+ after.visualPreferences={stockRoomTables:{view:{locationId:'kitchen'}}};
+ after.inventory.items[0].quantity=5;
+ after.manualShopping=[{key:'one-off-test',text:'Poivron',shoppingWeek:week}];
+ assert.equal(engine.editStockFields(before,after),true);
+ assert.equal(engine.editStockFields(before,{...after,inventory:{...after.inventory,items:[{...after.inventory.items[0],quantity:7}]}}),null);
+ assert.equal(engine.editStockFields(after,{...after,recipes:[{id:'another'}]}),null);
+ const reloaded=new CloudEngine({storage,storageKey:'targeted-stock',remote:{},displayStorage:storage}).view();
+ assert.deepEqual(reloaded.inventory,after.inventory);
+ assert.deepEqual(reloaded.manualShopping,after.manualShopping);
+ assert.deepEqual(reloaded.visualPreferences,after.visualPreferences);
+ assert.deepEqual(reloaded.recipes,d.recipes);
+ assert.equal(engine.editStockFields(reloaded,{...reloaded,profile:'Maman'}),false);
+});
+
+test('les écritures rapides réutilisent les références du cache sans conserver une valeur périmée',async()=>{
+ const {createStockCacheEncoder,decodeFamilyCache}=await import('../cloud/family-cache.mjs');
+ const encode=createStockCacheEncoder();
+ const path=['inventory','items','@id:a-stock'],key=JSON.stringify(path),old={kind:'item',index:0,value:{...stockRow,quantity:1}};
+ const remote=[{path,payload:old,revision:1,deleted:false}];
+ const state={rows:remote,want:[[key,old]],local:{}};
+ const read=value=>JSON.parse(decodeFamilyCache(encode(value)));
+ assert.deepEqual(read(state),state);
+ const nextEntry=[key,{...old,value:{...old.value,quantity:4}}],next={...state,want:[nextEntry]};
+ assert.deepEqual(read(next),next);
+ assert.deepEqual(read(next),next);
+ const received={...next,rows:[{...remote[0],payload:nextEntry[1],revision:2}]};
+ assert.deepEqual(read(received),received);
+});
