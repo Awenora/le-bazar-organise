@@ -185,19 +185,28 @@ html:not(.phone-appearance-locked) .sr-page[data-sr-presentation=focus] .sr-head
 .sr-page .sr-current .sr-filters{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px;margin:0 0 8px}
 .sr-page .sr-current :is(.sr-filters button,.sr-header button){font-size:14px;padding:7px 10px;border:1px solid #9a6d4c;border-radius:7px}
 .sr-page .sr-current .sr-header [data-sr-add]{background:var(--sr-accent);color:#fff4e3}
-.sr-page .sr-compact{font-size:15px;line-height:1.35;letter-spacing:normal}
+.sr-page .sr-compact{min-width:745px;font-size:15px;line-height:1.35;letter-spacing:normal}
 #main .sr-page[data-sr-presentation=focus] .sr-compact tbody tr{background:transparent!important}
 .sr-page .sr-compact td{padding:8px 5px;border:0;border-top:1px solid #b79c7c45}
 .sr-compact .sr-name{display:block;font-weight:600;overflow-wrap:break-word}
 .sr-compact .sr-unit{display:block;font-size:13px;opacity:.88}
+.sr-compact .sr-state-col{width:112px}
+.sr-compact .sr-auto-col{width:102px}
+.sr-compact .sr-threshold-col{width:116px}
+.sr-page .sr-compact :is(.sr-restock-heading,.sr-restock-toggle,.sr-restock-min){text-align:center}
+.sr-state-cell{white-space:nowrap}
+.sr-restock-threshold{display:inline-flex;align-items:center;gap:4px;max-width:100%}
+.sr-page .sr-restock-threshold input{box-sizing:border-box;width:50px;min-width:0;margin:0;padding:3px 4px;font-size:13px}
+.sr-restock-threshold small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr-page .sr-restock-toggle input{width:16px;height:16px;margin:0;accent-color:var(--sr-accent);vertical-align:middle}
 .sr-compact .sr-qty-col{width:128px}
 .sr-compact .sr-actions-col{width:188px}
 .sr-page .sr-compact thead th{position:sticky;top:0;z-index:1;padding:8px 10px;font-size:.875rem;font-weight:600;letter-spacing:normal;background:var(--sr-column-background,#e6cba8);border-bottom:1px solid #b99a7655}
 html.bazar-dark .sr-page[data-sr-presentation=focus]{--sr-column-background:var(--bazar-bar)}
 html.bazar-dark #main .sr-page[data-sr-presentation=focus] :is(.sr-rail,.sr-compact .sr-cart>span:not([hidden])){background:#32363a!important}
-.sr-page .sr-compact thead th:nth-child(2){text-align:center;padding-right:18px}
-.sr-page .sr-compact thead th:last-child{text-align:center}
-.sr-page .sr-compact :is(td,th):last-child{border-inline-start:1px solid #b79c7c70}
+.sr-page .sr-compact thead .sr-stock-heading{text-align:center;padding-right:18px}
+.sr-page .sr-compact thead .sr-courses-heading{text-align:center}
+.sr-page .sr-compact :is(.sr-actions,.sr-courses-heading){border-inline-start:1px solid #b79c7c70}
 .sr-page .sr-compact .sr-qty input{padding:2px;width:38px;min-width:0;text-align:center;font-size:18px;font-weight:700;background:transparent;border-color:transparent;appearance:textfield}
 .sr-compact .sr-qty input::-webkit-inner-spin-button{appearance:none}
 .sr-page .sr-compact :is(.sr-count button,[data-sr-cart],[data-sr-row-menu]){box-sizing:border-box;width:32px;min-width:32px;height:32px;border:1px solid var(--line,#bc9c78);border-radius:8px;background:#fff5e3;font-size:16px}
