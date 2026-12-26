@@ -94,7 +94,7 @@ function stockRoomSections(location,tables,navigation){
   return '<div class="sr-accordion">'+visible.map(({table})=>stockRoomTable(table,opened.has(table.id))).join('')+'</div>';
  }
  const states=stockRoomPresentationStates(visible.map(({table})=>table));
- const rail=visible.length>1?'<div class="sr-rail" role="navigation" aria-label="Tableaux de rangement"><span class="sr-nav-label">Tableaux de rangement</span>'+visible.map(({table,style})=>
+ const rail=visible.length>1?'<div class="sr-rail" role="navigation" aria-label="Tableaux de rangement">'+visible.map(({table,style})=>
   '<button type="button" class="sr-rail-item" data-sr-focus="'+esc(table.id)+'" aria-pressed="'+(table.id===selected.table.id)+'">'+
   '<span class="sr-rail-name">'+esc(style.title||table.name)+'</span>'+
   '<span class="sr-rail-meta">'+stockRoomRailMeta(states.get(table.id))+'</span></button>').join('')+'</div>':'';
@@ -177,7 +177,7 @@ function stockRoomCart(i,focused=false){
  return '<span class="sr-cart" data-sr-buy="'+esc(id)+'" data-sr-buy-stock="'+esc(i.id)+'">'+
   '<button type="button" data-sr-cart title="Quantité à acheter" aria-label="Acheter '+name+'" aria-expanded="'+!!expanded+'">'+
   (focused?stockRoomBasketIcon:'🛒')+'</button>'+
-  '<span '+(!expanded?'hidden':'')+'>'+(focused?'<small class="sr-buy-label" aria-hidden="true">À acheter</small>':'')+
+  '<span '+(!expanded?'hidden':'')+'>'+
   '<button type="button" data-sr-minus aria-label="Diminuer l’achat">'+(focused?'▾':'−')+'</button>'+
   '<input type="number" min="0" step="any" inputmode="decimal" value="'+esc(request?.quantity??0)+'" aria-label="Quantité à acheter : '+name+'">'+
   '<button type="button" data-sr-plus aria-label="Augmenter l’achat">'+(focused?'▴':'+')+'</button></span></span>';
@@ -229,7 +229,7 @@ function stockRoomNavigation(location,focused){
  };
  const menu='<button id="srLocations" aria-label="Menu du Stock" title="Menu du Stock">'+(focused?'Gérer les rangements':'⋯')+'</button>';
  if(!focused)return '<nav id="stockRoomNav" class="sr-nav" aria-label="Lieux du Stock">'+places.map(placeButton).join('')+menu+'</nav>';
- return '<div class="sr-nav-label">Pièces</div><nav id="stockRoomNav" class="sr-nav" aria-label="Lieux du Stock">'+places.map(placeButton).join('')+
+ return '<nav id="stockRoomNav" class="sr-nav" aria-label="Lieux du Stock">'+places.map(placeButton).join('')+
   '<details class="sr-more"><summary aria-label="Commandes du Stock" title="Commandes du Stock">⋯</summary><div class="sr-more-panel">'+menu+
   '<button type="button" id="srViewMode">Tous les tableaux</button></div></details></nav>';
 }
