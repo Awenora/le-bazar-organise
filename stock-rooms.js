@@ -168,9 +168,13 @@ function stockRoomCountControl(input){
  const quantity=input.value===''?null:input.valueAsNumber;
  const previous=row.quantity;
  if(quantity===previous)return true;
- const ok=familyCommit(()=>stockRoomSetCount(row,quantity,stockRoomCatalogueProduct(row)),false);
+ const product=stockRoomCatalogueProduct(row),rule=stockRoomRestockCard(row,product);
+ const automatic=rule?.restock?.mode==='automatic';
+ const change=()=>BazarAutomaticRestock.withStockEdit(automatic?rule.id:null,
+  ()=>familyCommit(()=>stockRoomSetCount(row,quantity,product),false));
+ const bridge=window.BazarCloud,ok=bridge?.withStockCount?bridge.withStockCount(row.id,change):change();
  if(!ok)input.value=previous??'';
- else stockRoomRefreshFilters();
+ else if(automatic||quantity===0||previous===0)stockRoomRefreshFilters();
  return ok;
 }
 
@@ -407,7 +411,7 @@ function stockRoomBindCarts(root){
    const stock=row();
    if(!stock)return false;
    const product=stockRoomPurchaseProduct(stock);
-   if(!stockRoomSetPurchase(product,quantity))return false;
+   if(!BazarAutomaticRestock.withStockEdit(null,()=>stockRoomSetPurchase(product,quantity)))return false;
    root.querySelectorAll('[data-sr-buy]').forEach(other=>{
     if(other.dataset.srBuy===product.id)other.querySelector('input').value=String(quantity);
    });

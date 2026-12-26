@@ -1,7 +1,8 @@
 /* Stock-specific simplification. Recipe calculation and the three Courses tables are untouched. */
 function stockSimpleModal(html){familyModal(html);const d=$('#dialog');d.classList.add('sr-simple-dialog');d.addEventListener('close',()=>d.classList.remove('sr-simple-dialog'),{once:true});}
 function stockSimpleProductText(p){return esc(p.name)+(p.brand?' · '+esc(p.brand):'')+(p.purchaseFormat?' · '+esc(p.purchaseFormat):'');}
-function stockSimpleFind(p){const key='family-catalog:'+p.id,official=familyShop.officialReference(data,p.id);return familyPurchaseItems().find(i=>!i.orphan&&((i.sourceKeys||[i.key]).includes(key)||i.catalogId===p.id||i.habitualProduct?.id===p.id||i.replacementTarget==='catalog:'+p.id||Boolean(official&&familyShop.officialPurchase(data,i)?.id===official.id)));}
+function stockSimplePurchaseItems(){return familyShop.withProductReadCache(()=>stockTools.withReadCache(familyPurchaseItems));}
+function stockSimpleFind(p,items=stockSimplePurchaseItems()){const key='family-catalog:'+p.id,official=familyShop.officialReference(data,p.id);return items.find(i=>!i.orphan&&((i.sourceKeys||[i.key]).includes(key)||i.catalogId===p.id||i.habitualProduct?.id===p.id||i.replacementTarget==='catalog:'+p.id||Boolean(official&&familyShop.officialPurchase(data,i)?.id===official.id)));}
 function stockSimpleDestination(p){const official=familyShop.officialReference(data,p.id);if(official?.store)return official.store;const route=data.shoppingProductRoutes?.['catalog:'+p.id]?.store||data.shops?.['family-catalog:'+p.id]||p.store||'';return route==='À affecter'?'':route;}
 const stockSimpleItemsBefore=shoppingItems;
 shoppingItems=function(){return stockSimpleItemsBefore().map(item=>{const key=(item.sourceKeys||[item.key]).find(k=>k?.startsWith('family-catalog:')||k?.startsWith('family-purchase:'));if(!key&&!(item.oneOff&&(item.catalogId||item.stockRowId)))return item;const p=familyShop.officialPurchase(data,item);if(!p)return item;return {...item,name:p.name,...(key?{replacementTarget:'catalog:'+p.id}:{}),purchaseDisplay:{...item.purchaseDisplay,quantity:item.adjustment?.quantity??item.buyManual?.quantity??item.purchaseDisplay?.quantity??item.purchase,unit:item.adjustment?.unit||window.BazarCatalogueFamille.stockUnit(p)||item.purchaseDisplay?.unit||item.unit||'',format:p.purchaseFormat||'',brand:p.brand||''}};});};
@@ -14,9 +15,9 @@ function stockRoomSetPurchase(p,quantity){
   state.stockRequests??={};state.stockRequests[week]??={};
   const ledger=state.stockRequests[week];
   let request=ledger[p.id];
-  const items=familyPurchaseItems();
+  const items=stockSimplePurchaseItems();
   const bySource=key=>key&&items.find(item=>(item.sourceKeys||[item.key]).includes(key));
-  let item=bySource(request?.createdKey)||(!p.stockRowId?stockSimpleFind(p):null);
+  let item=bySource(request?.createdKey)||(!p.stockRowId?stockSimpleFind(p,items):null);
   if(request&&!item&&quantity>0){delete ledger[p.id];request=null;}
   const receipt=request&&data.shoppingStockReceipts?.[week]?.[request.identity];
   if(receipt?.finalized||receipt?.applied){delete ledger[p.id];request=null;item=null;}
@@ -58,7 +59,7 @@ function stockRoomSetPurchase(p,quantity){
     ...(p.stockRowId?{stockRowId:p.stockRowId}:{catalogId:p.id})});
    data.shops??={};data.shops[createdKey]=destination||'Autres';
    data.productFamilies??={};data.productFamilies[createdKey]=p.family||'Achats ponctuels';
-   item=familyPurchaseItems().find(line=>(line.sourceKeys||[line.key]).includes(createdKey));
+   item=stockSimplePurchaseItems().find(line=>(line.sourceKeys||[line.key]).includes(createdKey));
   }
   if(!item)throw Error('Achat introuvable.');
   const field=item.habitualProduct&&item.buyKey?'shoppingBuyQuantities':'shoppingQuantities';

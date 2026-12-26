@@ -33,14 +33,15 @@
  function reportIssue(p,info){if(info.incompatible||info.blocked){const card=familyShop.officialReference(data,p.id);issues.set(p.id,{name:card?.name||p.name,courseNote:info.reason,catalogId:card?.id});}}
  model.review=()=>[...issues.values()];
  const waitingForSharedData=()=>{const cloud=window.BazarCloud;return cloud&&(!cloud.maintenanceReady||cloud.engine.state.conflicts.length);};
- function reconcile(wk){
+ function reconcile(wk,stockCardId){
   if(reconciling||visualEditSession||waitingForSharedData())return false;
-  reconciling=true;issues.clear();
+  reconciling=true;
+  if(stockCardId===undefined)issues.clear();else issues.delete(stockCardId);
   const items=new Map();
   const invalidate=()=>{items.clear();window.invalidateCourseReadCache?.();};
   try{return familyShop.withProductReadCache(()=>model.reconcile(data,wk,{
    items:week=>{if(!items.has(week))items.set(week,itemsFor(week));return items.get(week);},
-   product:familyProduct,issue:reportIssue,invalidate,
+   product:familyProduct,issue:reportIssue,invalidate,stockCardId,
    quantity:(week,item,n,unit)=>{
     if(item.habitualProduct&&item.buyKey)habitualTools.setBuy(data,week,item,n,stockTools,unit);
     else courseList.setQuantity(data,week,item,n,stockTools,unit);
@@ -51,13 +52,21 @@
  let checkedData,checkedWeek;
  function invalidate(){checkedData=undefined;}
  model.invalidate=invalidate;
+ // The count or manual request is saved locally through the usual transaction.
+ // Only the affected renewal needs checking after a complete pass for this week.
+ let stockEdit;
+ model.withStockEdit=(id,change)=>{
+  const prior=stockEdit;stockEdit=id;
+  try{return change();}finally{stockEdit=prior;}
+ };
  function markChecked(wk){checkedData=data;checkedWeek=wk;}
  const beforeSave=save;
  save=function(){
   if(reconciling||visualEditSession||waitingForSharedData())return beforeSave();
   const wk=currentWeek();
+  const scoped=stockEdit!==undefined&&checkedData===data&&checkedWeek===wk;
   invalidate();
-  reconcile(wk);
+  if(!scoped||stockEdit!==null)reconcile(wk,scoped?stockEdit:undefined);
   const saved=beforeSave();
   if(saved)markChecked(wk);
   return saved;

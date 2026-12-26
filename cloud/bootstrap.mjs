@@ -1,5 +1,5 @@
 import {config} from './config.mjs';
-import {CloudEngine} from './engine.mjs?v=report-synchronise';
+import {CloudEngine} from './engine.mjs?v=stock-clics-rapides';
 import {equal} from './records.mjs?v=synchronisation-comparaison-1';
 import {createBackend} from './backend.mjs?v=photos-recettes';
 import {PrivateMedia} from './media.mjs?v=avatar-reference-20261110-1';
@@ -58,9 +58,8 @@ function writeFamilyCache(key,packed){
 }
 const store={flush:k=>cacheOverflow?.flush(k),getItem:k=>{const raw=cacheOverflow?.get(k)??native.get.call(localStorage,k);return isCompactCache(k)?decodeFamilyCache(raw):isLegacyCache(k)?decodeCache(raw):raw;},setItem:(k,v)=>{
   if(!isCache(k))return native.set.call(localStorage,k,v);
-  // A mobile cart check must not compress and verify the entire family cache.
-  // Plain JSON uses the same reader; retain compression when storage is full.
-  if(document.documentElement.classList.contains('phone-appearance-locked')&&window.BazarCloud?.currentPage?.()==='Courses'){
+  // Fast edits still persist synchronously. Compress when the compact JSON cannot fit.
+  if(window.BazarCloud?.writingStockCount||document.documentElement.classList.contains('phone-appearance-locked')&&window.BazarCloud?.currentPage?.()==='Courses'){
     try{
       native.set.call(localStorage,k,isCompactCache(k)?encodeFamilyCache(v,{compress:false}):v);
       cacheOverflow?.forget(k);
@@ -402,6 +401,10 @@ try{
     hasUnsavedView:()=>localWriteFailed&&bridge.dataReference&&!equal(bridge.dataReference,uiSnapshot),
     hasUnsavedLocal:()=>bridge.hasUnsavedView()||!!cacheOverflow?.isPending(storageKey),
     flushCourseJournal,
+    withStockCount:(id,change)=>{
+      const prior=bridge.stockCountId;bridge.stockCountId=id;
+      try{return change();}finally{bridge.stockCountId=prior;}
+    },
     saveCourseSelection:(week,item,checked)=>saveCourseWeekChange(week,draft=>
       window.BazarCoursesList.setChecked(draft,week,item,checked)),
     saveCourseStockExclusion:(week,item)=>saveCourseWeekChange(week,draft=>{
@@ -523,17 +526,36 @@ try{
         throw Error('La sélection du caddie reste sauvegardée sur cet appareil.');
       }
       const next=JSON.parse(value);
-      let changed;
-      try{changed=engine.edit(uiSnapshot,next,{page:bridge.currentPage?.(),checkpoint:!!bridge.restoring});}
+      let changed,fastStockIndex=-1;
+      try{
+        const id=bridge.stockCountId,items=next.inventory?.items;
+        const index=id?items?.findIndex(row=>row.id===id):-1;
+        const before=index>=0?uiSnapshot.inventory?.items?.[index]:null;
+        let fast=false;
+        if(!bridge.restoring&&before&&before.id===id){
+          const comparison=[...items];comparison[index]=before;
+          // Fall back to the full transaction when Restock generated other changes
+          // or when the edit also touched another part of the family data.
+          if(JSON.stringify({...next,inventory:{...next.inventory,items:comparison}})===JSON.stringify(uiSnapshot)){
+            bridge.writingStockCount=true;
+            try{fast=engine.editStockCount(before,items[index]);}
+            finally{bridge.writingStockCount=false;}
+          }
+        }
+        if(fast)fastStockIndex=index;
+        changed=fast?true:engine.edit(uiSnapshot,next,{page:bridge.currentPage?.(),checkpoint:!!bridge.restoring});
+      }
       catch(error){if(!error.bazarDisplayOnly)localWriteFailed=true;throw error;}
       localWriteFailed=false;
-      uiSnapshot=structuredClone(next);
+      if(fastStockIndex>=0)uiSnapshot.inventory.items[fastStockIndex]=structuredClone(next.inventory.items[fastStockIndex]);
+      else uiSnapshot=structuredClone(next);
       const location=next.visualPreferences?.stockRoomTables?.view?.locationId;
       mirrorViewPreference(stockLocationKey,typeof location==='string'&&location?location:null);
       mirrorViewPreference(notebookLayoutKey,next.notebookLayout?JSON.stringify(next.notebookLayout):null);
       if(loaded&&changed!==false){
         storageRetryAt=0;
-        if(phoneAppearanceLocked&&bridge.currentPage?.()==='Courses'){
+        const currentPage=bridge.currentPage?.();
+        if(currentPage==='Réserves'||phoneAppearanceLocked&&currentPage==='Courses'){
           clearTimeout(courseSyncTimer);
           courseSyncTimer=setTimeout(()=>bridge.sync(),350);
         }else queueMicrotask(()=>bridge.sync());

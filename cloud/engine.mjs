@@ -26,7 +26,7 @@ export class CloudEngine {
     }
   }
   persist(next){
-    const changedDisplay=this.displayStorage&&this.state&&!equal(next.local,this.state.local);
+    const changedDisplay=this.displayStorage&&this.state&&next.local!==this.state.local&&!equal(next.local,this.state.local);
     const durable=changedDisplay?{...next,displayEpoch:crypto.randomUUID()}:next;
     this.storage.setItem(this.storageKey,JSON.stringify(durable));
     this.state=durable;
@@ -98,6 +98,21 @@ export class CloudEngine {
     }
     if(context.checkpoint){next.drafts.push({time:new Date().toISOString(),data:clone(before)});}
     next.local=local;this.persist(next);this.notify();
+  }
+  editStockCount(before,after){
+    if(!before?.id||before.id!==after?.id||this.state.conflicts.length)return false;
+    const path=['inventory','items','@id:'+before.id],key=JSON.stringify(path);
+    const parent=this.state.want.find(([id])=>id==='["inventory","items"]')?.[1];
+    if(parent?.kind!=='keyed-array')return false;
+    const index=this.state.want.findIndex(([id])=>id===key);
+    const current=this.state.want[index]?.[1];
+    if(current?.kind!=='item'||!equal(current.value,before))return false;
+    if(equal(before,after))return true;
+    const want=this.state.want.slice();
+    want[index]=[key,{...current,value:clone(after)}];
+    this.persist({...this.state,want});
+    // The Stock already displays this local action. The queued sync handles remote updates.
+    return true;
   }
   courseSelection(){return inflate(new Map(this.state.want.filter(([key])=>cartCell(key))));}
   editCourseSelection(before,after){

@@ -150,7 +150,8 @@ function reconcile(data,wk,api){let changed=false;
  // Start with the week immediately before the first rollout. Older one-offs
  // may be purchases made before the family used checkout consistently.
  const firstWeek='2026-12-07';
- const pendingOneOffs=(data.manualShopping||[]).filter(row=>row.oneOff===true&&!row.automaticRestock&&
+ const scoped=api.stockCardId!==undefined;
+ const pendingOneOffs=scoped?[]:(data.manualShopping||[]).filter(row=>row.oneOff===true&&!row.automaticRestock&&
   row.shoppingWeek>=firstWeek&&row.shoppingWeek<wk);
  for(const row of pendingOneOffs){
   if(carry(data,wk,{week:row.shoppingWeek,key:row.key},api))changed=true;
@@ -162,11 +163,13 @@ function reconcile(data,wk,api){let changed=false;
  const entries=new Map();
  for(const [id,previous] of Object.entries(journal)){
   const owner=ownerId(id);
+  if(scoped&&owner!==api.stockCardId)continue;
   if(!entries.has(owner))entries.set(owner,[]);
   entries.get(owner).push(previous);
   if(carry(data,wk,previous,api))changed=true;
  }
  for(const p of cards){
+ if(scoped&&p.id!==api.stockCardId)continue;
  const c=p.restock;
  if(c?.mode!=='automatic'||!destination(data,p).store||!validSettings(c))continue;
  const previous=journal[p.id]||entries.get(p.id)?.find(entry=>!entry.armed)||entries.get(p.id)?.[0];

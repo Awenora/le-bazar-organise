@@ -1268,3 +1268,22 @@ test('un achat historique déjà coché garde sa commande après consolidation d
  assert.equal(checkout.validate(d,next,[row],choices),0);
  assert.equal(d.inventory.items[0].quantity,2);
 });
+
+test('une écriture rapide du Stock persiste le comptage et refuse une base modifiée',()=>{
+ const d=base();
+ d.inventory.items[0].quantity=4;
+ const rows=[...flatten(d)].map(([key,payload])=>({path:JSON.parse(key),payload,revision:1,deleted:false}));
+ let saved=null,blocked=false;
+ const storage={getItem:()=>saved,setItem:(_,value)=>{if(blocked)throw Error('Espace plein');saved=value;}};
+ const engine=new CloudEngine({storage,remote:{},storageKey:'stock-clic'});
+ engine.initialize(rows);
+ const before=structuredClone(d.inventory.items[0]),after={...before,quantity:5};
+ assert.equal(engine.editStockCount(before,after),true);
+ assert.equal(engine.editStockCount(before,{...before,quantity:1}),false);
+ blocked=true;
+ assert.throws(()=>engine.editStockCount(after,{...after,quantity:6}),/Espace plein/);
+ const restored=new CloudEngine({storage,remote:{},storageKey:'stock-clic'}).view();
+ assert.deepEqual(restored.inventory.items,[after]);
+ assert.deepEqual(restored.recipes,d.recipes);
+ assert.deepEqual(restored.familyShopping,d.familyShopping);
+});

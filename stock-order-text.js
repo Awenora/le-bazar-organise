@@ -77,9 +77,11 @@ function stockUndoLastAction(){
  try{ok=familyCommit(()=>{for(const c of record.changes)stockUndoAssign(c,'before');},false);if(ok){localStorage.removeItem(stockUndoStorageKey);stockRoomLastUndo=null;stockRoomRender();}}finally{stockUndoApplying=false;}
 }
 stockRoomRenderUndo=function(){
- document.querySelector('#srUndo')?.remove();const nav=document.querySelector('#stockRoomNav');if(!nav)return;
+ const nav=document.querySelector('#stockRoomNav');if(!nav)return;
+ const existing=nav.querySelector('#srUndo');
+ if(existing){existing.disabled=!stockUndoRead()||!!visualEditSession;return;}
  const button=document.createElement('button');button.type='button';button.id='srUndo';button.className='sr-undo';button.textContent='↶ Annuler';button.title='Annuler la dernière action enregistrée dans Stock';button.setAttribute('aria-label',button.title);button.disabled=!stockUndoRead()||!!visualEditSession;button.onclick=stockUndoLastAction;
- const menu=nav.querySelector('#srLocations');if(menu)menu.after(button);else nav.append(button);applyVisualPreferences();
+ const menu=nav.querySelector('#srLocations');if(menu)menu.after(button);else nav.append(button);
 };
 /* Legacy delete handlers must not replace the common saved-action undo. */
 stockRoomUndo=function(){stockRoomRenderUndo();};
