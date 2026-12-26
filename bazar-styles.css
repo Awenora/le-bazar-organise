@@ -1605,7 +1605,7 @@ html:not(.phone-appearance-locked) .sr-page[data-sr-presentation=focus] .sr-head
 .sr-page .sr-restock-toggle input{width:16px;height:16px;margin:0;accent-color:var(--sr-accent);vertical-align:middle}
 .sr-compact .sr-qty-col{width:128px}
 .sr-compact .sr-actions-col{width:188px}
-.sr-page .sr-compact thead th{position:sticky;top:0;z-index:1;padding:8px 10px;font-size:.875rem;font-weight:600;letter-spacing:normal;background:var(--sr-column-background,#e6cba8);border-bottom:1px solid #b99a7655}
+.sr-page .sr-compact thead th{position:sticky;top:0;z-index:1;padding:8px 10px;font-size:.875rem;font-weight:var(--sr-focus-header-weight,600);letter-spacing:normal;background:var(--sr-column-background,#e6cba8);border-bottom:1px solid #b99a7655}
 html.bazar-dark .sr-page[data-sr-presentation=focus]{--sr-column-background:var(--bazar-bar)}
 html.bazar-dark #main .sr-page[data-sr-presentation=focus] :is(.sr-rail,.sr-compact .sr-cart>span:not([hidden])){background:#32363a!important}
 .sr-page .sr-compact thead .sr-stock-heading{text-align:center;padding-right:18px}
@@ -1685,6 +1685,8 @@ html.bazar-dark #main .sr-page[data-sr-presentation=focus] :is(.sr-rail,.sr-comp
 
 .sr-count-review{display:block;font-size:.8em}
 .sr-page .sr-accordion .sr-heading{flex:1;min-height:44px;text-align:left}
+
+.visual-editing .sr-page .sr-compact th[data-sr-col]{position:sticky}
 
 /* recipe-sheet-memory.css */
 #dialog.rs-sheet,#dialog.rs-plan{box-sizing:border-box;max-width:calc(100vw - 20px);max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;line-height:1.5;box-shadow:0 10px 36px #49332233}
