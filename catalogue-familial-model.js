@@ -50,14 +50,67 @@ function stockMeasures(row){
 function selectable(p){
  return verified(p)&&(p.catalogueSection==='commercial'||manualReference(p));
 }
-function suggestions(data,query,limit=8,{includeBrand=true}={}){
- const q=key(query);if(!q)return [];
- return (data.shoppingCatalog||[]).filter(selectable).map(p=>{
-  const name=key(p.name),terms=aliases(p.aliases).map(key);
-  const rank=name===q?0:terms.includes(q)?1:name.startsWith(q)?2:terms.some(a=>a.startsWith(q))?3:
-   name.includes(q)||terms.some(a=>a.includes(q))?4:includeBrand&&key(p.brand).includes(q)?5:Infinity;
-  return {p,rank};
- }).filter(({rank})=>Number.isFinite(rank)).sort((a,b)=>a.rank-b.rank||a.p.name.localeCompare(b.p.name,'fr')).slice(0,limit).map(({p})=>p);
+// UI search only. Purchasing, stock identity and recipe matching use their own verified links.
+const searchWords=value=>text(value).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
+ .replace(/œ/g,'oe').replace(/æ/g,'ae').match(/[a-z0-9]+/g)||[];
+function searchForms(word){
+ if(word.length<=3||/\d/.test(word))return [word];
+ const singular=word.replace(/[sx]$/,'');
+ return word.endsWith('aux')?[word,singular,word.slice(0,-3)+'al']:[word,singular];
+}
+function typoDistance(a,b){
+ let previous=Array.from({length:b.length+1},(_,i)=>i),earlier;
+ for(let i=1;i<=a.length;i++){
+  const row=[i];
+  for(let j=1;j<=b.length;j++){
+   let cost=Math.min(row[j-1]+1,previous[j]+1,previous[j-1]+Number(a[i-1]!==b[j-1]));
+   if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])cost=Math.min(cost,earlier[j-2]+1);
+   row.push(cost);
+  }
+  earlier=previous;previous=row;
+ }
+ return previous[b.length];
+}
+function matchWord(term,word,fuzzy){
+ if(word===term)return 0;
+ const from=searchForms(term),to=searchForms(word);
+ if(from.some(form=>to.includes(form)))return 1;
+ if(word.startsWith(term))return 2;
+ if(word.includes(term))return 3;
+ if(!fuzzy||term.length<4||/\d/.test(term+word))return Infinity;
+ const limit=term.length>=7?2:1,dist=Math.min(...from.flatMap(a=>to.map(b=>
+  Math.abs(a.length-b.length)<=limit?typoDistance(a,b):Infinity)));
+ return dist<=limit?5+dist:Infinity;
+}
+function productSearch(query){
+ const terms=[...new Set(searchWords(query))],phrase=terms.join(' ');
+ const cache=new Map();
+ function rank(value,fuzzy=true){
+  const words=searchWords(value);
+  if(!words.length)return Infinity;
+  const normalized=words.join(' ');
+  if(normalized===phrase)return 0;
+  if(normalized.startsWith(phrase+' '))return 1;
+  if((' '+normalized+' ').includes(' '+phrase+' '))return 2;
+  const scores=terms.map(term=>Math.min(...words.map(word=>{
+   const id=JSON.stringify([term,word,fuzzy]);
+   if(!cache.has(id))cache.set(id,matchWord(term,word,fuzzy));
+   return cache.get(id);
+  })));
+  return 3+Math.max(...scores)*2+scores.reduce((sum,cost)=>sum+cost,0)/terms.length;
+ }
+ return (name,synonyms=[],details=[])=>!terms.length?0:Math.min(rank(name),
+  ...synonyms.map(alias=>rank(alias)+.5),rank([name,...details].filter(Boolean).join(' '),false)+4);
+}
+function searchProducts(products,query,limit=Infinity,{includeBrand=true,details=()=>[]}={}){
+ const rank=productSearch(query);
+ return products.map(p=>({p,score:rank(p.name,aliases(p.aliases),[includeBrand?p.brand:'',...details(p)])}))
+  .filter(({score})=>Number.isFinite(score)).sort((a,b)=>a.score-b.score||a.p.name.localeCompare(b.p.name,'fr',{numeric:true}))
+  .slice(0,limit).map(({p})=>p);
+}
+function suggestions(data,query,limit=8,options){
+ if(!searchWords(query).length)return [];
+ return searchProducts((data.shoppingCatalog||[]).filter(selectable),query,limit,options);
 }
 const officialFields=['name','brand','store','family','aliases','purchaseFormat','purchaseUnit','purchasePack','commercialReference','commercialUrl'];
 function prepareCommercialCatalogue(data,officialRows){
@@ -370,5 +423,5 @@ function setStockCount(row,quantity,product){
  if(size)row.packSize=structuredClone(size);
  else if(details.purchaseFormat)row.format=details.purchaseFormat;
 }
-const api={selectable,suggestions,prepareCommercialCatalogue,planActivation,applyActivation,plan,apply,packSize,packageUnitLabel,reconciliation,reconcile,followup,integrate,bridgeVersion,excelRow,saveCard,productFields,sameStockPackage,conflictingStockMeasurement:row=>stockMeasures(row).size>1,commercialFields,verified,stockUnit,setStockCount,key};root.BazarCatalogueFamille=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={selectable,suggestions,searchProducts,productSearch,prepareCommercialCatalogue,planActivation,applyActivation,plan,apply,packSize,packageUnitLabel,reconciliation,reconcile,followup,integrate,bridgeVersion,excelRow,saveCard,productFields,sameStockPackage,conflictingStockMeasurement:row=>stockMeasures(row).size>1,commercialFields,verified,stockUnit,setStockCount,key};root.BazarCatalogueFamille=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

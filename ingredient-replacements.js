@@ -82,9 +82,8 @@ $('#replacementRemember').checked=!!mealContext?.commonHabit||!!existing&&(found
  catalogueProductInput(input,{
   search:query=>{
    if(!fromStock)return model.suggestions(data,query,8,{includeBrand:false});
-   const key=model.key(query);if(!key)return [];
-   return candidates.filter(c=>c.target.type==='stock'&&model.key(c.product.name).includes(key))
-    .sort((a,b)=>a.product.name.localeCompare(b.product.name,'fr')).slice(0,8).map(c=>c.product);
+   if(!model.key(query))return [];
+   return model.searchProducts(candidates.filter(c=>c.target.type==='stock').map(c=>c.product),query,8);
   },
   choose:product=>choose(fromStock?'stock':'catalog',product)
  });

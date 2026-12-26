@@ -1567,7 +1567,7 @@ body:has(.sr-page[data-sr-presentation=focus]) #calendarTodayTab{display:none!im
 #main .sr-page[data-sr-presentation=focus] .sr-rail-item:not([aria-pressed=true]):not(:hover){background:transparent!important}
 .sr-rail-meta{display:inline-flex;align-items:center;gap:4px;font-size:12px}
 #main .sr-page[data-sr-presentation=focus] :is(.sr-filters,.sr-rail,#stockRoomNav) button[aria-pressed=true]{background:var(--sr-accent)!important;color:#fff4e3!important;border-color:var(--sr-accent)!important;box-shadow:none!important}
-.sr-page .sr-current{min-width:0;min-height:0}
+.sr-page .sr-current{width:100%;max-width:800px;min-width:0;min-height:0}
 .sr-page .sr-current .sr-table{position:static;width:100%;height:100%;min-height:0;border-radius:12px}
 .sr-page .sr-current .sr-body{flex:1 1 0;overflow:auto;margin:0;padding:0 16px 10px}
 .sr-page .sr-current .sr-filters{flex:none}
@@ -1585,17 +1585,25 @@ html:not(.phone-appearance-locked) .sr-page[data-sr-presentation=focus] .sr-head
 .sr-compact .sr-name{display:block;font-weight:600;overflow-wrap:break-word}
 .sr-compact .sr-unit{display:block;font-size:13px;opacity:.88}
 .sr-compact .sr-qty-col{width:126px}
-.sr-compact .sr-actions-col{width:94px}
+.sr-compact .sr-actions-col{width:168px}
 .sr-page .sr-compact .sr-qty input{padding:2px;width:38px;min-width:0;text-align:center;font-size:18px;font-weight:700;background:transparent;border-color:transparent;appearance:textfield}
 .sr-compact .sr-qty input::-webkit-inner-spin-button{appearance:none}
 .sr-page .sr-compact :is(.sr-count button,[data-sr-cart],[data-sr-row-menu]){box-sizing:border-box;min-width:36px;height:36px;border:1px solid #9a6d4c;border-radius:8px;background:#fff9ed;font-size:17px}
 #main .sr-page[data-sr-presentation=focus] :is(.sr-compact,.sr-current .sr-header) :is([data-sr-row-menu],[data-sr-table-menu]){min-width:36px;border:1px solid #9a6d4c;background:#fff9ed}
 .sr-page .sr-compact [data-sr-row-menu]{margin-left:7px}
 .sr-compact .sr-actions{white-space:nowrap}
-.sr-compact tr:has(.sr-cart>span:not([hidden])) .sr-cart{flex-wrap:wrap;justify-content:flex-end;gap:4px}
-.sr-compact tr:has(.sr-cart>span:not([hidden])) .sr-actions{white-space:normal}
-.sr-page .sr-compact .sr-cart>span:not([hidden]) input{width:26px}
-.sr-page .sr-compact .sr-cart>span:not([hidden]) button{width:22px}
+.sr-compact .sr-cart{display:inline-grid;grid-template-columns:80px 36px;column-gap:4px}
+.sr-compact .sr-cart [data-sr-cart]{grid-area:1 / 2}
+.sr-compact .sr-cart>span{grid-area:1 / 1;justify-self:end}
+.sr-page .sr-compact .sr-cart>span:not([hidden]) input{width:30px}
+.sr-page .sr-compact .sr-cart>span:not([hidden]) button{width:23px}
+@media(max-width:850px){
+ .sr-compact .sr-actions-col{width:148px}
+ .sr-page .sr-compact .sr-cart{grid-template-columns:68px 36px;gap:2px}
+ .sr-page .sr-compact [data-sr-row-menu]{margin-left:3px}
+ .sr-page .sr-compact .sr-cart>span:not([hidden]) button{width:19px}
+ .sr-page .sr-compact .sr-cart>span:not([hidden]) input{width:26px}
+}
 .sr-tag{display:inline-block;padding:2px 7px;border-radius:99px;font-size:12px;font-weight:600}
 .sr-tag-low{background:#8b4829;color:#fff}
 .sr-tag-zero{background:#e6d7bd;color:#5b4a3a}

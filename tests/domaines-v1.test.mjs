@@ -1151,3 +1151,26 @@ test('la fiche recette indique la même disponibilité que les Courses, avec le 
  d.inventory.items[0].stockCountReview='Ancien comptage à confirmer.';
  assert.deepEqual(stock.recipeAvailability(d,recipe,tools),[false,false]);
 });
+
+test('la recherche produit classe les noms exacts avant les variantes et tolère les petites fautes',()=>{
+ const d=base();
+ const sauce={...official,id:'sauce',name:'Sauce Arrabbiata',aliases:'Sauce piquante, coulis épicé'};
+ const peppers={...official,id:'pepper',name:'Poivrons rouges'};
+ const leeks={...official,id:'leek',name:'Poireau'};
+ const milk={...official,id:'milk',name:'Lait'};
+ const chocolate={...official,id:'chocolate',name:'Chocolat au lait'};
+ const archive={...sauce,id:'archive',active:false};
+ d.shoppingCatalog=[chocolate,sauce,peppers,leeks,milk,archive];
+ assert.equal(catalogue.suggestions(d,'lait')[0].id,'milk');
+ for(const [query,id] of [['arabiata','sauce'],['rabb sauce','sauce'],['epice COUL','sauce'],
+  ['rouge poivron','pepper'],['poireaux','leek'],['sauec rabb','sauce']]){
+  assert.equal(catalogue.suggestions(d,query)[0]?.id,id,query);
+ }
+ assert.deepEqual(catalogue.suggestions(d,'arabiata').map(p=>p.id),['sauce']);
+ assert.deepEqual(catalogue.suggestions(d,'xyzabc'),[]);
+ d.inventory.items=[{...stockRow,name:'Sauce pimentée',catalogId:'sauce'}];
+ const before=structuredClone(d);
+ const results=BazarStockRooms.search(d,'arabiata',{cardOf:row=>family.officialStock(d,row),placeOf:row=>row.tableId});
+ assert.equal(results[0]?.name,sauce.name);
+ assert.deepEqual(d,before);
+});

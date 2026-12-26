@@ -24,22 +24,10 @@ const control=(key,label,list)=>'<label>'+label+'<select data-catalogue-filter="
 const heading=(name,buttons)=>'<div class="catalogue-dialog-heading"><h2>'+esc(name)+'</h2><div class="catalogue-tools">'+buttons+'</div></div>';
 const close='<button type="button" data-family-close>Fermer</button>';
 function place(p){return [p.defaultPlace,p.defaultTable].filter(Boolean).join(' → ');}
-function rank(p,q){
- const name=familyShop.norm(p.name),text=familyShop.norm(q);
- const words=' '+name.replace(/[^a-z0-9]+/g,' ')+' ';
- if(name===text)return 0;
- if(name.startsWith(text+' '))return 1;
- if(words.includes(' '+text+' '))return 2;
- if(name.startsWith(text))return 3;
- if(name.includes(text))return 4;
- if(String(p.aliases||'').split(/[,;\n]/).some(s=>familyShop.norm(s)===text))return 5;
- return 6;
-}
 function draw(){
- const all=visible(),q=familyShop.norm(state.search);
- const rows=all.filter(p=>(!state.store||p.store===state.store)&&(!state.aisle||p.family===state.aisle)&&(!state.place||p.defaultPlace===state.place)&&
-  (!q||familyShop.norm([p.name,p.brand,p.aliases,p.commercialReference,p.store,p.family,p.purchaseFormat].join(' ')).includes(q)));
- rows.sort((a,b)=>rank(a,q)-rank(b,q)||a.name.localeCompare(b.name,'fr'));
+ const all=visible();
+ const eligible=all.filter(p=>(!state.store||p.store===state.store)&&(!state.aisle||p.family===state.aisle)&&(!state.place||p.defaultPlace===state.place));
+ const rows=model.searchProducts(eligible,state.search,Infinity,{details:p=>[p.commercialReference,p.store,p.family,p.purchaseFormat]});
  $('#catalogue-count').textContent=rows.length+' sur '+all.length;
  const list=$('#catalogue-body');
  list.innerHTML=rows.map(p=>'<tr><td><button class="catalogue-product" data-catalogue-product="'+esc(p.id)+'">'+esc(p.name)+'</button>'+
