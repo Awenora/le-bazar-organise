@@ -14,12 +14,16 @@
   const p=data.shoppingCatalog.find(p=>p.id===item.automaticRestock.catalogId);
   if(!p)return item;
   const catalogue=familyShop.officialReference(data,p.id),details=window.BazarCommercialCourses.describe(catalogue);
-  const order=model.purchaseSettings(p,catalogue),override=item.buyManual||item.adjustment?.stockPurchaseOverride&&item.adjustment;
-  const unresolved=!!catalogue&&!order&&!override;
-  const unit=model.packageUnit(override?.unit,catalogue)||order?.unit||window.BazarCatalogueFamille.stockUnit(catalogue)||p.restock.unit||'';
-  const quantity=unresolved?null:override?.quantity??order?.quantity??p.restock.quantity;
+  const current=catalogue||p,config=current.restock;
+  const order=config?.mode==='automatic'&&config.quantity>0?model.purchaseSettings(current,catalogue):null;
+  const override=item.buyManual||item.adjustment?.stockPurchaseOverride&&item.adjustment;
+  const saved=item.adjustment||item.purchaseDisplay;
+  const pending=override||(!order&&config?.mode!=='automatic'?saved:null);
+  const unresolved=!!catalogue&&config?.mode==='automatic'&&!order&&!override;
+  const unit=model.packageUnit(pending?.unit,catalogue)||order?.unit||window.BazarCatalogueFamille.stockUnit(catalogue)||config?.unit||'';
+  const quantity=unresolved?null:pending?.quantity??order?.quantity??p.restock?.quantity;
   return {...item,catalogId:catalogue?.id||p.id,name:catalogue?.name||p.name,
-   ...(unresolved?{purchase:null,purchaseNeedsInput:true,courseNote:'Quantité Restock à confirmer en '+unit+' : l’ancien réglage est en '+p.restock.unit+'.'}:{}),
+   ...(unresolved?{purchase:null,purchaseNeedsInput:true,courseNote:'Quantité Restock à confirmer en '+unit+' : l’ancien réglage est en '+(config?.unit||'inconnue')+'.'}:{}),
    purchaseDisplay:{...item.purchaseDisplay,quantity,unit,format:details.pack,brand:catalogue?.brand||''}};
  });};
  function itemsFor(wk){const priorPage=page,priorWeek=week,offset=data.shoppingWeekOffset;page='Courses';week=new Date(wk+'T12:00:00');const beforeCoursesWeek=coursesWeek;coursesWeek=()=>week;try{return window.BazarPurchaseCircuits?BazarPurchaseCircuits.all(()=>shoppingItems()):shoppingItems();}finally{coursesWeek=beforeCoursesWeek;page=priorPage;week=priorWeek;if(offset===undefined)delete data.shoppingWeekOffset;else data.shoppingWeekOffset=offset;}}

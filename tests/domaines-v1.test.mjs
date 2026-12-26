@@ -1174,3 +1174,97 @@ test('la recherche produit classe les noms exacts avant les variantes et tolère
  assert.equal(results[0]?.name,sauce.name);
  assert.deepEqual(d,before);
 });
+
+test('le Restock migre uniquement un réglage historique compatible et respecte une décision commerciale manuelle',()=>{
+ const d=base(),old={id:'legacy',name:'Ancien nom',catalogueSection:'historical',commercialEquivalentId:'official',
+  restock:{mode:'automatic',threshold:0,quantity:2,unit:'Paquet',enabled:false}};
+ const card={...official,id:'official',name:'Produit',store:'Lidl',purchaseUnit:'Paquet'};
+ d.shoppingCatalog=[old,card];
+ d.inventory.items=[{...stockRow,catalogId:old.id,quantity:0,unit:'Paquet'}];
+ const api={items:w=>(d.manualShopping||[]).filter(row=>row.shoppingWeek===w).map(row=>({...row,identity:row.key})),quantity:()=>{}};
+ const before=structuredClone(d.inventory);
+ card.restock={mode:'manual',threshold:0,quantity:4,unit:'Paquet'};
+ const historical=structuredClone(old.restock);
+ assert.equal(autoRestock.reconcile(d,week,api),true);
+ assert.equal(d.manualShopping,undefined);
+ assert.equal(card.restock.quantity,4);
+ assert.equal(old.restock,undefined);
+ assert.deepEqual(old.restockArchive,[historical]);
+ delete card.restock;
+ old.restock=structuredClone(historical);
+ const conflict={...old,id:'other',restock:{...historical,quantity:6}};
+ d.shoppingCatalog.push(conflict);
+ assert.equal(autoRestock.reconcile(d,week,api),false);
+ assert.equal(card.restock,undefined);
+ d.shoppingCatalog.pop();
+ assert.equal(autoRestock.reconcile(d,week,api),true);
+ assert.deepEqual(card.restock,{mode:'automatic',threshold:0,quantity:2,unit:'Paquet'});
+ assert.deepEqual(d.inventory,before);
+ assert.equal(d.manualShopping.length,1);
+ assert.equal(d.manualShopping[0].catalogId,card.id);
+ assert.equal(old.restock,undefined);
+ assert.equal(autoRestock.reconcile(d,week,api),false);
+});
+
+test('à zéro le Restock crée un seul achat par cycle et le caddie crédite le Stock une seule fois',()=>{
+ const d=base(),card={...official,id:'brioche',name:'Brioche',store:'Lidl',purchaseUnit:'Paquet',
+  restock:{mode:'automatic',threshold:0,quantity:2,unit:'Paquet'}};
+ d.shoppingCatalog=[card];
+ const stockItem={...stockRow,catalogId:card.id,quantity:0,unit:'Paquet'};
+ d.inventory.items=[stockItem];
+ const row=source=>{
+  const identity=JSON.stringify(['manual:'+source.key,'Lidl','Restock']);
+  return {...source,identity,manual:true,name:card.name,unit:'Paquet',sourceKeys:[source.key],
+   purchaseDisplay:{quantity:d.shoppingQuantities?.[week]?.[identity]?.quantity??2,unit:'Paquet'}};
+ };
+ const api={items:w=>checkout.listed(d,w,(d.manualShopping||[]).filter(r=>r.shoppingWeek===w).map(row)),
+  quantity:(w,item,n,u)=>checks.setQuantity(d,w,item,n,tools,u)};
+ assert.equal(autoRestock.reconcile(d,week,api),true);
+ const [first]=api.items(week);
+ assert.equal(first.purchaseDisplay.quantity,2);
+ assert.equal(checkout.pending(d,week,[first]).length,0);
+ checks.setChecked(d,week,first,true);
+ assert.equal(autoRestock.reconcile(d,week,api),false);
+ assert.equal(d.manualShopping.length,1);
+ assert.equal(stockItem.quantity,0);
+ const choices={[first.identity]:{stockId:stockItem.id,quantity:2,unit:'Paquet'}};
+ assert.equal(checkout.validate(d,week,[first],choices),1);
+ assert.equal(checkout.validate(d,week,[first],choices),0);
+ assert.equal(stockItem.quantity,2);
+ assert.equal(autoRestock.reconcile(d,week,api),true);
+ assert.equal(api.items(week).length,0);
+ stockItem.quantity=0;
+ assert.equal(autoRestock.reconcile(d,week,api),true);
+ const [second]=api.items(week);
+ assert.notEqual(second.identity,first.identity);
+ assert.equal(checkout.pending(d,week,[second]).length,0);
+ assert.equal(autoRestock.reconcile(d,week,api),false);
+});
+
+test('un achat historique déjà coché garde sa commande après consolidation du Restock',()=>{
+ const d=base(),next='2026-12-07';
+ const current={...official,id:'official',name:'Café',store:'Intermarché',purchaseUnit:'Paquet'};
+ const old={id:'legacy',name:'Ancien café',catalogueSection:'historical',commercialEquivalentId:current.id,
+  restock:{mode:'automatic',threshold:0,quantity:2,unit:'Paquet'}};
+ d.shoppingCatalog=[old,current];
+ d.inventory.items=[{...stockRow,catalogId:old.id,quantity:0,unit:'Paquet'}];
+ const key='automatic-restock:legacy:1',identity=JSON.stringify(['manual:'+key,'Intermarché','Restock']);
+ const source={key,catalogId:old.id,shoppingWeek:week,automaticRestock:{catalogId:old.id,cycle:1}};
+ d.manualShopping=[source];
+ d.automaticRestock={[old.id]:{key,identity,week,cycle:1,armed:false,adopted:false}};
+ const row={...source,identity,manual:true,name:current.name,unit:'Paquet',sourceKeys:[key],purchaseDisplay:{quantity:2,unit:'Paquet'}};
+ const api={items:w=>source.shoppingWeek===w?checkout.listed(d,w,[row]):[],
+  quantity:(w,item,n,u)=>checks.setQuantity(d,w,item,n,tools,u)};
+ checks.setChecked(d,week,row,true);
+ assert.equal(autoRestock.reconcile(d,next,api),true);
+ assert.equal(autoRestock.reconcile(d,next,api),false);
+ assert.equal(current.restock.mode,'automatic');
+ assert.equal(old.restock,undefined);
+ assert.equal(d.manualShopping.length,1);
+ assert.equal(d.shoppingCaddie[next][identity],true);
+ assert.equal(d.inventory.items[0].quantity,0);
+ const choices={[identity]:{stockId:'a-stock',quantity:2,unit:'Paquet'}};
+ assert.equal(checkout.validate(d,next,[row],choices),1);
+ assert.equal(checkout.validate(d,next,[row],choices),0);
+ assert.equal(d.inventory.items[0].quantity,2);
+});

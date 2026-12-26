@@ -237,7 +237,7 @@ html.bazar-dark #main .sr-page[data-sr-presentation=focus] :is(.sr-rail,.sr-comp
 }
 .sr-tag{display:inline-block;padding:2px 7px;border-radius:99px;font-size:12px;font-weight:600}
 .sr-tag-low{background:#8b4829;color:#fff}
-.sr-tag-zero{background:#e6d7bd;color:#5b4a3a}
+.sr-tag-empty,.sr-tag-zero{background:#e6d7bd;color:#5b4a3a}
 .sr-tag-found{margin-left:4px;background:#4d3323;color:#fff}
 #main .sr-page[data-sr-presentation=focus] .sr-compact tbody tr.sr-found{background:#efd2aa!important}
 @media(max-width:890px){.sr-page .sr-current .sr-header{flex-wrap:wrap}.sr-table-meta{display:none}}

@@ -97,6 +97,55 @@ function carry(data,wk,previous,api){
  api.invalidate?.();
  return true;
 }
+function validSettings(c){
+ return Number.isFinite(c.threshold)&&c.threshold>=0&&Number.isFinite(c.quantity)&&c.quantity>0;
+}
+function synchronizeSettings(data,api){
+ const resolver=root.BazarFamilyShopping,catalogue=data.shoppingCatalog||[],owners=new Map(),legacy=new Map();
+ const stocked=new Set((data.inventory?.items||[]).map(row=>row.catalogId));
+ const cards=[];
+ for(const p of catalogue){
+  const linked=p.commercialEquivalentId||stocked.has(p.id);
+  const reference=linked&&resolver.officialReference(data,p.id);
+  if(reference&&reference.id!==p.id){
+   owners.set(p.id,reference.id);
+   if(p.active!==false&&['manual','automatic'].includes(p.restock?.mode)&&!p.restock.enabled){
+    if(!legacy.has(reference.id))legacy.set(reference.id,[]);
+    legacy.get(reference.id).push(p);
+   }
+  }else if(p.active!==false&&(root.BazarCatalogueFamille.selectable(p)||stocked.has(p.id))){
+   cards.push(p);
+  }
+ }
+ let changes=false;
+ for(const p of cards){
+  const candidates=legacy.get(p.id);
+  if(!candidates?.length)continue;
+  const present=p.restock||{};
+  if(!['automatic','manual'].includes(present.mode)){
+   const signature=c=>JSON.stringify([c.mode,c.threshold??null,c.quantity??null,norm(c.unit)]);
+   const proposed=candidates[0].restock;
+   if(candidates.some(card=>signature(card.restock)!==signature(proposed))||
+      ['threshold','quantity'].some(key=>present[key]!=null&&present[key]!==proposed[key])||
+      present.unit&&norm(present.unit)!==norm(proposed.unit)){
+    api.issue?.(p,{incompatible:true,reason:'Plusieurs réglages Restock existent. Confirme le seuil et la quantité à racheter dans la fiche Catalogue.'});
+    continue;
+   }
+   if(proposed.mode==='automatic'&&!validSettings(proposed)){
+    api.issue?.(p,{incompatible:true,reason:'Confirme le seuil et la quantité à racheter dans la fiche Catalogue.'});
+    continue;
+   }
+   p.restock={...present,mode:proposed.mode,threshold:proposed.threshold,quantity:proposed.quantity,unit:proposed.unit};
+  }
+  for(const old of candidates){
+   // The archived value is preserved for recovery only. Purchases keep their original keys.
+   (old.restockArchive??=[]).push(old.restock);
+   delete old.restock;
+  }
+  changes=true;
+ }
+ return {cards,owners,changes};
+}
 function reconcile(data,wk,api){let changed=false;
  // Start with the week immediately before the first rollout. Older one-offs
  // may be purchases made before the family used checkout consistently.
@@ -106,26 +155,26 @@ function reconcile(data,wk,api){let changed=false;
  for(const row of pendingOneOffs){
   if(carry(data,wk,{week:row.shoppingWeek,key:row.key},api))changed=true;
  }
- const resolver=root.BazarFamilyShopping,groups=new Map();
- for(const p of data.shoppingCatalog||[]){
-  const c=p.restock;
-  if(p.active===false||c?.mode!=='automatic'||!destination(data,p).store||!Number.isFinite(c.threshold)||c.threshold<0||!Number.isFinite(c.quantity)||c.quantity<=0)continue;
-  const official=resolver.officialReference(data,p.id),key=official?.id||p.id;
-  if(!groups.has(key))groups.set(key,{official,rules:[]});
-  groups.get(key).rules.push(p);
+ const {cards,owners,changes}=synchronizeSettings(data,api);
+ if(changes){changed=true;api.invalidate?.();}
+ const ownerId=id=>owners.get(id)||id;
+ const journal=data.automaticRestock||{};
+ const entries=new Map();
+ for(const [id,previous] of Object.entries(journal)){
+  const owner=ownerId(id);
+  if(!entries.has(owner))entries.set(owner,[]);
+  entries.get(owner).push(previous);
+  if(carry(data,wk,previous,api))changed=true;
  }
- for(const {official,rules} of groups.values()){
- const direct=rules.find(p=>p.id===official?.id);
- if(!direct&&rules.length>1){
-  const settings=new Set(rules.map(p=>JSON.stringify([p.restock.threshold,p.restock.quantity,norm(p.restock.unit)])));
-  if(settings.size>1){api.issue?.(rules[0],{incompatible:true,reason:'Plusieurs réglages Restock existent pour cette référence.'});continue;}
- }
- const p=direct||rules.find(p=>data.automaticRestock?.[p.id])||rules[0],c=p.restock,previous=data.automaticRestock?.[p.id];
- if(carry(data,wk,previous,api))changed=true;
+ for(const p of cards){
+ const c=p.restock;
+ if(c?.mode!=='automatic'||!destination(data,p).store||!validSettings(c))continue;
+ const previous=journal[p.id]||entries.get(p.id)?.find(entry=>!entry.armed)||entries.get(p.id)?.[0];
+ const official=root.BazarFamilyShopping.officialReference(data,p.id);
  const checked=inspect(data,p),n=checked.quantity;if(n===null){api.issue?.(p,checked);continue;}const route=destination(data,p),unit=checked.buyUnit||checked.unit,buy=checked.buyQuantity??c.quantity;
  if(n>c.threshold){
   if(previous&&!previous.armed){
-   const open=previous.week&&previous.key&&api.items(previous.week).find(i=>i.automaticRestock?.catalogId===p.id&&(i.sourceKeys||[i.key]).includes(previous.key));
+   const open=previous.week&&previous.key&&api.items(previous.week).find(i=>ownerId(i.automaticRestock?.catalogId)===p.id&&(i.sourceKeys||[i.key]).includes(previous.key));
    if(open&&!closed(data,previous.week,open)&&!open.adjustment?.stockPurchaseOverride&&!open.buyManual){
     data.manualShopping=(data.manualShopping||[]).filter(i=>i.key!==previous.key);
     api.invalidate?.();
@@ -134,17 +183,33 @@ function reconcile(data,wk,api){let changed=false;
   }
   continue;
  }
- if(previous&&!previous.armed&&!previous.adopted)continue;
+
  // Only an automatic order can satisfy this circuit. A recipe purchase is separate.
  const weeks=new Set([wk,...(data.manualShopping||[]).map(i=>i.shoppingWeek).filter(Boolean)]);let existing;
  for(const w of weeks){
-  const item=api.items(w).find(i=>i.automaticRestock?.catalogId===p.id&&
+  const item=api.items(w).find(i=>ownerId(i.automaticRestock?.catalogId)===p.id&&
    (!closed(data,w,i)||w===wk&&previous?.key===i.key&&!omitted(data,w,i)&&!received(data,w,i,wk)));
   if(item){existing={item,week:w};break;}
  }
- data.automaticRestock??={};const cycle=(previous?.cycle||0)+1;
- if(existing){if(!closed(data,existing.week,existing.item)&&!existing.item.adjustment&&!existing.item.buyManual)api.quantity(existing.week,existing.item,buy,unit);data.automaticRestock[p.id]={cycle:existing.item.automaticRestock.cycle,armed:false,week:existing.week,key:existing.item.key,identity:existing.item.identity,adopted:false};changed=true;continue;}
- const key='automatic-restock:'+p.id+':'+cycle;
+ // A ticked line is still the current order. Only a receipt can close it for renewal.
+ if(!existing&&previous&&!previous.armed&&!previous.adopted&&
+    !received(data,previous.week,{identity:previous.identity,manual:true},wk))continue;
+ if(existing){
+  const {item,week}=existing;
+  const next={cycle:item.automaticRestock.cycle,armed:false,week,key:item.key,identity:item.identity,adopted:false};
+  const recordedId=item.automaticRestock.catalogId,prior=journal[recordedId];
+  if(!prior||Object.keys(next).some(key=>next[key]!==prior[key])){
+   (data.automaticRestock??={})[recordedId]=next;
+   changed=true;
+  }
+  continue;
+ }
+ data.automaticRestock??={};
+ let cycle=(journal[p.id]?.cycle||0)+1;
+ const orderKey=()=> 'automatic-restock:'+p.id+':'+cycle;
+ const used=new Set((data.manualShopping||[]).map(row=>row.key));
+ while(used.has(orderKey()))cycle++;
+ const key=orderKey();
  data.manualShopping??=[];if(!data.manualShopping.some(i=>i.key===key))data.manualShopping.push({key,text:official?.name||p.name,catalogId:p.id,shoppingWeek:wk,automaticRestock:{catalogId:p.id,cycle}});
  data.shops??={};data.shops[key]=route.store;data.productFamilies??={};data.productFamilies[key]=route.family||'Sans catégorie';
  api.invalidate?.();

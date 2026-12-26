@@ -105,11 +105,9 @@ function edit(id){
   if(familyCommit(()=>{
    const c=p?.restock,mode=values.get('restockMode');
    if(mode==='automatic'&&!card.store)throw Error('Indique le magasin pour le renouvellement automatique.');
-   if(c||mode==='automatic'){
-    card.restock={...c,mode};
-    if(mode==='automatic')Object.assign(card.restock,{threshold:Number(values.get('restockThreshold')),quantity:Number(values.get('restockQuantity')),
-     unit:c?.unit||window.BazarCommercialCourses.purchaseUnit(window.BazarCommercialCourses.describe(card))});
-   }
+   card.restock={...c,mode};
+   if(mode==='automatic')Object.assign(card.restock,{threshold:Number(values.get('restockThreshold')),quantity:Number(values.get('restockQuantity')),
+    unit:c?.unit||window.BazarCommercialCourses.purchaseUnit(window.BazarCommercialCourses.describe(card))});
    model.saveCard(data,card,p);
   },false)){
    if(!p)Object.assign(state,{search:card.name,store:card.store,aisle:'',place:''});

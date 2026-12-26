@@ -24,7 +24,7 @@ function familyStockItemDialog(id,catalogId){
   restock.innerHTML=product?restockFields(product,showStore)+(!showStore?'<input type="hidden" name="store" value="'+esc(reference.store)+'">':''):'';
   if(product)restockBindForm(form);
  }
- showRestock(p||catalogue,catalogue);
+ showRestock(catalogue||p,catalogue);
  let selectedProduct=()=>null,suggestedUnit='';
  if(!catalogue){
   const input=form.elements.name;
@@ -44,7 +44,7 @@ function familyStockItemDialog(id,catalogId){
   e.preventDefault();
   const values=new FormData(form),selected=selectedProduct();
   if(familyCommit(()=>{
-   const reference=catalogue||selected,product=selected||p||reference,mode=values.get('restockMode'),config=product?.restock;
+   const reference=catalogue||selected,product=reference||p,mode=values.get('restockMode'),config=product?.restock;
    const inv=stockTools.ensure(data),quantity=values.get('quantity')===''?null:Number(values.get('quantity'));
    const tableId=values.get('tableId');
    const matches=reference&&tableId?inv.items.filter(row=>row.id!==id&&row.tableId===tableId&&stockRoomCatalogueProduct(row)?.id===reference.id):[];
