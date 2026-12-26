@@ -118,6 +118,22 @@ function stockRoomCurrent(content){
  return '<div id="stockRoomCurrent" class="sr-current" aria-label="Tableau des produits">'+content+'</div>';
 }
 function stockRoomBindPresentation(root){
+ const details=root.querySelector('.sr-more'),popup=details?.querySelector('[popover]');
+ if(popup?.showPopover){
+  details.addEventListener('toggle',()=>{
+   if(!details.open){
+    if(popup.matches(':popover-open'))popup.hidePopover();
+    return;
+   }
+   if(!popup.matches(':popover-open'))popup.showPopover();
+   const anchor=details.querySelector('summary').getBoundingClientRect();
+   const {width,height}=popup.getBoundingClientRect();
+   const below=anchor.bottom+5;
+   popup.style.left=Math.max(8,Math.min(anchor.left,innerWidth-width-8))+'px';
+   popup.style.top=Math.max(8,below+height<=innerHeight-8?below:anchor.top-height-5)+'px';
+  });
+  popup.addEventListener('toggle',event=>{if(event.newState==='closed')details.open=false;});
+ }
  for(const input of root.querySelectorAll('[data-sr-auto],[data-sr-threshold]'))input.onchange=()=>stockRoomEditRestock(input);
  root.querySelector('#srViewMode')?.addEventListener('click',()=>{
   stockRoomFreeView=!stockRoomFreeView;stockRoomRender();(stockRoomFreeView?$('#srViewMode'):$('.sr-more summary'))?.focus();
@@ -231,7 +247,7 @@ function stockRoomRestockCells(row,product,count){
  return '<td class="sr-restock-toggle"><input type="checkbox" data-sr-auto="'+esc(row.id)+'" aria-label="Renouvellement automatique : '+name+'"'+
   (config?.mode==='automatic'?' checked':'')+'></td><td class="sr-restock-min"><span class="sr-restock-threshold">'+
   '<input type="number" min="0" step="any" inputmode="decimal" data-sr-threshold="'+esc(row.id)+'" value="'+esc(config?.threshold??'')+
-  '" aria-label="Seuil minimum : '+name+(unit?' · '+esc(unit):'')+'" title="Renouveler à ce seuil ou en dessous">'+(unit?'<small>'+esc(unit)+'</small>':'')+'</span></td>';
+  '" aria-label="Seuil minimum : '+name+(unit?' · '+esc(unit):'')+'" title="Renouveler à ce seuil ou en dessous'+(unit?' · '+esc(unit):'')+'"></span></td>';
 }
 function stockRoomEditRestock(input){
  const row=data.inventory.items.find(i=>i.id===(input.dataset.srAuto||input.dataset.srThreshold));
@@ -285,7 +301,7 @@ function stockRoomRow(i,state){
   return row+' data-sr-state="'+state+'"'+(rule?' data-sr-restock-product="'+esc(rule.id)+'"':'')+(found?' class="sr-found"':'')+'><td class="sr-product-cell"><span class="sr-name">'+esc(name)+'</span>'+
    (details?'<span class="sr-unit">'+esc(details)+'</span>':'')+'</td><td class="sr-state-cell"><span class="sr-row-tag">'+stockRoomTag(state,stockRoomStateLabels[state])+
    '</span>'+(found?'<span class="sr-tag sr-tag-found">Trouvé</span>':'')+'</td><td class="sr-qty">'+quantity+
-   '</td><td class="sr-actions">'+stockRoomCart(i,true)+menu+'</td>'+stockRoomRestockCells(i,product,count)+'</tr>';
+   '</td><td class="sr-actions"><span class="sr-action-controls">'+stockRoomCart(i,true)+menu+'</span></td>'+stockRoomRestockCells(i,product,count)+'</tr>';
  }
  const display=stockRoomDisplayUnit(count,unit,format,description,unknownUnit,review);
  return row+'><td>'+quantity+'</td><td>'+display+'</td><td class="sr-product-cell"><span>'+esc(name)+'</span>'+menu+'</td><td>'+stockRoomCart(i)+'</td></tr>';
@@ -295,7 +311,7 @@ function stockRoomDisplayUnit(count,unit,format,description,unknownUnit,review){
  return unit?'<select disabled title="'+esc(description)+'" aria-label="'+esc(description)+'"><option>'+esc([unit,format].filter(Boolean).join(' · '))+'</option></select>'+
   (review?'<small class="sr-count-review">'+esc(review)+'</small>':''):unknownUnit;
 }
-function stockRoomTable(t,opened,focus){const rows=focus?null:stockRoomModel.tableItems(data,t.id),refs=t.referencePasta?data.shoppingCatalog.filter(p=>window.BazarCatalogueFamille.selectable(p)&&stockRoomModel.isPasta(p.name)&&!data.inventory.items.some(i=>i.tableId===t.id&&i.catalogId===p.id)):[];return '<article id="sr-table-'+esc(t.id)+'" class="sr-table" data-sr-table="'+esc(t.id)+'"><header class="sr-header"><button class="sr-grip" data-sr-grip="'+esc(t.id)+'" title="Déplacer ce tableau" aria-label="Déplacer '+esc(t.name)+'">⠿</button>'+(opened===undefined?'<span class="sr-heading">':'<button type="button" class="sr-heading" data-sr-toggle="'+esc(t.id)+'" aria-controls="sr-body-'+esc(t.id)+'" aria-expanded="'+opened+'">')+'<span data-sr-emoji>'+esc(t.emoji)+'</span> <span data-sr-title>'+esc(t.name)+'</span>'+(opened===undefined?'</span>':'</button>')+(focus?'<small class="sr-table-meta">'+esc(focus.location)+' · '+focus.rows.length+' produit'+(focus.rows.length===1?'':'s')+'</small>':'')+'<button data-sr-add="'+esc(t.id)+'" title="Ajouter un produit à ce tableau">＋ Produit</button><button data-sr-table-menu="'+esc(t.id)+'" aria-label="Réglages de '+esc(t.name)+'">⋯</button></header>'+(focus?stockRoomFilters(focus.rows):'')+'<div class="sr-body" id="sr-body-'+esc(t.id)+'" '+(opened===false?'hidden':'')+'>'+(focus?'<table class="sr-compact" aria-label="Produits et quantités"><colgroup><col data-sr-focus-width="focusProductWidth"><col class="sr-state-col" data-sr-focus-width="focusStateWidth"><col class="sr-qty-col" data-sr-focus-width="focusStockWidth"><col class="sr-actions-col" data-sr-focus-width="focusCoursesWidth"><col class="sr-auto-col" data-sr-focus-width="focusAutoWidth"><col class="sr-threshold-col" data-sr-focus-width="focusThresholdWidth"></colgroup><thead><tr><th scope="col" data-sr-col="focusProductWidth">Produit</th><th scope="col" data-sr-col="focusStateWidth">État</th><th scope="col" data-sr-col="focusStockWidth" class="sr-stock-heading">En stock</th><th scope="col" data-sr-col="focusCoursesWidth" class="sr-courses-heading">Courses</th><th scope="col" data-sr-col="focusAutoWidth" class="sr-restock-heading" aria-label="Renouvellement automatique">Renouv. auto</th><th scope="col" data-sr-col="focusThresholdWidth" class="sr-restock-heading">Seuil min.</th></tr></thead><tbody>'+focus.rows.map(({row,state})=>stockRoomRow(row,state)).join('')+'</tbody></table><p class="sr-filter-empty">Aucun produit dans cette vue.</p>':'<table><colgroup><col class="sr-stock-col"><col class="sr-format-col"><col class="sr-product-col"><col class="sr-buy-col"></colgroup><thead><tr><th data-sr-col="quantityWidth">Quantité</th><th data-sr-col="formatWidth">Format</th><th data-sr-col="productWidth">Produit</th><th data-sr-col="buyWidth">🛒</th></tr></thead><tbody>'+rows.map(row=>stockRoomRow(row)).join('')+'</tbody></table>')+(opened!==undefined&&!rows.length?'<p class="sr-mobile-empty">Aucun produit dans ce rangement.</p>':'')+(refs.length?'<details class="sr-references"><summary>Catalogue · présence à confirmer ('+refs.length+')</summary>'+refs.map(p=>'<div>'+esc(p.name)+' <button data-sr-reference="'+esc(p.id)+'" data-sr-destination="'+esc(t.id)+'">Inventorier</button></div>').join('')+'</details>':'')+'</div><button type="button" class="sr-resize" data-sr-resize="'+esc(t.id)+'" aria-label="Redimensionner '+esc(t.name)+'" title="Tirer pour redimensionner">↘</button></article>';}
+function stockRoomTable(t,opened,focus){const rows=focus?null:stockRoomModel.tableItems(data,t.id),refs=t.referencePasta?data.shoppingCatalog.filter(p=>window.BazarCatalogueFamille.selectable(p)&&stockRoomModel.isPasta(p.name)&&!data.inventory.items.some(i=>i.tableId===t.id&&i.catalogId===p.id)):[];return '<article id="sr-table-'+esc(t.id)+'" class="sr-table" data-sr-table="'+esc(t.id)+'"><header class="sr-header"><button class="sr-grip" data-sr-grip="'+esc(t.id)+'" title="Déplacer ce tableau" aria-label="Déplacer '+esc(t.name)+'">⠿</button>'+(opened===undefined?'<span class="sr-heading">':'<button type="button" class="sr-heading" data-sr-toggle="'+esc(t.id)+'" aria-controls="sr-body-'+esc(t.id)+'" aria-expanded="'+opened+'">')+'<span data-sr-emoji>'+esc(t.emoji)+'</span> <span data-sr-title>'+esc(t.name)+'</span>'+(opened===undefined?'</span>':'</button>')+(focus?'<small class="sr-table-meta">'+esc(focus.location)+' · '+focus.rows.length+' produit'+(focus.rows.length===1?'':'s')+'</small>':'')+'<button data-sr-add="'+esc(t.id)+'" title="Ajouter un produit à ce tableau">＋ Produit</button><button data-sr-table-menu="'+esc(t.id)+'" aria-label="Réglages de '+esc(t.name)+'">⋯</button></header>'+(focus?stockRoomFilters(focus.rows):'')+'<div class="sr-body" id="sr-body-'+esc(t.id)+'" '+(opened===false?'hidden':'')+'>'+(focus?'<table class="sr-compact" aria-label="Produits et quantités"><colgroup><col data-sr-focus-width="focusProductWidth"><col class="sr-state-col" data-sr-focus-width="focusStateWidth"><col class="sr-qty-col" data-sr-focus-width="focusStockWidth"><col class="sr-actions-col" data-sr-focus-width="focusCoursesWidth"><col class="sr-auto-col" data-sr-focus-width="focusAutoWidth"><col class="sr-threshold-col" data-sr-focus-width="focusThresholdWidth"></colgroup><thead><tr><th scope="col" data-sr-col="focusProductWidth">Produit</th><th scope="col" data-sr-col="focusStateWidth">État</th><th scope="col" data-sr-col="focusStockWidth" class="sr-stock-heading">Stock</th><th scope="col" data-sr-col="focusCoursesWidth" class="sr-courses-heading">Courses</th><th scope="col" data-sr-col="focusAutoWidth" class="sr-restock-heading" aria-label="Renouvellement automatique">Auto</th><th scope="col" data-sr-col="focusThresholdWidth" class="sr-restock-heading">Seuil</th></tr></thead><tbody>'+focus.rows.map(({row,state})=>stockRoomRow(row,state)).join('')+'</tbody></table><p class="sr-filter-empty">Aucun produit dans cette vue.</p>':'<table><colgroup><col class="sr-stock-col"><col class="sr-format-col"><col class="sr-product-col"><col class="sr-buy-col"></colgroup><thead><tr><th data-sr-col="quantityWidth">Quantité</th><th data-sr-col="formatWidth">Format</th><th data-sr-col="productWidth">Produit</th><th data-sr-col="buyWidth">🛒</th></tr></thead><tbody>'+rows.map(row=>stockRoomRow(row)).join('')+'</tbody></table>')+(opened!==undefined&&!rows.length?'<p class="sr-mobile-empty">Aucun produit dans ce rangement.</p>':'')+(refs.length?'<details class="sr-references"><summary>Catalogue · présence à confirmer ('+refs.length+')</summary>'+refs.map(p=>'<div>'+esc(p.name)+' <button data-sr-reference="'+esc(p.id)+'" data-sr-destination="'+esc(t.id)+'">Inventorier</button></div>').join('')+'</details>':'')+'</div><button type="button" class="sr-resize" data-sr-resize="'+esc(t.id)+'" aria-label="Redimensionner '+esc(t.name)+'" title="Tirer pour redimensionner">↘</button></article>';}
 function stockRoomNavigation(location,focused){
  const places=typeof stockRoomLocationList==='function'?stockRoomLocationList(focused?'desktop':undefined):familyState().locations;
  const placeButton=loc=>{
@@ -306,7 +322,7 @@ function stockRoomNavigation(location,focused){
  const menu='<button id="srLocations" aria-label="Menu du Stock" title="Menu du Stock">'+(focused?'Gérer les rangements':'⋯')+'</button>';
  if(!focused)return '<nav id="stockRoomNav" class="sr-nav" aria-label="Lieux du Stock">'+places.map(placeButton).join('')+menu+'</nav>';
  return '<nav id="stockRoomNav" class="sr-nav" aria-label="Lieux du Stock">'+places.map(placeButton).join('')+
-  '<details class="sr-more"><summary aria-label="Commandes du Stock" title="Commandes du Stock">⋯</summary><div class="sr-more-panel">'+menu+
+  '<details class="sr-more"><summary aria-label="Commandes du Stock" title="Commandes du Stock">⋯</summary><div class="sr-more-panel" popover="auto">'+menu+
   '<button type="button" id="srViewMode">Tous les tableaux</button></div></details></nav>';
 }
 function stockRoomSearchBar(focused){

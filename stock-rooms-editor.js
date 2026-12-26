@@ -7,12 +7,12 @@ const stockRoomFocusAppearance={
  background:'Fond',alpha:'Opacité (%)',radius:'Arrondi',borderWidth:'Épaisseur de la bordure'
 };
 const stockRoomFocusColumns={
- focusProductWidth:'Produit',focusStateWidth:'État',focusStockWidth:'En stock',
- focusCoursesWidth:'Courses',focusAutoWidth:'Renouv. auto',focusThresholdWidth:'Seuil min.'
+ focusProductWidth:'Produit',focusStateWidth:'État',focusStockWidth:'Stock',
+ focusCoursesWidth:'Courses',focusAutoWidth:'Auto',focusThresholdWidth:'Seuil'
 };
 const stockRoomFocusMinimums={
  focusProductWidth:125,focusStateWidth:104,focusStockWidth:115,
- focusCoursesWidth:165,focusAutoWidth:96,focusThresholdWidth:104
+ focusCoursesWidth:149,focusAutoWidth:54,focusThresholdWidth:70
 };
 const srCleanBefore=cleanVisualPreferences;
 cleanVisualPreferences=function(raw){const out=srCleanBefore(raw);if(raw?.stockRoomTables){const p=raw.stockRoomTables;out.stockRoomTables={view:structuredClone(p.view||{}),cartSizes:structuredClone(p.cartSizes||{}),modes:{desktop:{},mobile:{}}};for(const mode of ['desktop','mobile'])for(const [id,s]of Object.entries(p.modes?.[mode]||{})){const v={};for(const [k,n]of Object.entries(s)){if(typeof n==='boolean'&&['hidden','separators'].includes(k))v[k]=n;else if(typeof n==='number'&&Number.isFinite(n))v[k]=Math.max(k==='x'?-stockRoomPositionLimit:0,Math.min(['x','y'].includes(k)?stockRoomPositionLimit:3000,n));else if(typeof n==='string'&&['title','emoji','fontFamily','background','color','titleColor','separatorColor','stripeOdd','stripeEven'].includes(k))v[k]=n.slice(0,100);}out.stockRoomTables.modes[mode][id]=v;}}return out;};
@@ -64,7 +64,7 @@ applyVisualPreferences=function(){srApplyBefore();const board=document.querySele
    col.style.width=Number.isFinite(width)?Math.max(stockRoomFocusMinimums[key],width)+'px':'';
    minWidth+=Number.isFinite(width)?Math.max(stockRoomFocusMinimums[key],width):stockRoomFocusMinimums[key];
   }
-  grid.style.minWidth=cols.some(col=>col.style.width)?Math.max(745,minWidth)+'px':'';
+  grid.style.minWidth=cols.some(col=>col.style.width)?Math.max(680,minWidth)+'px':'';
   grid.style.setProperty('--sr-focus-header-weight',cfg.headerWeight||600);
  }grid.style.width='100%';const productCol=grid.querySelector('.sr-product-col');if(productCol)productCol.style.width='auto';for(const [selector,value]of [['[data-sr-title]',p.title||t.name],['[data-sr-emoji]',p.emoji??t.emoji]]){const node=el.querySelector(selector);if(node.textContent!==value)node.textContent=value;}}
  for(let n=0;n<3;n++){const col=document.querySelector('[data-sr-column=\"'+n+'\"]');if(col)col.style.height=Math.max(100,...layout.filter(r=>r.column===n).map(r=>r.y+r.height))+'px';}for(let n=0;n<3;n++){const col=document.querySelector('[data-sr-column="'+n+'"]'),desired=tables.filter(t=>styles.get(t).column===n).sort((a,b)=>styles.get(a).order-styles.get(b).order).map(t=>document.getElementById('sr-table-'+t.id));if(col&&desired.some((el,i)=>col.children[i]!==el))for(const el of desired)if(el)col.append(el);}
