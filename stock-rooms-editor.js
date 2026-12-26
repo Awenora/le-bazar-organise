@@ -7,10 +7,18 @@ cleanVisualPreferences=function(raw){const out=srCleanBefore(raw);if(raw?.stockR
 const srSelectorBefore=visualSelector;
 visualSelector=function(key){return srId(key)?'#sr-table-'+CSS.escape(srId(key)):srSelectorBefore(key);};
 const srCandidatesBefore=allVisualCandidates;
-allVisualCandidates=function(){const list=srCandidatesBefore();if(page==='Réserves')for(const t of stockRoomState().tables.filter(t=>!t.deletedAt&&t.locationId===stockRoomLocation().id)){const el=document.getElementById('sr-table-'+t.id);if(el)list.push({key:srKey(t.id),el,label:'Stock · '+(stockRoomStyle(t).title||t.name)+(stockRoomStyle(t).hidden?' (masqué)':''),min:180,max:1800});}return list;};
+allVisualCandidates=function(){const list=srCandidatesBefore();if(page==='Réserves'&&stockRoomPresentation()==='free')for(const t of stockRoomState().tables.filter(t=>!t.deletedAt&&t.locationId===stockRoomLocation().id)){const el=document.getElementById('sr-table-'+t.id);if(el)list.push({key:srKey(t.id),el,label:'Stock · '+(stockRoomStyle(t).title||t.name)+(stockRoomStyle(t).hidden?' (masqué)':''),min:180,max:1800});}return list;};
 const srValuesBefore=visualValues;
 visualValues=function(key){return srId(key)?{}:srValuesBefore(key);};
-function stockRoomSelect(id){if(!visualEditSession)startVisualEditor();selectVisualTarget(srKey(id));}
+function stockRoomSelect(id){
+ if(!visualEditSession)startVisualEditor();
+ if(!visualEditSession)return;
+ if(stockRoomPresentation()==='focus'){
+  visualEditSession.stockFreeLayout=true;
+  stockRoomRender();
+ }
+ selectVisualTarget(srKey(id));
+}
 function stockRoomChange(id,key,value){if(!visualEditSession)return;stockRoomFreezeLayout();const prefs=stockRoomPrefs(),layout=stockRoomLayout(),own=layout.find(r=>r.t.id===id),cfg=prefs.modes[sharedMode()][id]??={};if(key==='cartSize'){prefs.cartSizes??={};prefs.cartSizes[sharedMode()]=Math.max(24,Math.min(48,value));}else if(key==='column'||key==='order'){const column=key==='column'?value:own.column,peers=layout.filter(r=>r.t.id!==id&&r.column===column).sort((a,b)=>a.y-b.y),index=key==='order'?Math.max(0,Math.round(value)):peers.length;stockRoomPlaceTable(id,column,peers[index]?.y??(peers.length?peers.at(-1).y+peers.at(-1).height+peers.at(-1).gap:0));}else if(key==='y')stockRoomPlaceTable(id,own.column,Math.max(0,value));else if(key==='height'){cfg.height=Math.max(120,Math.min(3000,value));}else if(key==='tableGap'){cfg.tableGap=Math.max(0,value);const delta=cfg.tableGap-own.gap;for(const r of layout.filter(r=>r.column===own.column&&r.y>own.y))prefs.modes[sharedMode()][r.t.id].y=Math.max(own.y+own.height,r.y+delta);}else cfg[key]=value;applyVisualPreferences();}
 const srEditorBefore=renderVisualEditor;
 renderVisualEditor=function(){srEditorBefore();const id=srId(visualEditSession?.key);if(!id)return;const t=stockRoomState().tables.find(t=>t.id===id&&!t.deletedAt);if(!t)return;const p={...stockRoomStyle(t),title:stockRoomStyle(t).title||t.name,emoji:stockRoomStyle(t).emoji??t.emoji,y:stockRoomLayout().find(r=>r.t.id===id)?.y||0},box=document.createElement('div');box.id='srStyleControls';const sections=[['Titre et disposition',{title:'Titre',emoji:'Emoji',hidden:'Masquer (récupérable dans la liste)',column:'Colonne (0, 1 ou 2)',order:'Ordre dans la colonne',x:'Position horizontale',y:'Position verticale',width:'Largeur (0 = remplir la colonne)',height:'Hauteur du tableau',tableGap:'Espace après ce tableau'}],['Textes et fond',{fontFamily:'Police',fontSize:'Taille du texte',fontWeight:'Gras (400 normal, 700 gras)',color:'Couleur des textes',titleSize:'Taille du titre',titleColor:'Couleur du titre',background:'Fond',alpha:'Opacité (%)'}],['Lignes et dimensions',{padding:'Marges intérieures',rowSpace:'Espacement des lignes',colGap:'Espacement des colonnes',quantityWidth:'Largeur Stock',formatWidth:'Largeur Format',productWidth:'Largeur minimale Produit (0 = automatique)',headerWeight:'Gras des sous-titres (400 normal, 700 gras)',headerSize:'Taille des sous-titres (0 = automatique)',buyWidth:'Largeur Caddie',cartSize:'Taille des caddies (tous les tableaux)',radius:'Arrondi',borderWidth:'Épaisseur de la bordure',separators:'Séparateurs',separatorColor:'Couleur des séparateurs',stripeOdd:'Lignes impaires',stripeEven:'Lignes paires'}]];box.innerHTML=sections.map(([label,fields],index)=>'<details '+(!index?'open':'')+'><summary>'+label+'</summary>'+Object.entries(fields).map(([k,label])=>'<label class="visual-field">'+label+'<input data-sr-style="'+k+'" type="'+(typeof p[k]==='boolean'?'checkbox':typeof p[k]==='number'?'number':/^#/.test(p[k])?'color':'text')+'" '+(typeof p[k]==='boolean'?(p[k]?'checked':''):'value="'+esc(p[k]??'')+'"')+'></label>').join('')+'</details>').join('');$('#visualEditorPanel .visual-editor-actions').before(box);if($('#visualReset'))$('#visualReset').textContent='Rétablir l’apparence du tableau (conserver sa position)';box.querySelectorAll('[data-sr-style]').forEach(input=>input.oninput=()=>{if(input.type==='number'&&input.value==='')return;let v=input.type==='checkbox'?input.checked:input.type==='number'?Number(input.value):input.value;if(input.dataset.srStyle==='column')v=Math.max(0,Math.min(2,Math.round(v)));stockRoomChange(id,input.dataset.srStyle,v);});};
@@ -60,7 +68,7 @@ function stockRoomPointerDown(e){
  if(phoneAppearanceLocked||page!=='Réserves'||e.button!==0||stockRoomDrag||stockRoomResize)return;
  const move=e.target.closest('[data-sr-grip],.sr-heading'),size=e.target.closest('[data-sr-resize]');
  const el=(move||size)?.closest('[data-sr-table]');
- if(!el||el.hidden)return;
+ if(!el||el.hidden||!el.closest('.sr-columns'))return;
  e.preventDefault();
  e.stopImmediatePropagation();
  const id=el.dataset.srTable,r=el.getBoundingClientRect();
@@ -207,7 +215,7 @@ window.addEventListener('keydown',e=>{
  e.stopImmediatePropagation();
  stockRoomEndMove(stockRoomDrag,true);
 },true);
-window.addEventListener('click',e=>{if(page!=='Réserves'||e.target.closest('#visualEditorPanel,dialog'))return;const el=e.target.closest('[data-sr-table]');if(!el)return;if(Date.now()<stockRoomSkipClick&&e.target.closest('[data-sr-grip],[data-sr-resize],.sr-heading')){e.preventDefault();e.stopImmediatePropagation();return;}if(visualEditSession&&e.target.closest('[data-sr-col]')){e.preventDefault();e.stopImmediatePropagation();stockRoomSelectColumn(el.dataset.srTable,e.target.closest('[data-sr-col]').dataset.srCol);return;}if(!visualEditSession||e.target.closest('input,select,[data-sr-cart],[data-sr-plus],[data-sr-minus]'))return;e.preventDefault();e.stopImmediatePropagation();selectVisualTarget(srKey(el.dataset.srTable));},true);
+window.addEventListener('click',e=>{if(page!=='Réserves'||e.target.closest('#visualEditorPanel,dialog'))return;const el=e.target.closest('.sr-columns [data-sr-table]');if(!el)return;if(Date.now()<stockRoomSkipClick&&e.target.closest('[data-sr-grip],[data-sr-resize],.sr-heading')){e.preventDefault();e.stopImmediatePropagation();return;}if(visualEditSession&&e.target.closest('[data-sr-col]')){e.preventDefault();e.stopImmediatePropagation();stockRoomSelectColumn(el.dataset.srTable,e.target.closest('[data-sr-col]').dataset.srCol);return;}if(!visualEditSession||e.target.closest('input,select,[data-sr-cart],[data-sr-plus],[data-sr-minus]'))return;e.preventDefault();e.stopImmediatePropagation();selectVisualTarget(srKey(el.dataset.srTable));},true);
 if(page==='Réserves')reserves();
 
 /* Direct column controls use the existing Stock table visual draft. */
@@ -224,3 +232,114 @@ window.addEventListener('pointermove',e=>{const d=stockColumnDrag;if(!d||d.point
 window.addEventListener('pointerup',e=>{if(!stockColumnDrag)return;e.preventDefault();e.stopImmediatePropagation();stockColumnDrag=null;renderVisualEditor();},true);
 window.addEventListener('pointercancel',()=>{if(!stockColumnDrag)return;visualEditSession.draft.stockRoomTables=stockColumnDrag.before;stockColumnDrag=null;applyVisualPreferences();},true);
 window.addEventListener('keydown',e=>{const handle=e.target.closest('[data-sr-column-resize],[data-sr-col]');if(!handle||!visualEditSession||!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();e.stopImmediatePropagation();const id=handle.closest('[data-sr-table]').dataset.srTable,key=handle.dataset.srColumnResize||handle.dataset.srCol;visualEditSession.stockColumn={id,key};stockRoomChange(id,key,Math.max(28,(stockRoomPrefs().modes[sharedMode()][id]?.[key]||stockRoomColumnWidth(id,key))+(e.key==='ArrowRight'?1:-1)*(e.shiftKey?10:1)));document.querySelector('#sr-table-'+CSS.escape(id)+' [data-sr-column-resize="'+key+'"]')?.focus();},true);
+
+// The room view uses the same draft, placement and save controls as the other pages.
+const stockFocusGroup={
+ id:'stock-focus-layout',name:'Stock · Disposition par pièce',selector:'#stockFocusWorkspace',
+ items:'#stockRoomWelcome,#stockRoomNav,#stockRoomRail,#stockRoomCurrent',
+ essential:true,mode:'desktop',visibleOverflow:['stockRoomWelcome','stockRoomNav']
+};
+sharedVisualGroups.push(stockFocusGroup);
+
+const stockFocusSharedHitBefore=sharedHit;
+sharedHit=function(el){
+ const block=el.closest(stockFocusGroup.items);
+ if(visualEditSession&&block?.closest(stockFocusGroup.selector)){
+  return {key:'shared-item:'+stockFocusGroup.id+'|'+block.id,el:block};
+ }
+ return stockFocusSharedHitBefore(el);
+};
+
+function stockFocusOrderControls(rooms,tables){
+ const options=(items,key)=>items.map(({id,name})=>'<option value="'+esc(id)+'" '+(id===visualEditSession.stockOrderSelection?.[key]?'selected':'')+'>'+esc(name)+'</option>').join('');
+ const controls=(key,label,items)=>'<label class="visual-field">'+label+'<select data-sr-order="'+key+'">'+options(items,key)+'</select></label>'+
+  '<button type="button" data-sr-order-step="'+key+'" data-step="-1">Monter</button> '+
+  '<button type="button" data-sr-order-step="'+key+'" data-step="1">Descendre</button>';
+ return '<details id="srOrderControls"><summary>Ordre des pièces et des rangements</summary>'+
+  controls('rooms','Pièce à déplacer',rooms)+
+  '<label class="visual-field">Pièce à afficher<select id="srOrderLocation">'+rooms.map(room=>'<option value="'+esc(room.id)+'" '+(room.id===stockRoomLocation().id?'selected':'')+'>'+esc(room.name)+'</option>').join('')+'</select></label>'+
+  controls('tables','Rangement à déplacer',tables)+'</details>';
+}
+
+const stockFocusEditorBefore=renderVisualEditor;
+renderVisualEditor=function(){
+ stockFocusEditorBefore();
+ const panel=$('#visualEditorPanel');
+ if(!panel||!visualEditSession||page!=='Réserves'||visualViewportMode==='mobile')return;
+ const group=sharedNodes(stockFocusGroup),box=document.createElement('div');
+ box.id='srFocusEditor';
+ panel.querySelector('.visual-editor-actions').before(box);
+ if(!group){
+  box.innerHTML='<button type="button">Personnaliser la disposition par pièce</button>';
+  box.firstElementChild.onclick=()=>{
+   visualEditSession.stockFreeLayout=false;
+   stockRoomRender();
+   selectVisualTarget('shared-group:'+stockFocusGroup.id);
+  };
+  return;
+ }
+ const places=stockRoomLocationList('desktop');
+ const rooms=places.map(l=>({id:l.id,name:stockRoomLocationPresentation(l).name}));
+ const tables=stockRoomOrderedTables(stockRoomState().tables.filter(t=>!t.deletedAt&&t.locationId===stockRoomLocation().id),true)
+  .filter(({style})=>!style.hidden).map(({table,style})=>({id:table.id,name:style.title||table.name}));
+ box.innerHTML='<button type="button" id="srEditPlacement">Déplacer les blocs du Stock</button> '+
+  '<button type="button" id="srResetLayout">Rétablir la disposition du Stock</button>'+
+  stockFocusOrderControls(rooms,tables);
+ box.querySelector('#srEditPlacement').onclick=()=>{
+  selectVisualTarget('shared-group:'+stockFocusGroup.id);
+  if(sharedConfig(group).layout!=='free')sharedActivate(group,'free');
+ };
+ box.querySelector('#srResetLayout').onclick=()=>{
+  delete visualEditSession.draft.sharedCommandGroups?.[stockFocusGroup.id];
+  const order=visualEditSession.draft.sharedCommandGroups?.['stock-room-navigation']?.modes?.desktop;
+  if(order)delete order.order;
+  for(const style of Object.values(stockRoomPrefs().modes.desktop))delete style.railOrder;
+  stockRoomRender();
+  selectVisualTarget('shared-group:'+stockFocusGroup.id);
+ };
+ const details=box.querySelector('#srOrderControls');
+ details.open=!!visualEditSession.stockOrderOpen;
+ details.ontoggle=()=>{
+  if(visualEditSession&&details.isConnected)visualEditSession.stockOrderOpen=details.open;
+ };
+ box.querySelector('#srOrderLocation').onchange=e=>{
+  visualEditSession.stockOrderOpen=true;
+  stockRoomView(view=>view.locationId=e.target.value);
+  stockRoomRender();
+  renderVisualEditor();
+  $('#srOrderLocation')?.focus();
+ };
+ for(const [key,items] of [['rooms',rooms],['tables',tables]]){
+  const select=box.querySelector('[data-sr-order="'+key+'"]');
+  const buttons=[...box.querySelectorAll('[data-sr-order-step="'+key+'"]')];
+  const update=()=>{
+   const index=select.selectedIndex;
+   buttons.forEach(button=>button.disabled=index<0||!items[index+Number(button.dataset.step)]);
+  };
+  select.onchange=()=>{
+   (visualEditSession.stockOrderSelection??={})[key]=select.value;
+   update();
+  };
+  for(const button of buttons)button.onclick=()=>{
+   const from=select.selectedIndex,step=Number(button.dataset.step),to=from+step;
+   if(from<0||!items[to])return;
+   [items[from],items[to]]=[items[to],items[from]];
+   (visualEditSession.stockOrderSelection??={})[key]=items[to].id;
+   visualEditSession.stockOrderOpen=true;
+   if(key==='rooms'){
+    const groups=visualEditSession.draft.sharedCommandGroups??={};
+    const config=recipeGroupTools.clean(groups['stock-room-navigation'],{maxHeight:2400,minPosition:-2000,maxX:10000,maxY:10000});
+    config.modes.desktop.order=items.map(({id})=>stockRoomLocationKey(places.find(place=>place.id===id)));
+    groups['stock-room-navigation']=config;
+   }else{
+    const styles=stockRoomPrefs().modes.desktop;
+    items.forEach(({id},index)=>(styles[id]??={}).railOrder=index);
+   }
+   stockRoomRender();
+   renderVisualEditor();
+   const next=panel.querySelector('[data-sr-order-step="'+key+'"][data-step="'+step+'"]');
+   (next&&!next.disabled?next:panel.querySelector('[data-sr-order="'+key+'"]'))?.focus();
+  };
+  update();
+ }
+};
