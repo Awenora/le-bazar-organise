@@ -156,7 +156,20 @@ try{
   await p.locator('.music-tracks button').first().click();
   await p.waitForFunction(()=>[...document.querySelectorAll('audio')].some(media=>media.currentTime>0));
   await p.locator('.music-player [data-m=play]').click();
+  async function checkSavePlacement(page){
+    const button=page.locator('.music-form').getByRole('button',{name:'Enregistrer',exact:true});
+    const layout=await button.evaluate(el=>{
+      const save=el.getBoundingClientRect();
+      const actions=el.parentElement.getBoundingClientRect();
+      const fields=el.closest('form').querySelector('[data-field=title]').getBoundingClientRect();
+      return {right:Math.abs(save.right-actions.right),visible:save.right<=window.innerWidth&&save.bottom<fields.top,
+        background:getComputedStyle(el).backgroundColor};
+    });
+    assert.ok(layout.right<2&&layout.visible);
+    assert.ok(['rgb(117, 74, 44)','rgb(101, 52, 31)'].includes(layout.background));
+  }
   await p.getByRole('button',{name:/Ajouter une création/}).click();
+  await checkSavePlacement(p);
   const files=(await readdir(source)).filter(f=>f.endsWith('.mp3')).sort().slice(0,2).map(f=>path.join(source,f));
   await p.locator('.music-form').getByLabel('Titre',{exact:true}).fill('Essai navigateur');
   await p.locator('.music-form').getByLabel('Type de sortie').selectOption('single');
@@ -222,6 +235,10 @@ try{
   await p.locator('.music-form button[type=submit]').click();
   await p.locator('.music-mode [data-m=clip]').waitFor({state:'detached'});
   const mobile=await open('preview-owner',true);
+  await mobile.page.getByRole('button',{name:/Ajouter une création/}).click();
+  await checkSavePlacement(mobile.page);
+  await mobile.page.getByRole('button',{name:'Abandonner le brouillon',exact:true}).click();
+  await mobile.page.getByRole('button',{name:'Confirmer l’abandon',exact:true}).click();
   await mobile.page.getByRole('button',{name:title,exact:false}).waitFor();
   await checkTabAppearance(mobile.page);
   await checkMusicFonts(mobile.page);

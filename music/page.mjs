@@ -291,8 +291,9 @@ export function createMusic(service){
       (entry.video?'<span>'+fileName(entry.video)+'</span><button type="button" data-m="remove-video">Retirer le clip</button>':'')+'</div>'+
       '<label>Paroles<textarea data-field="lyrics" rows="3">'+esc(entry.lyrics)+'</textarea></label><label>Importer les paroles (texte UTF-8)<input type="file" data-file="lyrics" accept=".txt,text/plain"></label></fieldset>';
     area.innerHTML='<form class="music-form"><h3>'+(album.revision?'Modifier la création':'Ajouter une création')+'</h3>'+
-      '<div class="music-fields music-editor-actions"><button type="submit">Enregistrer</button><button type="button" data-m="discard">Abandonner le brouillon</button>'+
-      (album.revision?'<button type="button" data-m="archive">Supprimer la création</button>':'')+'</div><p role="status" class="music-upload"></p><div class="music-fields">'+
+      '<div class="music-fields music-editor-actions"><button type="button" data-m="discard">Abandonner le brouillon</button>'+
+      (album.revision?'<button type="button" data-m="archive">Supprimer la création</button>':'')+
+      '<button class="primary" type="submit">Enregistrer</button></div><p role="status" class="music-upload"></p><div class="music-fields">'+
       '<label>Titre<input data-field="title" value="'+esc(album.title)+'" maxlength="160" required></label>'+
       '<label>Date de sortie<input type="date" data-field="release" value="'+esc(album.release)+'"></label>'+
       '<label>Type de sortie<select data-field="format"><option value="album" '+(releaseFormat(album)==='album'?'selected':'')+'>Album</option><option value="single" '+(releaseFormat(album)==='single'?'selected':'')+'>Single</option></select></label>'+

@@ -91,6 +91,10 @@
 .music-play-error{grid-column:1/-1;margin:0}
 .music-form,.music-export{margin-top:16px;padding:14px;border:1px solid #ad8b66;border-radius:8px}
 .music-editor-actions{margin-block:10px}
+.music-page .music-editor-actions button[type=submit]{
+  margin-inline-start:auto;background:#754a2c;color:#fff4e2;font-weight:600
+}
+.music-page .music-editor-actions button[type=submit]:hover{background:#65341f}
 .music-upload:empty{display:none}
 .music-form fieldset{margin:10px 0;border:1px solid #ad8b6666;border-radius:7px;padding:9px}
 .music-form label{display:grid;gap:4px;margin:5px 0;min-width:0}
