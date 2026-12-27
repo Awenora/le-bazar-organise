@@ -5,6 +5,10 @@ export const mimeTypes={
 };
 export const maximumBytes={cover:5*1024**2,audio:30*1024**2,video:50*1024**2};
 export function albumOrder(albums=[]){return [...albums].filter(a=>!a.archived).sort((a,b)=>b.order-a.order);}
+export function releaseFormat(album){
+  if(album.format==='album'||album.format==='single')return album.format;
+  return album.tracks?.length===1?'single':'album';
+}
 export function collectMedia(album){
   return [album.cover,...album.tracks.flatMap(track=>[track.audio,track.video])].filter(Boolean);
 }

@@ -51,7 +51,11 @@ try{
  assert.deepEqual(await visible(),[]);
  assert.equal((await save(album)).revision,1);
  assert.equal((await save(album)).revision,1);
+ await db.exec('reset role');
+ await db.exec(await readFile(new URL('../supabase/music-release-format.sql',import.meta.url),'utf8'));
+ await login(ids.owner);
  const first=(await library())[0];
+ assert.equal(first.format,null);
  assert.equal(first.tracks[0].lyrics,'é\n');
  assert.equal(first.cover,cover);
  assert.deepEqual(await visible(),[audio,cover]);
@@ -65,13 +69,17 @@ try{
  await assert.rejects(save({...album,mutation:'55555555-5555-4555-8555-555555555555'}),/Version périmée/);
  await assert.rejects(save({...album,revision:1,mutation:'55555555-5555-4555-8555-555555555555',access:[ids.outsider]}),/hors du foyer/);
  await insert(video);
- album={...album,revision:1,mutation:'55555555-5555-4555-8555-555555555555',access:[ids.member],tracks:[{...album.tracks[0],video}]};
+ await assert.rejects(save({...album,revision:1,mutation:'55555555-5555-4555-8555-555555555555',format:'unknown'}),/check constraint/);
+ album={...album,format:'single',revision:1,mutation:'55555555-5555-4555-8555-555555555555',access:[ids.member],tracks:[{...album.tracks[0],video}]};
  assert.equal((await save(album)).revision,2);
  assert.equal((await library())[0].order,first.order);
+ assert.equal((await library())[0].format,'single');
  await login(ids.member);assert.deepEqual(await visible(),[audio,video,cover]);assert.equal((await library())[0].tracks[0].video,video);assert.notEqual(await revision(),emptyRevision);
  await login(ids.owner);
+ delete album.format; // Older browsers omit the format.
  await save({...album,revision:2,mutation:'66666666-6666-4666-8666-666666666666',access:[],tracks:[{...album.tracks[0],video:null}]});
  assert.deepEqual(await visible(),[audio,cover]);
+ assert.equal((await library())[0].format,'single');
  await login(ids.member);assert.deepEqual(await visible(),[]);assert.deepEqual(await library(),[]);assert.equal(await revision(),emptyRevision);
  console.log('Migration PostgreSQL, isolation malgré une règle Storage permissive, import atomique, ajout/retrait de clip et droits vérifiés.');
 }finally{await db.close();}

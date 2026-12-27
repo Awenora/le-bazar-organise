@@ -4,16 +4,17 @@
 .music-heading h2{font-size:2rem;padding-right:15px;border-right:1px solid #ad8b66}
 .music-heading button{margin-inline-start:auto}
 .music-page button,.music-player button{font:inherit;background:var(--field,#fff3df);color:inherit;border:1px solid #ad8b6677;border-radius:7px;padding:6px 10px;cursor:pointer}
-.music-page button[aria-pressed=true]:not(.music-album),.music-player button[aria-pressed=true],.music-player [data-m=play]{background:#754a2c;color:#fff4e2}
+.music-page button[aria-pressed=true]:not(.music-album),.music-player button[aria-pressed=true]{background:#754a2c;color:#fff4e2}
 .music-page button:focus-visible,.music-player :focus-visible{outline:2px solid #9a5c2e;outline-offset:3px}
 .music-status:empty{display:none}
 .music-albums{display:flex;gap:clamp(12px,2.1vw,36px);overflow-x:auto;padding:12px 4px;scroll-snap-type:x proximity}
-.music-album{flex:1 0 clamp(126px,12vw,220px);max-width:248px;scroll-snap-align:start;text-align:center;border:0!important;background:none!important;padding:0!important;align-self:start}
+.music-album{flex:1 0 clamp(126px,12vw,220px);max-width:248px;scroll-snap-align:start;text-align:left;border:0!important;background:none!important;padding:0!important;align-self:start}
 .music-cover{isolation:isolate;display:grid;place-items:center;position:relative;overflow:hidden;aspect-ratio:1;border-radius:8px;background:#a47b5140;font-size:3rem;color:#754a2c}
 .music-cover img,.music-stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .music-cover [hidden],.music-stage [hidden],.music-player [hidden],.music-player[hidden]{display:none}
 .music-album[aria-pressed=true] .music-cover{outline:2px solid #754a2c;outline-offset:2px}
-.music-album strong{display:block;font:700 clamp(1rem,1.35vw,1.35rem) Georgia,serif;margin-top:8px;overflow-wrap:anywhere}
+.music-album strong{display:block;font:600 .98rem/1.3 "Segoe UI",sans-serif;margin-top:8px;overflow-wrap:anywhere}
+.music-release{display:block;font:400 .86rem/1.4 "Segoe UI",sans-serif;opacity:.78;margin-top:2px}
 .music-album-tools{justify-content:flex-end;margin-bottom:8px}
 .music-detail{display:grid;grid-template-columns:minmax(0,24fr) minmax(0,48fr) minmax(0,28fr);gap:16px;border-top:1px solid #ad8b66;padding-top:12px}
 .music-tracks{list-style:none;padding:0 10px 0 0;margin:0;border-right:1px solid #ad8b6666}
@@ -38,6 +39,11 @@
 .music-now{min-width:0;grid-column:2}
 .music-now strong,.music-now span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .music-transport,.music-progress,.music-volume{display:flex;align-items:center;gap:7px;min-width:0}
+body .music-player .music-transport button[data-m=play]{display:grid;place-items:center;min-width:36px;min-height:36px;background-color:#754a2c!important;color:#fff4e2}
+.music-transport [data-m=play] span{display:block;width:13px;height:14px;box-sizing:border-box}
+.music-transport [data-state=play] span{width:0;border-left:11px solid currentColor;border-top:7px solid transparent;border-bottom:7px solid transparent}
+.music-transport [data-state=pause] span{border-inline:4px solid currentColor}
+.music-transport [data-state=loading] span{height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%}
 .music-player input[type=range]{width:100%;min-width:0;accent-color:#754a2c}
 .music-close{grid-row:1;grid-column:-2;font-size:1.15rem!important;min-width:32px;min-height:32px}
 .music-play-error{grid-column:1/-1;margin:0}

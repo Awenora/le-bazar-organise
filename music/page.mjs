@@ -1,4 +1,4 @@
-import {collectMedia,maximumBytes,mimeFor,audioTitle,id3} from './model.mjs';
+import {collectMedia,maximumBytes,mimeFor,audioTitle,id3,releaseFormat} from './model.mjs?v=2';
 import {player,escape as esc,time} from './player.mjs?v=2';
 import {libraryMonitor} from './sync.mjs';
 import {draftAccess} from './drafts.mjs';
@@ -7,7 +7,7 @@ export function createMusic(service){
   const element=document.createElement('section'),bar=document.createElement('section');
   element.className='music-page';
   bar.className='music-player';bar.hidden=true;bar.setAttribute('aria-label','Lecteur PhilD');
-  bar.innerHTML='<img class="music-mini" alt="" hidden><div class="music-now"><strong></strong><span>PhilD</span></div><div class="music-transport"><button type="button" data-m="shuffle" aria-label="Aléatoire">⤨</button><button type="button" data-m="previous" aria-label="Précédent">⏮</button><button type="button" data-m="play" aria-label="Lecture">▶</button><button type="button" data-m="next" aria-label="Suivant">⏭</button><button type="button" data-m="repeat" aria-label="Boucle">↻</button></div><div class="music-progress"><output></output><input type="range" min="0" max="0" value="0" step="0.1" data-control="seek" aria-label="Position de lecture"><output></output></div><label class="music-volume"><span aria-hidden="true">◖))</span><input type="range" min="0" max="1" value="1" step="0.01" data-control="volume" aria-label="Volume"></label><button type="button" class="music-close" data-m="close" aria-label="Arrêter et masquer le lecteur">×</button><p class="music-play-error" role="status" hidden></p>';
+  bar.innerHTML='<img class="music-mini" alt="" hidden><div class="music-now"><strong></strong><span>PhilD</span></div><div class="music-transport"><button type="button" data-m="shuffle" aria-label="Aléatoire">⤨</button><button type="button" data-m="previous" aria-label="Précédent">⏮</button><button type="button" data-m="play" data-state="play" aria-label="Lecture"><span aria-hidden="true"></span></button><button type="button" data-m="next" aria-label="Suivant">⏭</button><button type="button" data-m="repeat" aria-label="Boucle">↻</button></div><div class="music-progress"><output></output><input type="range" min="0" max="0" value="0" step="0.1" data-control="seek" aria-label="Position de lecture"><output></output></div><label class="music-volume"><span aria-hidden="true">◖))</span><input type="range" min="0" max="1" value="1" step="0.01" data-control="volume" aria-label="Volume"></label><button type="button" class="music-close" data-m="close" aria-label="Arrêter et masquer le lecteur">×</button><p class="music-play-error" role="status" hidden></p>';
   document.body.append(bar);
   const knownCovers=new Map(),previews=new Map();
   let library,loadPromise,activeId,trackId,editor,editorKey,busy=false,cinema=false,visible=false,renderedTrack,draggingProgress=false,saveTimer,coverObserver,observedTrack,sessionVersion=0,connected=true;
@@ -41,7 +41,8 @@ export function createMusic(service){
     }
     const playButton=bar.querySelector('[data-m=play]');
     const playLabel=state.paused?'Lecture':'Pause';
-    playButton.textContent=state.pending?'…':state.paused?'▶':'Ⅱ';playButton.setAttribute('aria-label',playLabel);
+    playButton.dataset.state=state.pending?'loading':state.paused?'play':'pause';
+    playButton.setAttribute('aria-label',state.pending?'Annuler le chargement':playLabel);
     bar.querySelector('.music-now strong').textContent=state.track.title;
     changeCover(bar.querySelector('.music-mini'),state.album.cover);
     choice('shuffle',state.shuffle);choice('repeat',state.repeat);
@@ -101,15 +102,18 @@ export function createMusic(service){
   }
   function albumTile(album){
     const cover=album.cover?'<img alt="" data-cover="'+esc(album.cover)+'" hidden>':'';
-    return '<button type="button" class="music-album" data-album="'+esc(album.id)+'" aria-pressed="'+(album.id===activeId)+'"><span class="music-cover"><span aria-hidden="true">♫</span>'+cover+'</span><strong>'+esc(album.title)+(album.private?' <span aria-label="Album privé">🔒</span>':'')+'</strong></button>';
+    const format=releaseFormat(album)==='single'?'Single':'Album';
+    const year=album.release?.match(/^\d{4}(?=-)/)?.[0];
+    const details=year?year+' · '+format:format;
+    return '<button type="button" class="music-album" data-album="'+esc(album.id)+'" aria-pressed="'+(album.id===activeId)+'"><span class="music-cover"><span aria-hidden="true">♫</span>'+cover+'</span><strong>'+esc(album.title)+'</strong><span class="music-release">'+esc(details)+'</span></button>';
   }
   function draw(){
     if(!visible)return;
     const left=query('.music-albums')?.scrollLeft||0;
     moveVideo();renderedTrack=null;
     const album=active(),song=track();
-    element.innerHTML='<div class="music-heading"><h2>PhilD</h2><h3>Albums</h3>'+(library?.manage?'<button type="button" data-m="add">＋ Ajouter un album</button>':'')+'</div><p class="music-status" role="status"></p>'+
-      '<div class="music-albums" aria-label="Albums de PhilD">'+(library?.albums.map(albumTile).join('')||'')+'</div>'+
+    element.innerHTML='<div class="music-heading"><h2>PhilD</h2><h3>Albums et singles</h3>'+(library?.manage?'<button type="button" data-m="add">＋ Ajouter un album</button>':'')+'</div><p class="music-status" role="status"></p>'+
+      '<div class="music-albums" aria-label="Albums et singles de PhilD">'+(library?.albums.map(albumTile).join('')||'')+'</div>'+
       (album?'<div class="music-album-tools">'+(album.editable?'<button type="button" data-m="edit">Modifier l’album</button>':'')+
         '<button type="button" data-m="export">Exporter l’album</button></div>'+
         (song?'<div class="music-detail"><ol class="music-tracks" aria-label="Chansons">'+album.tracks.map((entry,i)=>'<li><button type="button" data-track="'+esc(entry.id)+'" aria-pressed="'+(entry.id===trackId)+'"><span>'+(i+1)+'.</span><strong>'+esc(entry.title)+'</strong><span>'+(entry.video?'<span aria-label="Clip disponible">▣ </span>':'')+time(entry.duration)+'</span></button></li>').join('')+
@@ -250,6 +254,7 @@ export function createMusic(service){
     area.innerHTML='<form class="music-form"><h3>'+(album.revision?'Modifier l’album':'Ajouter un album')+'</h3><div class="music-fields">'+
       '<label>Titre<input data-field="title" value="'+esc(album.title)+'" maxlength="160" required></label>'+
       '<label>Date de sortie<input type="date" data-field="release" value="'+esc(album.release)+'"></label>'+
+      '<label>Type de sortie<select data-field="format"><option value="album" '+(releaseFormat(album)==='album'?'selected':'')+'>Album</option><option value="single" '+(releaseFormat(album)==='single'?'selected':'')+'>Single</option></select></label>'+
       '<label>Visibilité<select data-field="private"><option value="no" '+(!album.private?'selected':'')+'>Public (dans le foyer)</option><option value="yes" '+(album.private?'selected':'')+'>Privé</option></select></label>'+
       '<label>Pochette<input type="file" data-file="cover" accept=".jpg,.jpeg,.png,.webp"></label>'+
       (files[album.cover]?'<img class="music-editor-cover" src="'+esc(localPreview(album.cover))+'" alt="Aperçu de la pochette">':'')+'</div>'+
@@ -262,7 +267,7 @@ export function createMusic(service){
   }
   async function startEditor(album){
     if(editor){query('.music-edit')?.scrollIntoView();return;}
-    editor={album:album?{...structuredClone(album),mutation:crypto.randomUUID()}:{id:crypto.randomUUID(),mutation:crypto.randomUUID(),revision:0,title:'',release:'',private:true,access:[],tracks:[],cover:null,archived:false},files:{}};
+    editor={album:album?{...structuredClone(album),mutation:crypto.randomUUID()}:{id:crypto.randomUUID(),mutation:crypto.randomUUID(),revision:0,title:'',release:'',format:'album',private:true,access:[],tracks:[],cover:null,archived:false},files:{}};
     drawEditor();query('.music-edit')?.scrollIntoView();await persist();
   }
   async function discard(){

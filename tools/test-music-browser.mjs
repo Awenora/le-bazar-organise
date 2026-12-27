@@ -67,10 +67,15 @@ try{
   await p.waitForFunction(()=>document.querySelector('.music-album img')?.naturalWidth>0);
   assert.equal(await p.locator('.music-tracks li').count(),(await readdir(source)).filter(f=>f.endsWith('.mp3')).length);
   assert.ok((await p.locator('.music-album').first().innerText()).includes(title));
-  assert.equal(await p.locator('.music-album').first().getByLabel('Album privé').count(),1);
+  assert.equal(await p.locator('.music-album').first().getByLabel('Album privé').count(),0);
+  assert.equal(await p.locator('.music-album').first().locator('.music-release').innerText(),'Album');
+  const play=p.locator('.music-player [data-m=play]');
+  assert.equal(await play.getAttribute('data-state'),'play');
+  assert.equal(await play.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(117, 74, 44)');
   assert.equal(await p.locator('audio[src]').count(),0);
   await p.locator('.music-tracks button').first().click();
   await p.waitForFunction(()=>[...document.querySelectorAll('audio')].some(media=>media.currentTime>0));
+  assert.equal(await play.getAttribute('data-state'),'pause');
   await p.locator('#globalNav').getByRole('button',{name:'Courses',exact:true}).click();
   await p.locator('.courses-board').waitFor();
   assert.equal(await p.locator('.music-page').count(),0);
@@ -89,6 +94,8 @@ try{
   await p.getByRole('button',{name:'Ajouter un album'}).click();
   const files=(await readdir(source)).filter(f=>f.endsWith('.mp3')).sort().slice(0,2).map(f=>path.join(source,f));
   await p.locator('.music-form').getByLabel('Titre',{exact:true}).fill('Essai navigateur');
+  await p.locator('.music-form').getByLabel('Type de sortie').selectOption('single');
+  await p.locator('.music-form').getByLabel('Date de sortie').fill('2026-12-27');
   await p.locator('[data-file=tracks]').setInputFiles(files);
   await p.locator('[data-track-edit]').nth(1).waitFor();
   await p.locator('.music-form button[type=submit]').click();
@@ -103,6 +110,7 @@ try{
   await p.getByRole('button',{name:/Essai modifié/}).waitFor();
   assert.equal(await p.locator('.music-album').count(),2);
   assert.match(await p.locator('.music-album').first().innerText(),/Essai modifié/);
+  assert.equal(await p.locator('.music-album').first().locator('.music-release').innerText(),'2026 · Single');
   await p.getByRole('button',{name:'Modifier l’album'}).click();
   await p.locator('[data-file=video]').first().setInputFiles(clip);
   await p.getByRole('button',{name:'Retirer le clip'}).waitFor();
