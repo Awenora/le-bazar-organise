@@ -153,7 +153,7 @@ export function createMusic(service){
         (song?'<div class="music-detail"><ol class="music-tracks" aria-label="Chansons">'+album.tracks.map((entry,i)=>'<li><button type="button" data-track="'+esc(entry.id)+'" aria-pressed="'+(entry.id===trackId)+'"><span>'+(i+1)+'.</span><strong>'+esc(entry.title)+'</strong><span>'+(entry.video?'<span aria-label="Clip disponible">▣ </span>':'')+time(entry.duration)+'</span></button></li>').join('')+
         '</ol><section class="music-central"><div class="music-song-heading"><h3>'+esc(song.title)+'</h3>'+(song.video?'<div class="music-mode"><button type="button" data-m="audio">Audio</button><button type="button" data-m="clip">Clip</button></div>':'')+'</div><div class="music-stage"></div></section><section class="music-lyrics"><h3>Paroles</h3><div tabindex="0">'+esc(song.lyrics||'Aucune parole renseignée.')+'</div></section></div>':'<p>Aucun titre dans cet album.</p>'):'')+
       '<div class="music-edit" hidden></div><div class="music-export" hidden></div>'+
-      (library?.archived?.length?'<details class="music-archives"><summary>Albums archivés</summary>'+library.archived.map(entry=>'<button type="button" data-restore="'+esc(entry.id)+'">Restaurer '+esc(entry.title)+'</button>').join(' ')+'</details>':'');
+      (library?.archived?.length?'<details class="music-archives"><summary>Créations supprimées</summary>'+library.archived.map(entry=>'<button type="button" data-restore="'+esc(entry.id)+'">Restaurer '+esc(entry.title)+'</button>').join(' ')+'</details>':'');
     const tiles=query('.music-albums');tiles.scrollLeft=left;
     covers();updateStage();drawEditor();
     if(!library&&!loadPromise)message('Ouverture de la discothèque…');
@@ -290,7 +290,9 @@ export function createMusic(service){
       '<div class="music-fields"><label>'+(entry.video?'Remplacer le clip':'Ajouter un clip')+'<input type="file" data-file="video" accept=".mp4,video/mp4"></label>'+
       (entry.video?'<span>'+fileName(entry.video)+'</span><button type="button" data-m="remove-video">Retirer le clip</button>':'')+'</div>'+
       '<label>Paroles<textarea data-field="lyrics" rows="3">'+esc(entry.lyrics)+'</textarea></label><label>Importer les paroles (texte UTF-8)<input type="file" data-file="lyrics" accept=".txt,text/plain"></label></fieldset>';
-    area.innerHTML='<form class="music-form"><h3>'+(album.revision?'Modifier la création':'Ajouter une création')+'</h3><div class="music-fields">'+
+    area.innerHTML='<form class="music-form"><h3>'+(album.revision?'Modifier la création':'Ajouter une création')+'</h3>'+
+      '<div class="music-fields music-editor-actions"><button type="submit">Enregistrer</button><button type="button" data-m="discard">Abandonner le brouillon</button>'+
+      (album.revision?'<button type="button" data-m="archive">Supprimer la création</button>':'')+'</div><p role="status" class="music-upload"></p><div class="music-fields">'+
       '<label>Titre<input data-field="title" value="'+esc(album.title)+'" maxlength="160" required></label>'+
       '<label>Date de sortie<input type="date" data-field="release" value="'+esc(album.release)+'"></label>'+
       '<label>Type de sortie<select data-field="format"><option value="album" '+(releaseFormat(album)==='album'?'selected':'')+'>Album</option><option value="single" '+(releaseFormat(album)==='single'?'selected':'')+'>Single</option></select></label>'+
@@ -301,9 +303,7 @@ export function createMusic(service){
       (files[album.cover]?'<img class="music-editor-cover" src="'+esc(localPreview(album.cover))+'" alt="Aperçu de la pochette">':'')+'</div>'+
       (album.private&&!library.sharedHousehold?'<fieldset><legend>Comptes autorisés</legend>'+library.members.filter(member=>member.id!==library.user).map(member=>'<label class="music-account"><input type="checkbox" data-member="'+esc(member.id)+'" '+(album.access.includes(member.id)?'checked':'')+'> '+esc(member.label)+'</label>').join('')+'</fieldset>':'')+
       '<label>Importer des MP3<input type="file" data-file="tracks" multiple accept=".mp3,audio/mpeg"></label>'+
-      album.tracks.map(trackEdit).join('')+
-      '<div class="music-fields"><button type="submit">Enregistrer</button><button type="button" data-m="discard">Abandonner le brouillon</button>'+
-      (album.revision?'<button type="button" data-m="archive">Archiver l’album</button>':'')+'</div><p role="status" class="music-upload"></p></form>';
+      album.tracks.map(trackEdit).join('')+'</form>';
     query('.music-form').inert=busy;
   }
   async function startEditor(album){
@@ -329,9 +329,16 @@ export function createMusic(service){
   async function save(archive=false){
     if(busy||!editor)return;
     const upload=query('.music-upload');
+    const source=archive?library?.albums.find(album=>album.id===editor.album.id&&album.editable):editor.album;
+    if(!source){
+      upload.textContent='Cette création n’est plus disponible.';
+      return;
+    }
     busy=true;query('.music-form').inert=true;
-    const name=(editor.album.artist??'PhilD').normalize('NFC').trim().replace(/\s+/g,' ');
-    const album={...editor.album,title:editor.album.title.trim(),artist:artists().get(artistKey(name))||name,archived:archive};
+    const name=(source.artist??'PhilD').normalize('NFC').trim().replace(/\s+/g,' ');
+    // A recoverable deletion must keep the saved media and metadata, even if the draft has changed.
+    const album=archive?{...source,revision:editor.album.revision,mutation:editor.archiveMutation??=crypto.randomUUID(),archived:true}:
+      {...source,title:source.title.trim(),artist:artists().get(artistKey(name))||name,archived:false};
     if(!album.artist){
       upload.textContent='Renseigne le nom de l’artiste.';
       busy=false;query('.music-form').inert=false;return;
@@ -366,7 +373,7 @@ export function createMusic(service){
         const updated=latest?.tracks.find(entry=>entry.id===current.track.id);
         if(!updated||updated.audio!==current.track.audio||updated.video!==current.track.video)playback.select(latest,updated);
       }
-      message(archive?'Album archivé.':'Album enregistré.');
+      message(archive?'Création supprimée. Tu peux la restaurer depuis « Créations supprimées ».':'Album enregistré.');
     }catch(error){if(upload.isConnected)upload.textContent=error.message;else message(error.message);}
     finally{busy=false;const form=query('.music-form');if(form)form.inert=false;}
   }
@@ -442,7 +449,12 @@ export function createMusic(service){
       const archived=library.archived.find(entry=>entry.id===restore);
       if(!archived||button.disabled)return;
       button.disabled=true;
-      try{await service.save({...archived,archived:false,mutation:crypto.randomUUID()});activeId=archived.id;trackId=archived.tracks[0]?.id;await load();message('Album restauré.');}
+      try{
+        await service.save({...archived,archived:false,mutation:crypto.randomUUID()});
+        if(!matchesArtist(archived))selectedArtist='';
+        activeId=archived.id;trackId=archived.tracks[0]?.id;
+        await load();message('Création restaurée.');
+      }
       catch(error){message(error.message);button.disabled=false;}
       return;
     }
@@ -475,7 +487,7 @@ export function createMusic(service){
     }else if(action==='remove-track'&&row){editor.album.tracks.splice(index,1);dropPreview(row.audio);dropPreview(row.video);drawEditor();later();}
     else if(action==='remove-video'&&row){const old=row.video;row.video=null;dropPreview(old);drawEditor();later();}
     else if(action==='archive'||action==='discard'){
-      const confirmation=document.createElement('button');confirmation.type='button';confirmation.textContent=action==='archive'?'Confirmer l’archivage':'Confirmer l’abandon';
+      const confirmation=document.createElement('button');confirmation.type='button';confirmation.textContent=action==='archive'?'Confirmer la suppression':'Confirmer l’abandon';
       confirmation.onclick=()=>action==='archive'?void save(true):void discard();button.replaceWith(confirmation);confirmation.focus();
     }
   });

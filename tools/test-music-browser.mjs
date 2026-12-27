@@ -260,6 +260,19 @@ try{
   await guest.getByText('Aucun album accessible.').waitFor({timeout:15000});
   assert.equal(await guest.locator('audio[src]').count(),0);
   assert.equal(await guest.evaluate(async file=>(await fetch(file)).status,file),404);
+  await p.getByRole('button',{name:'Modifier la création'}).click();
+  const editorForm=p.locator('.music-form');
+  assert.ok(await editorForm.evaluate(form=>
+    form.querySelector('.music-editor-actions').getBoundingClientRect().bottom<form.querySelector('[data-field=title]').getBoundingClientRect().top));
+  await editorForm.getByLabel('Titre',{exact:true}).fill('Brouillon à ignorer');
+  await editorForm.getByRole('button',{name:'Supprimer la création'}).click();
+  await editorForm.getByRole('button',{name:'Confirmer la suppression'}).click();
+  await p.getByText('Créations supprimées',{exact:true}).waitFor();
+  assert.equal(await p.getByRole('button',{name:/Mise à jour entre appareils/}).count(),0);
+  await p.getByText('Créations supprimées',{exact:true}).click();
+  await p.getByRole('button',{name:'Restaurer Mise à jour entre appareils',exact:true}).click();
+  await p.getByRole('button',{name:/Mise à jour entre appareils/}).waitFor();
+  assert.equal(await p.getByText('Brouillon à ignorer',{exact:true}).count(),0);
   assert.deepEqual([...errors,...mobile.errors,...unauthorized.errors],[]);
   console.log('Album privé, lecture persistante, navigation, import/édition, rechargement et mobile validés.');
 } finally {

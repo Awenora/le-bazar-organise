@@ -9,11 +9,11 @@
     if(!stylesheet){
       stylesheet=document.createElement('link');
       stylesheet.rel='stylesheet';
-      stylesheet.href='music/music.css?v=9';
+      stylesheet.href='music/music.css?v=10';
       document.head.append(stylesheet);
     }
     main.textContent='Ouverture de la discothèque…';
-    loading??=Promise.all([import('./music/page.mjs?v=11'),import('./music/cloud.mjs?v=4')])
+    loading??=Promise.all([import('./music/page.mjs?v=12'),import('./music/cloud.mjs?v=4')])
       .then(([{createMusic},{connectPhilD}])=>{
         const {service}=window.__BAZAR_MUSIC_PREVIEW__
           ?{service:window.__BAZAR_MUSIC_PREVIEW__}
