@@ -3,6 +3,3 @@
 #musicNav.music-nav-aligned{transform:translate(-100%,-100%)}
 #musicNav.music-nav-stacked{transform:none}
 #musicNav.music-nav-compact .music-nav-label{display:none}
-:is(#globalNav,#musicNav)>button:is(.active,[aria-current=page]){
-  box-shadow:inset 0 2px var(--month-accent-dark,#65341f)!important
-}

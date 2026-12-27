@@ -60,6 +60,8 @@ try{
     assert.ok(appearance.accessible);
     assert.deepEqual(appearance.current[1],appearance.current[0]);
     assert.deepEqual(appearance.inactive[1],appearance.inactive[0]);
+    assert.equal(appearance.current[0].at(-1),'none');
+    assert.equal(appearance.current[0][2],appearance.inactive[0][2]);
   }
   await checkTabAppearance(p);
   assert.ok(await p.evaluate(()=>{
@@ -89,6 +91,19 @@ try{
   await p.locator('#globalNav').getByRole('button',{name:'Courses',exact:true}).click();
   await p.locator('.courses-board').waitFor();
   assert.equal(await p.locator('.music-page').count(),0);
+  const borderVisible=await p.evaluate(()=>{
+    const header=document.querySelector('header'),nav=document.querySelector('#globalNav');
+    const active=nav.querySelector('[aria-current=page]');
+    const compact=header.classList.contains('budget-inline-nav');
+    header.classList.add('budget-inline-nav');
+    const bounds=active.getBoundingClientRect(),scrollArea=nav.getBoundingClientRect();
+    const settings=getComputedStyle(active);
+    const edge=bounds.top+0.5;
+    const visible=edge>=scrollArea.top&&document.elementFromPoint(bounds.left+bounds.width/2,edge)===active;
+    if(!compact)header.classList.remove('budget-inline-nav');
+    return visible&&settings.borderTopWidth==='1px'&&settings.boxShadow==='none';
+  });
+  assert.ok(borderVisible);
   assert.equal(await p.evaluate(()=>[...document.querySelectorAll('audio')].some(media=>!media.paused)),true);
   await p.locator('#globalNav').getByRole('button',{name:'Stock',exact:true}).click();
   await p.locator('.sr-page').waitFor();
