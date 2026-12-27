@@ -1,4 +1,4 @@
-import {albumOrder,collectMedia} from './model.mjs';
+import {albumOrder,artistName,collectMedia} from './model.mjs?v=3';
 
 const project='https://zzqjjvynglowmxzfqsje.supabase.co';
 const key='sb_publishable_OfMDbiWlHgMnKfGJKJrjKg_IY-_aYuk';
@@ -38,7 +38,7 @@ export function connectPhilD(bazarClient,{request=fetch}={}){
       },
       save:album=>call('save',{album}),
       url:(path,download)=>path?call('read',{path,download}):Promise.resolve(''),
-      export(album){return {format:'bazar-musique-1',artist:'PhilD',albums:[album],media:collectMedia(album)};}
+      export(album){return {format:'bazar-musique-1',artist:artistName(album),albums:[album],media:collectMedia(album)};}
     }
   };
 }

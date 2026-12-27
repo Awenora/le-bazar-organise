@@ -1,4 +1,4 @@
-import {nextTrack} from './model.mjs';
+import {artistName,nextTrack} from './model.mjs?v=3';
 
 export const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 export const time=value=>Number.isFinite(value)&&value>=0?Math.floor(value/60)+':'+String(Math.floor(value%60)).padStart(2,'0'):'—';
@@ -18,7 +18,7 @@ export function player(service,onChange,onError){
   function session(){
     if(!('mediaSession' in navigator))return;
     if(!track){navigator.mediaSession.metadata=null;navigator.mediaSession.playbackState='none';return;}
-    navigator.mediaSession.metadata=new MediaMetadata({title:track.title,album:album.title,artist:'PhilD'});
+    navigator.mediaSession.metadata=new MediaMetadata({title:track.title,album:album.title,artist:artistName(album)});
     navigator.mediaSession.playbackState=current().paused?'paused':'playing';
   }
   async function load(position=0,play=false){

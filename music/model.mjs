@@ -4,7 +4,20 @@ export const mimeTypes={
   video:{'video/mp4':'mp4'}
 };
 export const maximumBytes={cover:5*1024**2,audio:30*1024**2,video:50*1024**2};
-export function albumOrder(albums=[]){return [...albums].filter(a=>!a.archived).sort((a,b)=>b.order-a.order);}
+export function albumOrder(albums=[]){
+  return albums.filter(album=>!album.archived).sort((a,b)=>
+    (b.release||'').localeCompare(a.release||'')||b.order-a.order);
+}
+export function artistName(album){return album?.artist?.trim()||'PhilD';}
+export const artistKey=name=>name.normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase();
+export function libraryArtists(albums=[]){
+  const artists=new Map([['phild','PhilD'],['gg','GG']]);
+  for(const album of albums){
+    const name=artistName(album),key=artistKey(name);
+    if(!artists.has(key))artists.set(key,name);
+  }
+  return artists;
+}
 export function releaseFormat(album){
   if(album.format==='album'||album.format==='single')return album.format;
   return album.tracks?.length===1?'single':'album';

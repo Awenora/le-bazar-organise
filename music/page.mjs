@@ -1,16 +1,16 @@
-import {collectMedia,maximumBytes,mimeFor,audioTitle,id3,releaseFormat} from './model.mjs?v=2';
-import {player,escape as esc,time} from './player.mjs?v=2';
+import {collectMedia,maximumBytes,mimeFor,audioTitle,id3,releaseFormat,artistName,artistKey,libraryArtists} from './model.mjs?v=3';
+import {player,escape as esc,time} from './player.mjs?v=3';
 import {libraryMonitor} from './sync.mjs';
 import {draftAccess} from './drafts.mjs';
 
 export function createMusic(service){
   const element=document.createElement('section'),bar=document.createElement('section');
   element.className='music-page';
-  bar.className='music-player';bar.hidden=true;bar.setAttribute('aria-label','Lecteur PhilD');
+  bar.className='music-player';bar.hidden=true;bar.setAttribute('aria-label','Lecteur musical');
   bar.innerHTML=`
     <div class="music-track-summary">
       <img class="music-mini" alt="" hidden>
-      <div class="music-now"><strong></strong><span>PhilD</span></div>
+      <div class="music-now"><strong></strong><span></span></div>
     </div>
     <div class="music-timeline">
       <div class="music-transport">
@@ -41,6 +41,10 @@ export function createMusic(service){
       return connected&&navigator.onLine&&!busy&&(visible&&!document.hidden||Boolean(state.track&&!state.paused));
     }
   });
+  let selectedArtist='';
+  const artists=()=>libraryArtists(library?.albums);
+  const matchesArtist=album=>!selectedArtist||artistKey(artistName(album))===selectedArtist;
+  const filteredAlbums=()=>library?.albums.filter(matchesArtist)||[];
   const active=()=>library?.albums.find(album=>album.id===activeId);
   const track=()=>active()?.tracks.find(row=>row.id===trackId);
   const query=selector=>element.querySelector(selector);
@@ -63,6 +67,7 @@ export function createMusic(service){
     playButton.dataset.state=state.pending?'loading':state.paused?'play':'pause';
     playButton.setAttribute('aria-label',state.pending?'Annuler le chargement':playLabel);
     bar.querySelector('.music-now strong').textContent=state.track.title;
+    bar.querySelector('.music-now span').textContent=artistName(state.album);
     changeCover(bar.querySelector('.music-mini'),state.album.cover);
     choice('shuffle',state.shuffle);choice('repeat',state.repeat);
     const [elapsed,length]=bar.querySelectorAll('output');
@@ -72,7 +77,7 @@ export function createMusic(service){
     bar.querySelector('[data-control=volume]').value=state.volume;
     const moved=observedTrack!==state.track.id;
     observedTrack=state.track.id;
-    if(moved){activeId=state.album.id;trackId=state.track.id;}
+    if(moved&&matchesArtist(state.album)){activeId=state.album.id;trackId=state.track.id;}
     if(visible&&activeId===state.album.id&&viewedSong!==state.track.id){
       draw();
     }else{
@@ -125,7 +130,7 @@ export function createMusic(service){
     const cover=album.cover?'<img alt="" data-cover="'+esc(album.cover)+'" hidden>':'';
     const format=releaseFormat(album)==='single'?'Single':'Album';
     const year=album.release?.match(/^\d{4}(?=-)/)?.[0];
-    const details=year?year+' · '+format:format;
+    const details=[artistName(album),year,format].filter(Boolean).join(' · ');
     return '<button type="button" class="music-album" data-album="'+esc(album.id)+'" aria-pressed="'+(album.id===activeId)+'"><span class="music-cover"><span aria-hidden="true">♫</span>'+cover+'</span><strong>'+esc(album.title)+'</strong><span class="music-release">'+esc(details)+'</span></button>';
   }
   function draw(){
@@ -138,9 +143,12 @@ export function createMusic(service){
     }
     const song=track();
     viewedSong=song?.id;
-    element.innerHTML='<div class="music-heading"><h2>Notre musique</h2><h3>Albums et singles</h3>'+(library?.manage?'<button type="button" data-m="add">＋ Ajouter un album</button>':'')+'</div><p class="music-status" role="status"></p>'+
-      '<div class="music-albums" aria-label="Albums et singles de PhilD">'+(library?.albums.map(albumTile).join('')||'')+'</div>'+
-      (album?'<div class="music-album-tools">'+(album.editable?'<button type="button" data-m="edit">Modifier l’album</button>':'')+
+    const filters=library?'<div class="music-artists" role="group" aria-label="Filtrer par artiste">'+
+      [['','Tous'],...artists()].map(([key,name])=>'<button type="button" data-artist-filter="'+esc(key)+'" aria-pressed="'+(key===selectedArtist)+'">'+esc(name)+'</button>').join('')+'</div>':'';
+    element.innerHTML='<div class="music-heading"><h2>Notre musique</h2>'+filters+
+      (library?.manage?'<button type="button" data-m="add">+ Ajouter une création</button>':'')+'</div><p class="music-status" role="status"></p>'+
+      '<div class="music-albums" aria-label="Créations musicales du foyer">'+filteredAlbums().map(albumTile).join('')+'</div>'+
+      (album?'<div class="music-album-tools">'+(album.editable?'<button type="button" data-m="edit">Modifier la création</button>':'')+
         '<button type="button" data-m="export">Exporter l’album</button></div>'+
         (song?'<div class="music-detail"><ol class="music-tracks" aria-label="Chansons">'+album.tracks.map((entry,i)=>'<li><button type="button" data-track="'+esc(entry.id)+'" aria-pressed="'+(entry.id===trackId)+'"><span>'+(i+1)+'.</span><strong>'+esc(entry.title)+'</strong><span>'+(entry.video?'<span aria-label="Clip disponible">▣ </span>':'')+time(entry.duration)+'</span></button></li>').join('')+
         '</ol><section class="music-central"><div class="music-song-heading"><h3>'+esc(song.title)+'</h3>'+(song.video?'<div class="music-mode"><button type="button" data-m="audio">Audio</button><button type="button" data-m="clip">Clip</button></div>':'')+'</div><div class="music-stage"></div></section><section class="music-lyrics"><h3>Paroles</h3><div tabindex="0">'+esc(song.lyrics||'Aucune parole renseignée.')+'</div></section></div>':'<p>Aucun titre dans cet album.</p>'):'')+
@@ -149,7 +157,7 @@ export function createMusic(service){
     const tiles=query('.music-albums');tiles.scrollLeft=left;
     covers();updateStage();drawEditor();
     if(!library&&!loadPromise)message('Ouverture de la discothèque…');
-    if(library&&!library.albums.length)message('Aucun album accessible.');
+    if(library&&!filteredAlbums().length)message(selectedArtist?'Aucune création pour cet artiste.':'Aucun album accessible.');
   }
   function revokeLibrary(text){
     if(!library&&!editor)return;
@@ -175,7 +183,8 @@ export function createMusic(service){
       else playback.refresh(album,updated);
     }
     const previous=activeId;
-    if(!active())activeId=library.albums[0]?.id;
+    if(selectedArtist&&!artists().has(selectedArtist))selectedArtist='';
+    if(!active()||!matchesArtist(active()))activeId=filteredAlbums()[0]?.id;
     if(previous!==activeId||!track())trackId=active()?.tracks[0]?.id;
     if(!playerClosed&&!playback.state().track&&track())playback.select(active(),track());
     const latest=editor&&[...library.albums,...(library.archived||[])].find(a=>a.id===editor.album.id&&a.editable);
@@ -268,6 +277,10 @@ export function createMusic(service){
     area.hidden=!editor;
     if(!editor){area.innerHTML='';return;}
     const {album,files}=editor;
+    const options=new Map(artists());
+    const currentArtist=artistName(album),currentKey=artistKey(currentArtist);
+    if(!editor.newArtist&&!options.has(currentKey))options.set(currentKey,currentArtist);
+    const artistChoices=[...options].map(([key,name])=>'<option value="'+esc(key)+'" '+(!editor.newArtist&&key===currentKey?'selected':'')+'>'+esc(name)+'</option>').join('');
     const fileName=path=>files[path]?esc(files[path].name):'';
     const trackEdit=(entry,index)=>'<fieldset data-track-edit="'+esc(entry.id)+'"><legend>Titre '+(index+1)+'</legend><div class="music-fields">'+
       '<label>Nom du titre<input data-field="title" value="'+esc(entry.title)+'" maxlength="160" required></label>'+
@@ -277,10 +290,12 @@ export function createMusic(service){
       '<div class="music-fields"><label>'+(entry.video?'Remplacer le clip':'Ajouter un clip')+'<input type="file" data-file="video" accept=".mp4,video/mp4"></label>'+
       (entry.video?'<span>'+fileName(entry.video)+'</span><button type="button" data-m="remove-video">Retirer le clip</button>':'')+'</div>'+
       '<label>Paroles<textarea data-field="lyrics" rows="3">'+esc(entry.lyrics)+'</textarea></label><label>Importer les paroles (texte UTF-8)<input type="file" data-file="lyrics" accept=".txt,text/plain"></label></fieldset>';
-    area.innerHTML='<form class="music-form"><h3>'+(album.revision?'Modifier l’album':'Ajouter un album')+'</h3><div class="music-fields">'+
+    area.innerHTML='<form class="music-form"><h3>'+(album.revision?'Modifier la création':'Ajouter une création')+'</h3><div class="music-fields">'+
       '<label>Titre<input data-field="title" value="'+esc(album.title)+'" maxlength="160" required></label>'+
       '<label>Date de sortie<input type="date" data-field="release" value="'+esc(album.release)+'"></label>'+
       '<label>Type de sortie<select data-field="format"><option value="album" '+(releaseFormat(album)==='album'?'selected':'')+'>Album</option><option value="single" '+(releaseFormat(album)==='single'?'selected':'')+'>Single</option></select></label>'+
+      '<label>Artiste<select aria-label="Artiste" data-artist-choice>'+artistChoices+'<option value="" '+(editor.newArtist?'selected':'')+'>Nouvel artiste…</option></select></label>'+
+      (editor.newArtist?'<label>Nom du nouvel artiste<input data-field="artist" value="'+esc(album.artist)+'" maxlength="80" required></label>':'')+
       '<label>Visibilité<select data-field="private"><option value="no" '+(!album.private?'selected':'')+'>Public (dans le foyer)</option><option value="yes" '+(album.private?'selected':'')+'>Privé</option></select></label>'+
       '<label>Pochette<input type="file" data-file="cover" accept=".jpg,.jpeg,.png,.webp"></label>'+
       (files[album.cover]?'<img class="music-editor-cover" src="'+esc(localPreview(album.cover))+'" alt="Aperçu de la pochette">':'')+'</div>'+
@@ -293,7 +308,7 @@ export function createMusic(service){
   }
   async function startEditor(album){
     if(editor){query('.music-edit')?.scrollIntoView();return;}
-    editor={album:album?{...structuredClone(album),mutation:crypto.randomUUID()}:{id:crypto.randomUUID(),mutation:crypto.randomUUID(),revision:0,title:'',release:'',format:'album',private:true,access:[],tracks:[],cover:null,archived:false},files:{}};
+    editor={album:album?{...structuredClone(album),mutation:crypto.randomUUID()}:{id:crypto.randomUUID(),mutation:crypto.randomUUID(),revision:0,title:'',release:'',format:'album',artist:artists().get(selectedArtist)||'PhilD',private:true,access:[],tracks:[],cover:null,archived:false},files:{}};
     drawEditor();query('.music-edit')?.scrollIntoView();await persist();
   }
   async function discard(){
@@ -315,7 +330,12 @@ export function createMusic(service){
     if(busy||!editor)return;
     const upload=query('.music-upload');
     busy=true;query('.music-form').inert=true;
-    const album={...editor.album,title:editor.album.title.trim(),archived:archive};
+    const name=(editor.album.artist??'PhilD').normalize('NFC').trim().replace(/\s+/g,' ');
+    const album={...editor.album,title:editor.album.title.trim(),artist:artists().get(artistKey(name))||name,archived:archive};
+    if(!album.artist){
+      upload.textContent='Renseigne le nom de l’artiste.';
+      busy=false;query('.music-form').inert=false;return;
+    }
     if(!album.title||(!archive&&(!album.tracks.length||album.tracks.some(item=>!item.title.trim()||!item.audio)))){
       upload.textContent='Renseigne le titre de l’album et un nom et un MP3 pour chaque chanson.';
       busy=false;query('.music-form').inert=false;return;
@@ -335,6 +355,7 @@ export function createMusic(service){
       if(failures.length){upload.textContent=failures.join(' · ')+' · Enregistre de nouveau pour reprendre.';return;}
       const saved=await service.save(album);
       await discard();
+      if(!matchesArtist(album))selectedArtist='';
       activeId=saved.id;
       trackId=track()?.id||album.tracks[0]?.id;
       if(archive&&playback.state().album?.id===saved.id)playback.select(null,null);
@@ -361,6 +382,14 @@ export function createMusic(service){
   });
   element.addEventListener('change',async event=>{
     const input=event.target,kind=input.dataset.file;
+    if(editor&&input.hasAttribute('data-artist-choice')){
+      const choice=input.selectedOptions[0];
+      editor.newArtist=!choice.value;
+      editor.album.artist=choice.value?choice.textContent:'';
+      drawEditor();
+      query(editor.newArtist?'[data-field=artist]':'[data-artist-choice]')?.focus({preventScroll:true});
+      later();return;
+    }
     if(!editor||!kind||!input.files.length||busy)return;
     const files=[...input.files],item=editor.album.tracks.find(row=>row.id===input.closest('[data-track-edit]')?.dataset.trackEdit);
     busy=true;query('.music-form').inert=true;
@@ -398,7 +427,17 @@ export function createMusic(service){
   element.addEventListener('click',async event=>{
     const button=event.target.closest('button');
     if(!button)return;
-    const {album,track:song,m:action,download:media,restore}=button.dataset;
+    const {album,track:song,m:action,download:media,restore,artistFilter}=button.dataset;
+    if(artistFilter!==undefined){
+      selectedArtist=artistFilter;
+      if(!active()||!matchesArtist(active())){
+        const next=filteredAlbums()[0];
+        activeId=next?.id;trackId=next?.tracks[0]?.id;cinema=false;
+      }
+      draw();
+      query('.music-artists [aria-pressed=true]')?.focus({preventScroll:true});
+      return;
+    }
     if(restore){
       const archived=library.archived.find(entry=>entry.id===restore);
       if(!archived||button.disabled)return;

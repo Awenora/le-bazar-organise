@@ -105,11 +105,11 @@ export async function preview({directory,source,backup,title,password,guestPassw
           if(new URLSearchParams(location.search).has('musique'))document.addEventListener('bazar:ready',()=>document.getElementById('musicNavigation')?.click(),{once:true});
           window.__BAZAR_MUSIC_PREVIEW__={
             version:()=>preview('version'),
-            async list(){const data=await preview('library');data.archived=data.albums.filter(a=>a.archived&&a.editable);data.albums=data.albums.filter(a=>!a.archived).sort((a,b)=>b.order-a.order);return data;},
+            async list(){const {albumOrder}=await import('/music/model.mjs');const data=await preview('library');data.archived=data.albums.filter(a=>a.archived&&a.editable);data.albums=albumOrder(data.albums);return data;},
             async upload(path,file,progress){const response=await fetch('/preview/file/'+path,{method:'PUT',body:file});if(!response.ok)throw new Error((await response.json()).error);progress(file.size,file.size);},
             async save(album){return preview('library',{method:'POST',body:JSON.stringify(album)});},
             async url(path,download=false){return '/preview/file/'+path+(download?'?download=1':'');},
-            export(album){return {format:'bazar-musique-1',artist:'PhilD',albums:[album]};}
+            export(album){return {format:'bazar-musique-1',artist:album.artist||'PhilD',albums:[album]};}
           };
         })();
       `;

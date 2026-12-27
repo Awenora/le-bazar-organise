@@ -2,7 +2,10 @@
 .music-page h3{margin:0;font-family:inherit;font-size:1.125rem;font-weight:600;line-height:1.35}
 .music-heading,.music-album-tools,.music-song-heading,.music-fields{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .music-heading h2{margin:0;font:700 2rem Georgia,serif;padding-right:15px;border-right:1px solid #ad8b66}
-.music-heading button{margin-inline-start:auto}
+.music-heading>button{margin-inline-start:auto}
+.music-artists{display:flex;gap:6px;flex-wrap:wrap}
+.music-artists button{font-size:.875rem;padding:4px 9px;max-width:100%;overflow-wrap:anywhere}
+.music-page .music-artists button[aria-pressed=true]{background:#754a2c!important;color:#fff4e2}
 .music-page button{font:inherit;background:var(--field,#fff3df);color:inherit;border:1px solid #ad8b6677;border-radius:7px;padding:6px 10px;cursor:pointer}
 .music-page button[aria-pressed=true]:not(.music-album,.music-tracks button){background:#754a2c;color:#fff4e2}
 .music-page button:focus-visible,.music-player :focus-visible{outline:2px solid #9a5c2e;outline-offset:3px}
