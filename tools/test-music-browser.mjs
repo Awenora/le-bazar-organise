@@ -72,7 +72,11 @@ try{
       const lyrics=getComputedStyle(document.querySelector('.music-lyrics div'));
       const heading=getComputedStyle(document.querySelector('.music-heading h2'));
       return {track:track.fontFamily,title:title.fontFamily,lyrics:lyrics.fontFamily,heading:heading.fontFamily,
-        weight:lyrics.fontWeight,lineRatio:parseFloat(lyrics.lineHeight)/parseFloat(lyrics.fontSize),whiteSpace:lyrics.whiteSpace};
+        weight:lyrics.fontWeight,lineRatio:parseFloat(lyrics.lineHeight)/parseFloat(lyrics.fontSize),whiteSpace:lyrics.whiteSpace,
+        selected:getComputedStyle(document.querySelector('.music-tracks [aria-pressed=true] strong')).fontWeight,
+        other:getComputedStyle(document.querySelector('.music-tracks [aria-pressed=false] strong')).fontWeight,
+        lyricsOffset:parseFloat(getComputedStyle(document.querySelector('.music-lyrics h3')).marginBlockStart),
+        desktop:innerWidth>850};
     });
     assert.equal(fonts.track,fonts.title);
     assert.equal(fonts.track,fonts.lyrics);
@@ -80,6 +84,9 @@ try{
     assert.equal(fonts.weight,'400');
     assert.ok(fonts.lineRatio>=1.7);
     assert.equal(fonts.whiteSpace,'pre-wrap');
+    assert.equal(fonts.selected,'700');
+    assert.equal(fonts.other,'400');
+    assert.equal(fonts.lyricsOffset,fonts.desktop?8:0);
   }
   await checkMusicFonts(p);
   assert.ok(await p.evaluate(()=>{

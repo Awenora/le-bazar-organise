@@ -9,7 +9,7 @@
     if(!stylesheet){
       stylesheet=document.createElement('link');
       stylesheet.rel='stylesheet';
-      stylesheet.href='music/music.css?v=6';
+      stylesheet.href='music/music.css?v=7';
       document.head.append(stylesheet);
     }
     main.textContent='Ouverture de la discothèque…';

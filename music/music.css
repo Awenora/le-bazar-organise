@@ -20,7 +20,8 @@
 .music-tracks{list-style:none;padding:0 10px 0 0;margin:0;border-right:1px solid #ad8b6666}
 .music-tracks li{border-bottom:1px solid #ad8b6655;padding:4px 0}
 .music-tracks button{width:100%;display:grid;gap:10px;grid-template-columns:max-content minmax(0,1fr) max-content;text-align:left;background:transparent;border:0;padding:12px}
-.music-tracks strong{overflow-wrap:anywhere}
+.music-tracks strong{font-weight:400;overflow-wrap:anywhere}
+.music-tracks button[aria-pressed=true] strong{font-weight:700}
 .music-page .music-detail .music-tracks button[aria-pressed=true]{
   background:#754a2c!important;color:#fff4e2;
   box-shadow:inset 3px 0 #f4d5a9
@@ -39,6 +40,9 @@
 .music-cinema .music-detail{grid-template-columns:minmax(0,1fr)}
 .music-cinema .music-central{grid-row:1}
 .music-cinema .music-stage{max-height:75vh}
+@media(min-width:851px){
+  .music-page:not(.music-cinema) .music-lyrics>h3{margin-block-start:8px}
+}
 .music-player{
   position:relative;flex:0 0 auto;z-index:8;display:grid;align-items:center;
   grid-template-columns:minmax(0,1fr) minmax(215px, min(44vw,560px)) minmax(0,1fr);
