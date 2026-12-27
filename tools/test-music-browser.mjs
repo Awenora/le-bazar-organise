@@ -62,6 +62,11 @@ try{
     assert.deepEqual(appearance.inactive[1],appearance.inactive[0]);
   }
   await checkTabAppearance(p);
+  assert.ok(await p.evaluate(()=>{
+    const left=document.querySelector('#globalNav > button').getBoundingClientRect();
+    const music=document.querySelector('#musicNavigation').getBoundingClientRect();
+    return Math.abs(left.bottom-music.bottom)<2;
+  }));
 
   await p.getByRole('button',{name:title,exact:false}).waitFor();
   await p.waitForFunction(()=>document.querySelector('.music-album img')?.naturalWidth>0);
@@ -87,7 +92,14 @@ try{
   assert.equal(await p.evaluate(()=>[...document.querySelectorAll('audio')].some(media=>!media.paused)),true);
   await p.locator('#globalNav').getByRole('button',{name:'Stock',exact:true}).click();
   await p.locator('.sr-page').waitFor();
+  await p.locator('.music-player [data-m=next]').click();
+  await p.waitForFunction(()=>[...document.querySelectorAll('audio')].some(media=>media.currentTime>0));
   await p.locator('#musicNavigation').click();
+  const displayed=await p.locator('.music-tracks [aria-pressed=true] strong').innerText();
+  assert.equal(displayed,await p.locator('.music-tracks button').nth(1).locator('strong').innerText());
+  assert.equal(await p.locator('.music-song-heading h3').innerText(),displayed);
+  assert.equal(await p.locator('.music-now strong').innerText(),displayed);
+  assert.equal(await p.locator('.music-tracks [aria-pressed=true]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(117, 74, 44)');
   await p.getByRole('button',{name:'Arrêter et masquer le lecteur'}).click();
   assert.equal(await p.locator('.music-player').isVisible(),false);
   assert.equal(await p.locator('audio[src]').count(),0);
@@ -103,6 +115,8 @@ try{
   await p.locator('.music-form').getByLabel('Date de sortie').fill('2026-12-27');
   await p.locator('[data-file=tracks]').setInputFiles(files);
   await p.locator('[data-track-edit]').nth(1).waitFor();
+  await p.locator('[data-field=lyrics]').nth(0).fill('Paroles de la piste A');
+  await p.locator('[data-field=lyrics]').nth(1).fill('Paroles de la piste B');
   await p.locator('.music-form button[type=submit]').click();
   await p.getByRole('button',{name:/Essai navigateur/}).waitFor({timeout:15000});
   assert.match(await p.locator('.music-album').first().innerText(),/Essai navigateur/);
@@ -116,12 +130,19 @@ try{
   assert.equal(await p.locator('.music-album').count(),2);
   assert.match(await p.locator('.music-album').first().innerText(),/Essai modifié/);
   assert.equal(await p.locator('.music-album').first().locator('.music-release').innerText(),'2026 · Single');
+  await p.locator('.music-tracks button').first().click();
+  await p.waitForFunction(()=>[...document.querySelectorAll('audio')].some(media=>media.currentTime>0));
+  assert.equal(await p.locator('.music-lyrics div').innerText(),'Paroles de la piste A');
+  await p.locator('audio').evaluate(audio=>audio.dispatchEvent(new Event('ended')));
+  await p.waitForFunction(()=>document.querySelector('.music-lyrics div')?.textContent==='Paroles de la piste B');
+  assert.equal(await p.locator('.music-song-heading h3').innerText(),await p.locator('.music-now strong').innerText());
   await p.getByRole('button',{name:'Modifier l’album'}).click();
   await p.locator('[data-file=video]').first().setInputFiles(clip);
   await p.getByRole('button',{name:'Retirer le clip'}).waitFor();
   await p.locator('.music-form button[type=submit]').click();
-  await p.locator('.music-mode [data-m=clip]').waitFor();
+  await p.getByText('Album enregistré.',{exact:true}).waitFor();
   await p.locator('.music-tracks button').first().click();
+  await p.locator('.music-mode [data-m=clip]').waitFor();
   await p.waitForFunction(()=>[...document.querySelectorAll('audio')].some(media=>media.currentTime>.2));
   await p.locator('.music-mode [data-m=clip]').click();
   await p.waitForFunction(()=>document.querySelector('.music-stage video')?.currentTime>.2);

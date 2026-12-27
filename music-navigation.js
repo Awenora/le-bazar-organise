@@ -1,6 +1,7 @@
 (function(){
   const originalRender=render;
   let controller, loading, stylesheet, observedProfiles;
+  const desktop=window.matchMedia('(min-width:951px)');
   const profileSize=new ResizeObserver(()=>positionButton());
   function showMusic(){
     const main=document.querySelector('#main');
@@ -8,11 +9,11 @@
     if(!stylesheet){
       stylesheet=document.createElement('link');
       stylesheet.rel='stylesheet';
-      stylesheet.href='music/music.css?v=4';
+      stylesheet.href='music/music.css?v=5';
       document.head.append(stylesheet);
     }
     main.textContent='Ouverture de la discothèque…';
-    loading??=Promise.all([import('./music/page.mjs?v=8'),import('./music/cloud.mjs?v=3')])
+    loading??=Promise.all([import('./music/page.mjs?v=9'),import('./music/cloud.mjs?v=3')])
       .then(([{createMusic},{connectPhilD}])=>{
         const {service}=window.__BAZAR_MUSIC_PREVIEW__
           ?{service:window.__BAZAR_MUSIC_PREVIEW__}
@@ -33,7 +34,10 @@
     if(nav.offsetWidth>available)nav.classList.add('music-nav-compact');
     const before=nav.offsetWidth<=available;
     nav.style.left=(before?rect.left-6:rect.left)+'px';
-    nav.style.top=(before?rect.top+rect.height/2:rect.bottom+1)+'px';
+    const mainTab=desktop.matches&&before&&document.querySelector('#globalNav > button[data-page="À table !"]');
+    const baseline=mainTab?.offsetHeight?mainTab.getBoundingClientRect().bottom:null;
+    nav.style.top=(baseline??(before?rect.top+rect.height/2:rect.bottom+1))+'px';
+    nav.classList.toggle('music-nav-aligned',baseline!==null);
     nav.classList.toggle('music-nav-stacked',!before);
   }
   function installButton(){

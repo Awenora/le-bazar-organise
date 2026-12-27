@@ -29,7 +29,7 @@ export function createMusic(service){
     <p class="music-play-error" role="status" hidden></p>`;
   document.body.append(bar);
   const knownCovers=new Map(),previews=new Map();
-  let library,loadPromise,activeId,trackId,editor,editorKey,busy=false,cinema=false,visible=false,renderedTrack,draggingProgress=false,saveTimer,coverObserver,observedTrack,sessionVersion=0,connected=true;
+  let library,loadPromise,activeId,trackId,editor,editorKey,busy=false,cinema=false,visible=false,renderedTrack,viewedSong,draggingProgress=false,saveTimer,coverObserver,observedTrack,sessionVersion=0,connected=true;
   let playerClosed=false;
   const playback=player(service,refreshPlayer,playError);
   const monitor=service.version&&libraryMonitor({
@@ -72,10 +72,12 @@ export function createMusic(service){
     bar.querySelector('[data-control=volume]').value=state.volume;
     const moved=observedTrack!==state.track.id;
     observedTrack=state.track.id;
-    if(moved&&visible&&(activeId!==state.album.id||trackId!==state.track.id)){
-      activeId=state.album.id;trackId=state.track.id;draw();
-    }else if(moved&&!visible){activeId=state.album.id;trackId=state.track.id;}
-    updateStage();
+    if(moved){activeId=state.album.id;trackId=state.track.id;}
+    if(visible&&activeId===state.album.id&&viewedSong!==state.track.id){
+      draw();
+    }else{
+      updateStage();
+    }
   }
   function changeCover(img,path){
     if(!img||img.dataset.path===(path||''))return;
@@ -130,7 +132,12 @@ export function createMusic(service){
     if(!visible)return;
     const left=query('.music-albums')?.scrollLeft||0;
     moveVideo();renderedTrack=null;
-    const album=active(),song=track();
+    const album=active(),playing=playback.state();
+    if(album&&album.id===playing.album?.id&&album.tracks.some(entry=>entry.id===playing.track?.id)){
+      trackId=playing.track.id;
+    }
+    const song=track();
+    viewedSong=song?.id;
     element.innerHTML='<div class="music-heading"><h2>PhilD</h2><h3>Albums et singles</h3>'+(library?.manage?'<button type="button" data-m="add">＋ Ajouter un album</button>':'')+'</div><p class="music-status" role="status"></p>'+
       '<div class="music-albums" aria-label="Albums et singles de PhilD">'+(library?.albums.map(albumTile).join('')||'')+'</div>'+
       (album?'<div class="music-album-tools">'+(album.editable?'<button type="button" data-m="edit">Modifier l’album</button>':'')+
@@ -405,7 +412,7 @@ export function createMusic(service){
       if(!playerClosed&&track()&&(playback.state().paused||playback.state().album?.id===album))playback.select(active(),track());
       draw();return;
     }
-    if(song){playerClosed=false;trackId=song;cinema=false;playError('');playback.select(active(),track(),true);draw();return;}
+    if(song){playerClosed=false;trackId=song;cinema=false;playError('');playback.select(active(),track(),true);return;}
     if(media){
       try{const a=document.createElement('a');a.href=await service.url(media,true);a.rel='noreferrer';a.click();}
       catch(error){message(error.message);}return;
@@ -458,7 +465,7 @@ export function createMusic(service){
       visible=true;
       main.replaceChildren(element);
       if(!connected){element.textContent='Reconnecte-toi au Bazar pour ouvrir Musique.';return;}
-      if(!element.hasChildNodes())draw();else {renderedTrack=null;updateStage();}
+      if(!element.hasChildNodes()||viewedSong!==track()?.id)draw();else {renderedTrack=null;updateStage();}
       monitor?.start();
       if(!library)void load();
       else if(returning)void monitor?.check();

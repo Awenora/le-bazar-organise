@@ -21,6 +21,10 @@
 .music-tracks li{border-bottom:1px solid #ad8b6655;padding:4px 0}
 .music-tracks button{width:100%;display:grid;gap:10px;grid-template-columns:max-content minmax(0,1fr) max-content;text-align:left;background:transparent;border:0;padding:12px}
 .music-tracks strong{overflow-wrap:anywhere}
+.music-page .music-detail .music-tracks button[aria-pressed=true]{
+  background:#754a2c!important;color:#fff4e2;
+  box-shadow:inset 3px 0 #f4d5a9
+}
 .music-song-heading{min-height:38px;justify-content:space-between;margin-bottom:8px}
 .music-mode{display:flex;background:#aa885537;border-radius:18px;padding:2px}
 .music-mode button{border:0;border-radius:18px;background:transparent}
