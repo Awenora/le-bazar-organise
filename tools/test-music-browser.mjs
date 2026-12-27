@@ -72,6 +72,11 @@ try{
   const play=p.locator('.music-player [data-m=play]');
   assert.equal(await play.getAttribute('data-state'),'play');
   assert.equal(await play.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(117, 74, 44)');
+  assert.equal(await play.evaluate(el=>getComputedStyle(el).borderRadius),'50%');
+  assert.equal(await p.locator('.music-transport [data-m=next]').evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
+  await p.locator('.music-transport [data-m=shuffle]').click();
+  assert.equal(await p.locator('.music-transport [data-m=shuffle]').getAttribute('aria-pressed'),'true');
+  await p.locator('.music-transport [data-m=shuffle]').click();
   assert.equal(await p.locator('audio[src]').count(),0);
   await p.locator('.music-tracks button').first().click();
   await p.waitForFunction(()=>[...document.querySelectorAll('audio')].some(media=>media.currentTime>0));
@@ -142,6 +147,15 @@ try{
   assert.equal(await mobile.page.locator('.music-player').isVisible(),false);
   await mobile.page.locator('.music-tracks button').first().click();
   assert.equal(await mobile.page.locator('.music-player').isVisible(),true);
+  const mobileBar=mobile.page.locator('.music-player');
+  const controlsFit=await mobileBar.evaluate(bar=>[...bar.querySelectorAll('button,input')].every(control=>{
+    const rect=control.getBoundingClientRect(),player=bar.getBoundingClientRect();
+    return rect.width>0&&rect.left>=player.left&&rect.right<=player.right;
+  }));
+  assert.ok(controlsFit);
+  const volume=mobileBar.getByRole('slider',{name:'Volume'});
+  await volume.press('ArrowLeft');
+  assert.equal(await mobile.page.locator('audio').evaluate(audio=>audio.volume),.99);
   assert.equal(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
   const unauthorized=await open('preview-guest',true);
   await unauthorized.page.getByText('Aucun album accessible.').waitFor();

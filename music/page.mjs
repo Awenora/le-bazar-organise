@@ -7,7 +7,26 @@ export function createMusic(service){
   const element=document.createElement('section'),bar=document.createElement('section');
   element.className='music-page';
   bar.className='music-player';bar.hidden=true;bar.setAttribute('aria-label','Lecteur PhilD');
-  bar.innerHTML='<img class="music-mini" alt="" hidden><div class="music-now"><strong></strong><span>PhilD</span></div><div class="music-transport"><button type="button" data-m="shuffle" aria-label="Aléatoire">⤨</button><button type="button" data-m="previous" aria-label="Précédent">⏮</button><button type="button" data-m="play" data-state="play" aria-label="Lecture"><span aria-hidden="true"></span></button><button type="button" data-m="next" aria-label="Suivant">⏭</button><button type="button" data-m="repeat" aria-label="Boucle">↻</button></div><div class="music-progress"><output></output><input type="range" min="0" max="0" value="0" step="0.1" data-control="seek" aria-label="Position de lecture"><output></output></div><label class="music-volume"><span aria-hidden="true">◖))</span><input type="range" min="0" max="1" value="1" step="0.01" data-control="volume" aria-label="Volume"></label><button type="button" class="music-close" data-m="close" aria-label="Arrêter et masquer le lecteur">×</button><p class="music-play-error" role="status" hidden></p>';
+  bar.innerHTML=`
+    <div class="music-track-summary">
+      <img class="music-mini" alt="" hidden>
+      <div class="music-now"><strong></strong><span>PhilD</span></div>
+    </div>
+    <div class="music-timeline">
+      <div class="music-transport">
+        <button type="button" data-m="shuffle" aria-label="Aléatoire"><span aria-hidden="true"></span></button>
+        <button type="button" data-m="previous" aria-label="Précédent"><span aria-hidden="true"></span></button>
+        <button type="button" data-m="play" data-state="play" aria-label="Lecture"><span aria-hidden="true"></span></button>
+        <button type="button" data-m="next" aria-label="Suivant"><span aria-hidden="true"></span></button>
+        <button type="button" data-m="repeat" aria-label="Boucle"><span aria-hidden="true"></span></button>
+      </div>
+      <div class="music-progress"><output></output><input type="range" min="0" max="0" value="0" step="0.1" data-control="seek" aria-label="Position de lecture"><output></output></div>
+    </div>
+    <div class="music-player-actions">
+      <label class="music-volume"><span aria-hidden="true"></span><input type="range" min="0" max="1" value="1" step="0.01" data-control="volume" aria-label="Volume"></label>
+      <button type="button" class="music-close" data-m="close" aria-label="Arrêter et masquer le lecteur"><span aria-hidden="true"></span></button>
+    </div>
+    <p class="music-play-error" role="status" hidden></p>`;
   document.body.append(bar);
   const knownCovers=new Map(),previews=new Map();
   let library,loadPromise,activeId,trackId,editor,editorKey,busy=false,cinema=false,visible=false,renderedTrack,draggingProgress=false,saveTimer,coverObserver,observedTrack,sessionVersion=0,connected=true;
