@@ -87,6 +87,14 @@ try{
     assert.equal(fonts.selected,'700');
     assert.equal(fonts.other,'400');
     assert.equal(fonts.lyricsOffset,fonts.desktop?8:0);
+    if(fonts.desktop){
+      const fillsColumn=await page.locator('.music-lyrics').evaluate(column=>{
+        const text=column.querySelector('div');
+        return Math.abs(column.getBoundingClientRect().bottom-text.getBoundingClientRect().bottom)<1
+          && getComputedStyle(text).overflowY==='auto';
+      });
+      assert.ok(fillsColumn);
+    }
   }
   await checkMusicFonts(p);
   assert.ok(await p.evaluate(()=>{
@@ -139,7 +147,7 @@ try{
   assert.equal(displayed,await p.locator('.music-tracks button').nth(1).locator('strong').innerText());
   assert.equal(await p.locator('.music-song-heading h3').innerText(),displayed);
   assert.equal(await p.locator('.music-now strong').innerText(),displayed);
-  assert.equal(await p.locator('.music-tracks [aria-pressed=true]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(117, 74, 44)');
+  assert.equal(await p.locator('.music-tracks [aria-pressed=true]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
   await p.getByRole('button',{name:'Arrêter et masquer le lecteur'}).click();
   assert.equal(await p.locator('.music-player').isVisible(),false);
   assert.equal(await p.locator('audio[src]').count(),0);

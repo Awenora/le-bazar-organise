@@ -4,7 +4,7 @@
 .music-heading h2{margin:0;font:700 2rem Georgia,serif;padding-right:15px;border-right:1px solid #ad8b66}
 .music-heading button{margin-inline-start:auto}
 .music-page button{font:inherit;background:var(--field,#fff3df);color:inherit;border:1px solid #ad8b6677;border-radius:7px;padding:6px 10px;cursor:pointer}
-.music-page button[aria-pressed=true]:not(.music-album){background:#754a2c;color:#fff4e2}
+.music-page button[aria-pressed=true]:not(.music-album,.music-tracks button){background:#754a2c;color:#fff4e2}
 .music-page button:focus-visible,.music-player :focus-visible{outline:2px solid #9a5c2e;outline-offset:3px}
 .music-status:empty{display:none}
 .music-albums{display:flex;gap:clamp(12px,2.1vw,36px);overflow-x:auto;padding:12px 4px;scroll-snap-type:x proximity}
@@ -22,10 +22,7 @@
 .music-tracks button{width:100%;display:grid;gap:10px;grid-template-columns:max-content minmax(0,1fr) max-content;text-align:left;background:transparent;border:0;padding:12px}
 .music-tracks strong{font-weight:400;overflow-wrap:anywhere}
 .music-tracks button[aria-pressed=true] strong{font-weight:700}
-.music-page .music-detail .music-tracks button[aria-pressed=true]{
-  background:#754a2c!important;color:#fff4e2;
-  box-shadow:inset 3px 0 #f4d5a9
-}
+.music-page .music-detail .music-tracks button{background:transparent!important}
 .music-song-heading{min-height:38px;justify-content:space-between;margin-bottom:8px}
 .music-song-heading h3{font-size:clamp(1.25rem,2vw,1.65rem);font-weight:700;min-width:0;overflow-wrap:anywhere}
 .music-mode{display:flex;background:#aa885537;border-radius:18px;padding:2px}
@@ -41,7 +38,9 @@
 .music-cinema .music-central{grid-row:1}
 .music-cinema .music-stage{max-height:75vh}
 @media(min-width:851px){
+  .music-page:not(.music-cinema) .music-lyrics{display:grid;grid-template-rows:auto minmax(0,1fr)}
   .music-page:not(.music-cinema) .music-lyrics>h3{margin-block-start:8px}
+  .music-page:not(.music-cinema) .music-lyrics>div{contain:size;min-height:0;max-height:none}
 }
 .music-player{
   position:relative;flex:0 0 auto;z-index:8;display:grid;align-items:center;
