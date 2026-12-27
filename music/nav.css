@@ -1,2 +1,4 @@
-/* Position only. The button uses the same rules as the main navigation. */
-#musicNav{display:flex;align-items:end;align-self:stretch;flex:none;min-width:0}
+/* Anchor the tab to GG without using space in the row of profiles. */
+#musicNav{position:fixed;z-index:14;display:flex;width:max-content;transform:translate(-100%,-50%)}
+#musicNav.music-nav-stacked{transform:none}
+#musicNav.music-nav-compact .music-nav-label{display:none}

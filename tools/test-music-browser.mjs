@@ -32,6 +32,15 @@ try{
     assert.equal(await page.locator('#musicNav + [data-user-profile="GG"]').count(),1);
     const appearance=await page.evaluate(()=>{
       const music=document.querySelector('#musicNavigation'),other=document.querySelector('#globalNav button');
+      const nav=music.parentElement,avatar=nav.nextElementSibling;
+      const profiles=nav.parentElement;
+      const avatarBounds=()=>[...profiles.querySelectorAll('[data-user-profile]')].map(button=>button.getBoundingClientRect().toJSON());
+      const withMusic=avatarBounds();
+      nav.remove();
+      const withoutMusic=avatarBounds();
+      profiles.insertBefore(nav,avatar);
+      const bounds=music.getBoundingClientRect();
+      const accessible=withMusic.every(rect=>Math.min(rect.right,bounds.right)<=Math.max(rect.left,bounds.left)||Math.min(rect.bottom,bounds.bottom)<=Math.max(rect.top,bounds.top));
       function style(el){
         const s=getComputedStyle(el);
         return ['backgroundColor','color','borderTopColor','borderBottomColor','borderBottomWidth','borderTopLeftRadius','fontSize','fontWeight','boxShadow'].map(k=>s[k]);
@@ -45,8 +54,10 @@ try{
       music.classList.add('active');music.setAttribute('aria-current','page');
       other.classList.toggle('active',active);
       if(aria)other.setAttribute('aria-current',aria);
-      return {current,inactive};
+      return {current,inactive,withMusic,withoutMusic,accessible};
     });
+    assert.deepEqual(appearance.withMusic,appearance.withoutMusic);
+    assert.ok(appearance.accessible);
     assert.deepEqual(appearance.current[1],appearance.current[0]);
     assert.deepEqual(appearance.inactive[1],appearance.inactive[0]);
   }
@@ -67,6 +78,13 @@ try{
   await p.locator('#globalNav').getByRole('button',{name:'Stock',exact:true}).click();
   await p.locator('.sr-page').waitFor();
   await p.locator('#musicNavigation').click();
+  await p.getByRole('button',{name:'Arrêter et masquer le lecteur'}).click();
+  assert.equal(await p.locator('.music-player').isVisible(),false);
+  assert.equal(await p.locator('audio[src]').count(),0);
+  await p.locator('.music-album').first().click();
+  assert.equal(await p.locator('.music-player').isVisible(),false);
+  await p.locator('.music-tracks button').first().click();
+  await p.waitForFunction(()=>[...document.querySelectorAll('audio')].some(media=>media.currentTime>0));
   await p.locator('.music-player [data-m=play]').click();
   await p.getByRole('button',{name:'Ajouter un album'}).click();
   const files=(await readdir(source)).filter(f=>f.endsWith('.mp3')).sort().slice(0,2).map(f=>path.join(source,f));
@@ -111,6 +129,11 @@ try{
   const mobile=await open('preview-owner',true);
   await mobile.page.getByRole('button',{name:title,exact:false}).waitFor();
   await checkTabAppearance(mobile.page);
+  await mobile.page.locator('.music-tracks button').first().click();
+  await mobile.page.getByRole('button',{name:'Arrêter et masquer le lecteur'}).click();
+  assert.equal(await mobile.page.locator('.music-player').isVisible(),false);
+  await mobile.page.locator('.music-tracks button').first().click();
+  assert.equal(await mobile.page.locator('.music-player').isVisible(),true);
   assert.equal(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
   const unauthorized=await open('preview-guest',true);
   await unauthorized.page.getByText('Aucun album accessible.').waitFor();

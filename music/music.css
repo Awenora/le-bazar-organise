@@ -33,12 +33,13 @@
 .music-cinema .music-detail{grid-template-columns:minmax(0,1fr)}
 .music-cinema .music-central{grid-row:1}
 .music-cinema .music-stage{max-height:75vh}
-.music-player{position:relative;flex:0 0 auto;z-index:8;display:grid;grid-template-columns:auto minmax(75px,1fr) max-content minmax(180px,3fr) minmax(75px,.8fr);align-items:center;gap:12px;padding:8px max(14px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));background:var(--paper-solid,#fff0d9);color:var(--ink,#352316);border-top:2px solid #a17351}
+.music-player{position:relative;flex:0 0 auto;z-index:8;display:grid;grid-template-columns:auto minmax(75px,1fr) max-content minmax(180px,3fr) minmax(75px,.8fr) max-content;align-items:center;gap:12px;padding:8px max(14px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));background:var(--paper-solid,#fff0d9);color:var(--ink,#352316);border-top:2px solid #a17351}
 .music-mini{width:48px;height:48px;border-radius:5px;object-fit:cover}
 .music-now{min-width:0;grid-column:2}
 .music-now strong,.music-now span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .music-transport,.music-progress,.music-volume{display:flex;align-items:center;gap:7px;min-width:0}
 .music-player input[type=range]{width:100%;min-width:0;accent-color:#754a2c}
+.music-close{grid-row:1;grid-column:-2;font-size:1.15rem!important;min-width:32px;min-height:32px}
 .music-play-error{grid-column:1/-1;margin:0}
 .music-form,.music-export{margin-top:16px;padding:14px;border:1px solid #ad8b66;border-radius:8px}
 .music-form fieldset{margin:10px 0;border:1px solid #ad8b6666;border-radius:7px;padding:9px}
@@ -54,7 +55,7 @@
   .music-central{grid-row:1}
   .music-tracks,.music-lyrics{border:0;padding:0}
   .music-lyrics div{max-height:50vh}
-  .music-player{grid-template-columns:auto minmax(0,1fr) max-content;gap:7px}
+  .music-player{grid-template-columns:auto minmax(0,1fr) max-content max-content;gap:7px}
   .music-transport{grid-column:3;gap:3px}
   .music-transport button{padding:6px}
   .music-progress{grid-column:1/-1}

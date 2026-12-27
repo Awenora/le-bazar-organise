@@ -7,10 +7,11 @@ export function createMusic(service){
   const element=document.createElement('section'),bar=document.createElement('section');
   element.className='music-page';
   bar.className='music-player';bar.hidden=true;bar.setAttribute('aria-label','Lecteur PhilD');
-  bar.innerHTML='<img class="music-mini" alt="" hidden><div class="music-now"><strong></strong><span>PhilD</span></div><div class="music-transport"><button type="button" data-m="shuffle" aria-label="Aléatoire">⤨</button><button type="button" data-m="previous" aria-label="Précédent">⏮</button><button type="button" data-m="play" aria-label="Lecture">▶</button><button type="button" data-m="next" aria-label="Suivant">⏭</button><button type="button" data-m="repeat" aria-label="Boucle">↻</button></div><div class="music-progress"><output></output><input type="range" min="0" max="0" value="0" step="0.1" data-control="seek" aria-label="Position de lecture"><output></output></div><label class="music-volume"><span aria-hidden="true">◖))</span><input type="range" min="0" max="1" value="1" step="0.01" data-control="volume" aria-label="Volume"></label><p class="music-play-error" role="status" hidden></p>';
+  bar.innerHTML='<img class="music-mini" alt="" hidden><div class="music-now"><strong></strong><span>PhilD</span></div><div class="music-transport"><button type="button" data-m="shuffle" aria-label="Aléatoire">⤨</button><button type="button" data-m="previous" aria-label="Précédent">⏮</button><button type="button" data-m="play" aria-label="Lecture">▶</button><button type="button" data-m="next" aria-label="Suivant">⏭</button><button type="button" data-m="repeat" aria-label="Boucle">↻</button></div><div class="music-progress"><output></output><input type="range" min="0" max="0" value="0" step="0.1" data-control="seek" aria-label="Position de lecture"><output></output></div><label class="music-volume"><span aria-hidden="true">◖))</span><input type="range" min="0" max="1" value="1" step="0.01" data-control="volume" aria-label="Volume"></label><button type="button" class="music-close" data-m="close" aria-label="Arrêter et masquer le lecteur">×</button><p class="music-play-error" role="status" hidden></p>';
   document.body.append(bar);
   const knownCovers=new Map(),previews=new Map();
   let library,loadPromise,activeId,trackId,editor,editorKey,busy=false,cinema=false,visible=false,renderedTrack,draggingProgress=false,saveTimer,coverObserver,observedTrack,sessionVersion=0,connected=true;
+  let playerClosed=false;
   const playback=player(service,refreshPlayer,playError);
   const monitor=service.version&&libraryMonitor({
     version:service.version,
@@ -29,12 +30,13 @@ export function createMusic(service){
   function choice(key,pressed){bar.querySelector('[data-m="'+key+'"]').setAttribute('aria-pressed',String(pressed));}
   function refreshPlayer(){
     const state=playback.state();
-    bar.hidden=!state.track;
+    bar.hidden=playerClosed||!state.track;
     document.body.classList.toggle('music-player-on',!bar.hidden);
     if(!state.track){
       bar.querySelector('.music-now strong').textContent='';
       changeCover(bar.querySelector('.music-mini'),'');
       observedTrack=null;
+      updateStage();
       return;
     }
     const playButton=bar.querySelector('[data-m=play]');
@@ -145,7 +147,7 @@ export function createMusic(service){
     const previous=activeId;
     if(!active())activeId=library.albums[0]?.id;
     if(previous!==activeId||!track())trackId=active()?.tracks[0]?.id;
-    if(!playback.state().track&&track())playback.select(active(),track());
+    if(!playerClosed&&!playback.state().track&&track())playback.select(active(),track());
     const latest=editor&&[...library.albums,...(library.archived||[])].find(a=>a.id===editor.album.id&&a.editable);
     if(editor&&(!library.manage||editor.album.revision&&!latest)){
       void discard();
@@ -376,10 +378,10 @@ export function createMusic(service){
     }
     if(album){
       activeId=album;trackId=active().tracks[0]?.id;cinema=false;
-      if(track()&&(playback.state().paused||playback.state().album?.id===album))playback.select(active(),track());
+      if(!playerClosed&&track()&&(playback.state().paused||playback.state().album?.id===album))playback.select(active(),track());
       draw();return;
     }
-    if(song){trackId=song;cinema=false;playError('');playback.select(active(),track(),true);draw();return;}
+    if(song){playerClosed=false;trackId=song;cinema=false;playError('');playback.select(active(),track(),true);draw();return;}
     if(media){
       try{const a=document.createElement('a');a.href=await service.url(media,true);a.rel='noreferrer';a.click();}
       catch(error){message(error.message);}return;
@@ -389,7 +391,7 @@ export function createMusic(service){
       if(playback.state().track?.id!==trackId)playback.select(active(),track());
       if(action==='audio')cinema=false;
       playback.changeMode(action);updateStage();
-    }else if(action==='stage-play'){playError('');void playback.toggle();}
+    }else if(action==='stage-play'){playerClosed=false;playError('');void playback.toggle();}
     else if(action==='cinema'){cinema=!cinema;button.textContent=cinema?'Mode normal':'Mode cinéma';updateStage();}
     else if(action==='fullscreen'){try{if(!await playback.fullscreen())throw new Error();}catch{cinema=true;updateStage();}}
     else if(action==='add'||action==='edit')void startEditor(action==='edit'?active():null);
@@ -407,7 +409,12 @@ export function createMusic(service){
       confirmation.onclick=()=>action==='archive'?void save(true):void discard();button.replaceWith(confirmation);confirmation.focus();
     }
   });
-  const commands={shuffle:playback.setShuffle,repeat:playback.setRepeat,previous:()=>playback.go(-1),next:()=>playback.go(1),play:()=>{playError('');void playback.toggle();}};
+  function closePlayer(){
+    playerClosed=true;draggingProgress=false;cinema=false;
+    playError('');playback.select(null,null);
+    if(visible)query('.music-tracks [aria-pressed=true]')?.focus({preventScroll:true});
+  }
+  const commands={close:closePlayer,shuffle:playback.setShuffle,repeat:playback.setRepeat,previous:()=>playback.go(-1),next:()=>playback.go(1),play:()=>{playError('');void playback.toggle();}};
   bar.addEventListener('click',event=>commands[event.target.closest('[data-m]')?.dataset.m]?.());
   bar.addEventListener('input',event=>{
     const input=event.target;

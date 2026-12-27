@@ -1,17 +1,18 @@
 (function(){
   const originalRender=render;
-  let controller, loading, stylesheet;
+  let controller, loading, stylesheet, observedProfiles;
+  const profileSize=new ResizeObserver(()=>positionButton());
   function showMusic(){
     const main=document.querySelector('#main');
     if(controller){controller.mount(main);return;}
     if(!stylesheet){
       stylesheet=document.createElement('link');
       stylesheet.rel='stylesheet';
-      stylesheet.href='music/music.css?v=1';
+      stylesheet.href='music/music.css?v=2';
       document.head.append(stylesheet);
     }
     main.textContent='Ouverture de la discothèque…';
-    loading??=Promise.all([import('./music/page.mjs?v=5'),import('./music/cloud.mjs?v=3')])
+    loading??=Promise.all([import('./music/page.mjs?v=6'),import('./music/cloud.mjs?v=3')])
       .then(([{createMusic},{connectPhilD}])=>{
         const {service}=window.__BAZAR_MUSIC_PREVIEW__
           ?{service:window.__BAZAR_MUSIC_PREVIEW__}
@@ -20,6 +21,20 @@
         if(page==='Musique')controller.mount(main);
       })
       .catch(()=>{loading=null;if(page==='Musique')main.textContent='La discothèque est indisponible. Réessaie en rouvrant l’onglet.';});
+  }
+  function positionButton(){
+    const nav=document.querySelector('#musicNav'),avatar=nav?.nextElementSibling;
+    if(!avatar)return;
+    const rect=avatar.getBoundingClientRect();
+    const previous=nav.previousElementSibling;
+    const left=previous?.getBoundingClientRect().right??0;
+    const available=rect.left-left-6;
+    nav.classList.remove('music-nav-compact');
+    if(nav.offsetWidth>available)nav.classList.add('music-nav-compact');
+    const before=nav.offsetWidth<=available;
+    nav.style.left=(before?rect.left-6:rect.left)+'px';
+    nav.style.top=(before?rect.top+rect.height/2:rect.bottom+1)+'px';
+    nav.classList.toggle('music-nav-stacked',!before);
   }
   function installButton(){
     const music=page==='Musique';
@@ -33,7 +48,8 @@
         const button=document.createElement('button');
         button.id='musicNavigation';
         button.type='button';
-        button.textContent='♫ Musique';
+        button.innerHTML='<span aria-hidden="true">♫</span><span class="music-nav-label"> Musique</span>';
+        button.setAttribute('aria-label','Musique');
         button.addEventListener('click',()=>{page='Musique';render();});
         nav.append(button);
       }
@@ -42,6 +58,10 @@
       const button=nav.firstElementChild;
       button.classList.toggle('active',music);
       if(music)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+      if(observedProfiles!==profiles){
+        profileSize.disconnect();profileSize.observe(profiles);observedProfiles=profiles;
+      }
+      positionButton();
     }
   }
   render=function(...args){
@@ -55,5 +75,6 @@
     if(event==='SIGNED_OUT')controller?.signOut();
     if(event==='SIGNED_IN')controller?.signIn();
   });
+  window.addEventListener('resize',positionButton);
   installButton();
 })();
