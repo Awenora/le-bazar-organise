@@ -64,6 +64,24 @@ try{
     assert.equal(appearance.current[0][2],appearance.inactive[0][2]);
   }
   await checkTabAppearance(p);
+  async function checkMusicFonts(page){
+    assert.equal(await page.locator('.music-heading h2').innerText(),'Notre musique');
+    const fonts=await page.evaluate(()=>{
+      const track=getComputedStyle(document.querySelector('.music-tracks strong'));
+      const title=getComputedStyle(document.querySelector('.music-song-heading h3'));
+      const lyrics=getComputedStyle(document.querySelector('.music-lyrics div'));
+      const heading=getComputedStyle(document.querySelector('.music-heading h2'));
+      return {track:track.fontFamily,title:title.fontFamily,lyrics:lyrics.fontFamily,heading:heading.fontFamily,
+        weight:lyrics.fontWeight,lineRatio:parseFloat(lyrics.lineHeight)/parseFloat(lyrics.fontSize),whiteSpace:lyrics.whiteSpace};
+    });
+    assert.equal(fonts.track,fonts.title);
+    assert.equal(fonts.track,fonts.lyrics);
+    assert.match(fonts.heading,/Georgia/);
+    assert.equal(fonts.weight,'400');
+    assert.ok(fonts.lineRatio>=1.7);
+    assert.equal(fonts.whiteSpace,'pre-wrap');
+  }
+  await checkMusicFonts(p);
   assert.ok(await p.evaluate(()=>{
     const left=document.querySelector('#globalNav > button').getBoundingClientRect();
     const music=document.querySelector('#musicNavigation').getBoundingClientRect();
@@ -130,7 +148,7 @@ try{
   await p.locator('.music-form').getByLabel('Date de sortie').fill('2026-12-27');
   await p.locator('[data-file=tracks]').setInputFiles(files);
   await p.locator('[data-track-edit]').nth(1).waitFor();
-  await p.locator('[data-field=lyrics]').nth(0).fill('Paroles de la piste A');
+  await p.locator('[data-field=lyrics]').nth(0).fill('Paroles de la piste A\nDeuxième ligne\n\nCouplet suivant');
   await p.locator('[data-field=lyrics]').nth(1).fill('Paroles de la piste B');
   await p.locator('.music-form button[type=submit]').click();
   await p.getByRole('button',{name:/Essai navigateur/}).waitFor({timeout:15000});
@@ -147,7 +165,7 @@ try{
   assert.equal(await p.locator('.music-album').first().locator('.music-release').innerText(),'2026 · Single');
   await p.locator('.music-tracks button').first().click();
   await p.waitForFunction(()=>[...document.querySelectorAll('audio')].some(media=>media.currentTime>0));
-  assert.equal(await p.locator('.music-lyrics div').innerText(),'Paroles de la piste A');
+  assert.equal(await p.locator('.music-lyrics div').innerText(),'Paroles de la piste A\nDeuxième ligne\n\nCouplet suivant');
   await p.locator('audio').evaluate(audio=>audio.dispatchEvent(new Event('ended')));
   await p.waitForFunction(()=>document.querySelector('.music-lyrics div')?.textContent==='Paroles de la piste B');
   assert.equal(await p.locator('.music-song-heading h3').innerText(),await p.locator('.music-now strong').innerText());
@@ -178,6 +196,7 @@ try{
   const mobile=await open('preview-owner',true);
   await mobile.page.getByRole('button',{name:title,exact:false}).waitFor();
   await checkTabAppearance(mobile.page);
+  await checkMusicFonts(mobile.page);
   await mobile.page.locator('.music-tracks button').first().click();
   await mobile.page.getByRole('button',{name:'Arrêter et masquer le lecteur'}).click();
   assert.equal(await mobile.page.locator('.music-player').isVisible(),false);

@@ -138,7 +138,7 @@ export function createMusic(service){
     }
     const song=track();
     viewedSong=song?.id;
-    element.innerHTML='<div class="music-heading"><h2>PhilD</h2><h3>Albums et singles</h3>'+(library?.manage?'<button type="button" data-m="add">＋ Ajouter un album</button>':'')+'</div><p class="music-status" role="status"></p>'+
+    element.innerHTML='<div class="music-heading"><h2>Notre musique</h2><h3>Albums et singles</h3>'+(library?.manage?'<button type="button" data-m="add">＋ Ajouter un album</button>':'')+'</div><p class="music-status" role="status"></p>'+
       '<div class="music-albums" aria-label="Albums et singles de PhilD">'+(library?.albums.map(albumTile).join('')||'')+'</div>'+
       (album?'<div class="music-album-tools">'+(album.editable?'<button type="button" data-m="edit">Modifier l’album</button>':'')+
         '<button type="button" data-m="export">Exporter l’album</button></div>'+
