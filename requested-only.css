@@ -32,7 +32,7 @@ select.profile{max-width:170px;cursor:pointer}
   justify-content: flex-start;
   flex-wrap: wrap;
  }
- .phone-appearance-locked #globalNav > button {
+ .phone-appearance-locked :is(#globalNav,#musicNav) > button {
   padding-inline: 5px;
   max-width: 100%;
  }
@@ -43,5 +43,5 @@ select.profile{max-width:170px;cursor:pointer}
  header.budget-inline-nav #navigationHome{width:var(--budget-nav-space);max-width:var(--budget-nav-space)}
  header.budget-inline-nav .brand{left:var(--budget-title-center)}
  header.budget-inline-nav #globalNav{overflow-x:auto!important;scrollbar-width:thin}
- header.budget-inline-nav #globalNav>button{padding-inline:6px}
+ header.budget-inline-nav :is(#globalNav,#musicNav)>button{padding-inline:6px}
 }

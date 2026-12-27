@@ -14,8 +14,8 @@
 .recipe-toolstrip>button,.recipe-toolstrip>#addRecipe{flex:0 0 auto;padding:6px 9px!important;font-size:13px!important}
 .catalog-side .recipe-toolstrip{gap:5px;padding:6px}.catalog-side .recipe-toolstrip>button{font-size:12px!important;padding:5px 6px!important}
 /* Un même fond translucide ; l'onglet actif se prolonge de cinq pixels vers le haut. */
-#globalNav button,#globalNav button.active,#globalNav button[aria-current=page]{background:rgba(255,243,223,.40)!important;color:#2c1b10!important}
-@media(min-width:951px){#globalNav{align-items:flex-end}#globalNav button.active,#globalNav button[aria-current=page]{padding-top:12px!important;margin-top:-5px;transform:none!important}}
+:is(#globalNav,#musicNav) button,:is(#globalNav,#musicNav) button.active,:is(#globalNav,#musicNav) button[aria-current=page]{background:rgba(255,243,223,.40)!important;color:#2c1b10!important}
+@media(min-width:951px){#globalNav{align-items:flex-end}:is(#globalNav,#musicNav) button.active,:is(#globalNav,#musicNav) button[aria-current=page]{padding-top:12px!important;margin-top:-5px;transform:none!important}}
 .planning-view .planner-tools #parkingZone,.planning-view .planner-tools #trashZone{background:rgba(255,243,223,.38)!important}
 .planning-view #trashZone #toggleTrash,.planning-view .planner-tools.parking-empty #parkingZone>strong,.planning-view .planner-tools #parkingZone>strong{color:#23150c!important;text-shadow:0 1px 1px #fff5df!important}
 .planning-view .calendar .day.split-day .meal-slot.supper{border-top-width:0!important}
@@ -24,7 +24,7 @@
 .free-stock-canvas>.free-stock-card.menu-width-resizable{position:absolute!important}
 .recipe-toolstrip{background:transparent!important;border:0!important;box-shadow:none!important}
 #globalNav{background:transparent!important;box-shadow:none!important;overflow:visible!important}
-@media(min-width:951px){#globalNav button.active,#globalNav button[aria-current=page]{padding-top:16px!important;margin-top:-9px;border-radius:8px 8px 0 0!important}}
+@media(min-width:951px){:is(#globalNav,#musicNav) button.active,:is(#globalNav,#musicNav) button[aria-current=page]{padding-top:16px!important;margin-top:-9px;border-radius:8px 8px 0 0!important}}
 .planning-view .side-panel,.planning-view .side-panel .tabs,.planning-view .month-panel>.toolbar,.planning-view .month-context{background:transparent!important;box-shadow:none!important}
 .planning-view .calendar .day .meal-title,.planning-view .calendar .day.split-day .meal-title{bottom:5px!important;box-sizing:content-box!important;max-height:2.4em!important;line-height:1.2!important;padding-top:0!important;padding-bottom:0!important}
 .shop-item>strong>.ingredient-stock-button{display:inline-block;vertical-align:middle;margin:0 0 0 7px!important;padding:1px 5px!important;font-size:11px!important;line-height:1.5;min-height:0;white-space:nowrap;font-weight:400}

@@ -4,6 +4,6 @@
 @media(min-width:951px){
  body>header{border-bottom:1px solid #a8805b70!important}
  #navigationHome{position:relative;top:11px}
- #globalNav button,#globalNav button.active,#globalNav button[aria-current=page]{transform:none!important}
- #globalNav button.active,#globalNav button[aria-current=page]{z-index:2;border-bottom-color:#fff3df!important}
+ :is(#globalNav,#musicNav) button,:is(#globalNav,#musicNav) button.active,:is(#globalNav,#musicNav) button[aria-current=page]{transform:none!important}
+ :is(#globalNav,#musicNav) button.active,:is(#globalNav,#musicNav) button[aria-current=page]{z-index:2;border-bottom-color:#fff3df!important}
 }

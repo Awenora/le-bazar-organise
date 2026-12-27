@@ -1,0 +1,3 @@
+[functions.phild-famille]
+# The function validates the Bazar project's signed token and household membership at its origin.
+verify_jwt = false

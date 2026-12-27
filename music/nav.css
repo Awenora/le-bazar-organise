@@ -1,0 +1,2 @@
+/* Position only. The button uses the same rules as the main navigation. */
+#musicNav{display:flex;align-items:end;align-self:stretch;flex:none;min-width:0}
