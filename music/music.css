@@ -36,6 +36,11 @@
 .music-album[aria-pressed=true] .music-cover{outline:2px solid #754a2c;outline-offset:2px}
 .music-album strong{display:block;font-size:.98rem;font-weight:600;line-height:1.3;margin-top:8px;overflow-wrap:anywhere}
 .music-release{display:block;font-size:.86rem;font-weight:400;line-height:1.4;opacity:.78;margin-top:2px}
+.music-listen-heading{display:flex;align-items:center;gap:14px;min-width:0;margin-bottom:12px}
+.music-listen-heading h2{margin:0;font:700 clamp(1.15rem,2vw,1.65rem)/1.2 Georgia,serif;overflow-wrap:anywhere}
+#main .music-page .music-back{background:transparent!important;border:0;box-shadow:none;padding:6px 0;color:var(--music-active);white-space:nowrap;flex:none}
+.music-back span{font-size:1.35em;vertical-align:-.05em}
+.music-detail.music-single{grid-template-columns:minmax(0,62fr) minmax(0,38fr)}
 .music-detail{display:grid;grid-template-columns:minmax(0,24fr) minmax(0,48fr) minmax(0,28fr);gap:16px;border-top:1px solid #ad8b66;padding-top:12px}
 .music-tracks{list-style:none;padding:0 10px 0 0;margin:0;border-right:1px solid #ad8b6666}
 .music-tracks li{border-bottom:1px solid #ad8b6655;padding:4px 0}
@@ -70,7 +75,7 @@
 .music-stage-tools{position:absolute;z-index:1;right:8px;bottom:8px;display:flex;gap:6px}
 .music-lyrics{min-width:0;border-left:1px solid #ad8b6666;padding-left:16px}
 .music-lyrics div{max-height:clamp(230px,40vh,500px);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-weight:400;line-height:1.75;padding-right:8px;margin-top:9px}
-.music-cinema .music-detail{grid-template-columns:minmax(0,1fr)}
+.music-page.music-cinema .music-detail{grid-template-columns:minmax(0,1fr)}
 .music-cinema .music-central{grid-row:1}
 .music-cinema .music-stage{max-height:75vh}
 @media(min-width:851px){
@@ -80,25 +85,27 @@
 }
 /* Browse within the visible page; editing and cinema keep their own layout. */
 @media(min-width:851px) and (min-height:520px), (min-width:360px) and (max-width:850px) and (min-height:650px){
+  .music-albums{overscroll-behavior-inline:contain}
+  .music-album-card{flex-basis:clamp(96px,min(12vw,24dvh),220px)}
+  @media(max-width:850px){
+    .music-heading{gap:6px 10px}
+    .music-heading h2{font-size:clamp(1.3rem,5vw,1.8rem)}
+    .music-album-card{flex-basis:82px}
+    .music-albums{gap:12px;padding-block:8px 5px}
+  }
   .music-page:has(>.music-detail):not(.music-cinema,:has(>:is(.music-edit,.music-export):not([hidden]))){
     display:flex;flex-direction:column;height:calc(100% - 24px);min-height:0;
-    & > :is(.music-heading,.music-status,.music-albums){flex:none}
-    & .music-albums{overscroll-behavior-inline:contain}
-    & .music-album-card{flex-basis:clamp(96px,min(12vw,24dvh),220px)}
     & .music-detail{flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
     & .music-tracks,& .music-lyrics>div{min-height:0;overflow:auto;overscroll-behavior:contain}
     & .music-central,& .music-lyrics{min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr)}
-    & .music-stage{min-height:0;aspect-ratio:auto}
+    & .music-stage-frame{display:grid;container-type:size;min-height:0;align-items:start;justify-items:center}
+    & .music-stage{min-height:0;width:min(100cqw,177.777cqh);aspect-ratio:16/9}
     & .music-lyrics>div{max-height:none;scrollbar-gutter:stable}
     & .music-tracks:focus-visible,& .music-lyrics>div:focus-visible{outline:2px solid #9a5c2e;outline-offset:-2px}
     @media(max-width:850px){
       height:calc(100% - 10px);
-      & .music-heading{gap:6px 10px}
-      & .music-heading h2{font-size:clamp(1.3rem,5vw,1.8rem)}
-      & .music-album-card{flex-basis:82px}
-      & .music-albums{gap:12px;padding-block:8px 5px}
       & .music-detail{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1.2fr) minmax(0,1fr);gap:8px 10px;padding-top:8px}
-      & .music-central{grid-column:1/-1}
+      & .music-central,& .music-single .music-lyrics{grid-column:1/-1}
       & .music-tracks button{padding:7px 3px;gap:4px;font-size:.81rem}
       & .music-lyrics{border-left:1px solid #ad8b6666;padding-left:9px}
       & .music-lyrics>div{margin-top:4px}
@@ -172,7 +179,7 @@
   #main .music-page button.music-icon-button{width:44px;height:44px}
   .music-album-card{--music-action-width:30px}
   #main .music-page .music-card-actions .music-icon-button{height:36px}
-  .music-detail{grid-template-columns:minmax(0,1fr)}
+  .music-detail,.music-detail.music-single{grid-template-columns:minmax(0,1fr)}
   .music-central{grid-row:1}
   .music-tracks,.music-lyrics{border:0;padding:0}
   .music-lyrics div{max-height:50vh}

@@ -1,5 +1,5 @@
 import {collectMedia,maximumBytes,mimeFor,audioTitle,id3,releaseFormat,artistName,artistKey,libraryArtists} from './model.mjs?v=3';
-import {player,escape as esc,time} from './player.mjs?v=6';
+import {player,escape as esc,time} from './player.mjs?v=7';
 import {youtubeId,youtubeLink} from './youtube.mjs?v=3';
 import {libraryMonitor} from './sync.mjs';
 import {draftAccess} from './drafts.mjs';
@@ -42,7 +42,7 @@ export function createMusic(service){
   document.body.append(bar);
   const knownCovers=new Map(),previews=new Map();
   let library,loadPromise,activeId,trackId,editor,editorKey,busy=false,cinema=false,visible=false,renderedTrack,viewedSong,viewedAlbum,draggingProgress=false,saveTimer,coverObserver,observedTrack,sessionVersion=0,connected=true;
-  let playerClosed=false;
+  let playerClosed=false,listening=false,albumScroll=0;
   function stopPreviews(except){
     for(const media of element.querySelectorAll('.music-form audio'))if(media!==except)media.pause();
   }
@@ -95,8 +95,8 @@ export function createMusic(service){
     bar.querySelector('[data-control=volume]').value=state.volume;
     const moved=observedTrack!==state.track.id;
     observedTrack=state.track.id;
-    if(moved&&matchesArtist(state.album)){activeId=state.album.id;trackId=state.track.id;}
-    if(visible&&activeId===state.album.id&&viewedSong!==state.track.id){
+    if(moved&&listening&&activeId===state.album.id){activeId=state.album.id;trackId=state.track.id;}
+    if(visible&&listening&&activeId===state.album.id&&viewedSong!==state.track.id){
       draw();
     }else{
       updateStage();
@@ -128,7 +128,7 @@ export function createMusic(service){
   function moveVideo(){if(playback.video.parentElement!==playback.dock)playback.dock.append(playback.video);}
   function updateStage(){
     const container=query('.music-stage');
-    if(!container||!track()||!visible)return;
+    if(!listening||!container||!track()||!visible)return;
     const state=playback.state(),clip=state.track?.id===trackId&&state.mode==='clip';
     const youtube=clip&&Boolean(state.track.youtubeId);
     const mode=youtube?'youtube':clip?'clip':'audio';
@@ -136,7 +136,7 @@ export function createMusic(service){
       renderedTrack=trackId;container.dataset.mode=mode;
       moveVideo();
       container.innerHTML=youtube?'<button type="button" class="music-stage-play" data-m="stage-play" aria-label="Lire le clip vidéo">▶</button><p class="music-clip-status" role="status" hidden></p>':clip?'<button type="button" class="music-stage-play" data-m="stage-play" aria-label="Lecture">▶</button><div class="music-stage-tools"><button type="button" data-m="cinema">Mode cinéma</button><button type="button" data-m="fullscreen">Plein écran</button></div>':
-        '<img alt="" hidden><span class="music-cover-mark" aria-hidden="true">♫</span>';
+        '<img alt="" hidden><span class="music-cover-mark" aria-hidden="true">♫</span><button type="button" class="music-stage-play" data-m="stage-play" aria-label="Lire le morceau">▶</button>';
       if(youtube)container.prepend(playback.youtube.element);
       else if(clip)container.prepend(playback.video);
       else changeCover(container.querySelector('img'),active()?.cover);
@@ -152,8 +152,9 @@ export function createMusic(service){
     const overlay=container.querySelector('.music-stage-play');
     if(overlay){
       overlay.hidden=youtube&&playback.youtube.loaded&&!playback.youtube.canRetry;
-      overlay.textContent=state.paused?'▶':'Ⅱ';
-      overlay.setAttribute('aria-label',youtube?'Lire le clip vidéo':state.paused?'Lecture':'Pause');
+      const paused=state.track?.id!==trackId||state.paused;
+      overlay.textContent=paused?'▶':'Ⅱ';
+      overlay.setAttribute('aria-label',youtube?'Lire le clip vidéo':paused?'Lire le morceau':'Pause');
     }
     element.classList.toggle('music-cinema',cinema&&clip);
   }
@@ -170,29 +171,45 @@ export function createMusic(service){
       '<div class="music-card-actions">'+(album.editable?iconButton('edit','Modifier la création : '+album.title,album.id):'')+
       iconButton('export','Exporter l’album : '+album.title,album.id)+'</div></div>';
   }
+  function libraryView(){
+    const filters=library?'<div class="music-artists" role="group" aria-label="Filtrer par artiste">'+
+      [['','Tous'],...artists()].map(([key,name])=>'<button type="button" data-artist-filter="'+esc(key)+'" aria-pressed="'+(key===selectedArtist)+'">'+esc(name)+'</button>').join('')+'</div>':'';
+    return '<div class="music-heading"><h2>Notre musique</h2>'+filters+
+      (library?.manage?'<div class="music-heading-actions">'+iconButton('add','Ajouter une création')+'</div>':'')+'</div>'+
+      '<p class="music-status" role="status"></p><div class="music-albums" aria-label="Créations musicales du foyer">'+filteredAlbums().map(albumTile).join('')+'</div>';
+  }
+  function listeningView(album,song){
+    const header='<div class="music-listen-heading"><button type="button" class="music-back" data-m="library" aria-label="Revenir à Notre musique"><span aria-hidden="true">‹</span> Notre musique</button>'+
+      (album.title!==song?.title?'<h2>'+esc(album.title)+'</h2>':'')+'</div><p class="music-status" role="status"></p>';
+    if(!song)return header+'<p>Aucun titre dans cet album.</p>';
+    const single=releaseFormat(album)==='single';
+    const tracks=single?'':'<ol class="music-tracks" aria-label="Chansons" tabindex="0">'+album.tracks.map((entry,i)=>
+      '<li><button type="button" data-track="'+esc(entry.id)+'" aria-pressed="'+(entry.id===trackId)+'"><span>'+(i+1)+'.</span><strong>'+esc(entry.title)+'</strong><span class="music-track-duration">'+
+      ((entry.video||entry.youtubeId)?'<span class="music-track-clip" role="img" aria-label="Clip disponible" title="Clip disponible">'+modeIcon('clip')+'</span>':'')+time(entry.duration)+'</span></button></li>').join('')+'</ol>';
+    const modes=song.video||song.youtubeId?'<div class="music-mode" role="group" aria-label="Mode de lecture">'+modeButton('audio','Audio')+modeButton('clip','Clip vidéo')+'</div>':'';
+    return header+'<div class="music-detail'+(single?' music-single':'')+'">'+tracks+
+      '<section class="music-central"><div class="music-song-heading"><h3>'+esc(song.title)+'</h3>'+modes+'</div><div class="music-stage-frame"><div class="music-stage"></div></div></section>'+
+      '<section class="music-lyrics"><h3>Paroles</h3><div tabindex="0">'+esc(song.lyrics||'Aucune parole renseignée.')+'</div></section></div>';
+  }
   function draw(){
     if(!visible)return;
-    const left=query('.music-albums')?.scrollLeft||0;
+    const previousTiles=query('.music-albums');
+    if(previousTiles)albumScroll=previousTiles.scrollLeft;
     const previousList=query('.music-tracks'),trackScroll=previousList?.scrollTop||0;
     const lyricsScroll=query('.music-lyrics div')?.scrollTop||0;
     const focusTrack=previousList?.contains(document.activeElement)&&document.activeElement?.dataset.track;
     const previousAlbum=viewedAlbum,previousSong=viewedSong;
     playback.suspendYouTube();moveVideo();renderedTrack=null;
     const album=active(),playing=playback.state();
-    if(album&&album.id===playing.album?.id&&album.tracks.some(entry=>entry.id===playing.track?.id)){
+    if(listening&&album&&album.id===playing.album?.id&&album.tracks.some(entry=>entry.id===playing.track?.id)){
       trackId=playing.track.id;
     }
-    const song=track();
-    viewedSong=song?.id;viewedAlbum=album?.id;
-    const filters=library?'<div class="music-artists" role="group" aria-label="Filtrer par artiste">'+
-      [['','Tous'],...artists()].map(([key,name])=>'<button type="button" data-artist-filter="'+esc(key)+'" aria-pressed="'+(key===selectedArtist)+'">'+esc(name)+'</button>').join('')+'</div>':'';
-    element.innerHTML='<div class="music-heading"><h2>Notre musique</h2>'+filters+
-      (library?.manage?'<div class="music-heading-actions">'+iconButton('add','Ajouter une création')+'</div>':'')+'</div><p class="music-status" role="status"></p>'+
-      '<div class="music-albums" aria-label="Créations musicales du foyer">'+filteredAlbums().map(albumTile).join('')+'</div>'+
-      (album?(song?'<div class="music-detail"><ol class="music-tracks" aria-label="Chansons" tabindex="0">'+album.tracks.map((entry,i)=>'<li><button type="button" data-track="'+esc(entry.id)+'" aria-pressed="'+(entry.id===trackId)+'"><span>'+(i+1)+'.</span><strong>'+esc(entry.title)+'</strong><span class="music-track-duration">'+((entry.video||entry.youtubeId)?'<span class="music-track-clip" role="img" aria-label="Clip disponible" title="Clip disponible">'+modeIcon('clip')+'</span>':'')+time(entry.duration)+'</span></button></li>').join('')+
-        '</ol><section class="music-central"><div class="music-song-heading"><h3>'+esc(song.title)+'</h3>'+((song.video||song.youtubeId)?'<div class="music-mode" role="group" aria-label="Mode de lecture">'+modeButton('audio','Audio')+modeButton('clip','Clip vidéo')+'</div>':'')+'</div><div class="music-stage"></div></section><section class="music-lyrics"><h3>Paroles</h3><div tabindex="0">'+esc(song.lyrics||'Aucune parole renseignée.')+'</div></section></div>':'<p>Aucun titre dans cet album.</p>'):'')+
+    const song=listening?track():undefined;
+    viewedSong=song?.id;viewedAlbum=listening?album?.id:undefined;
+    element.innerHTML=(listening&&album?listeningView(album,song):libraryView())+
       '<div class="music-edit" hidden></div><div class="music-export" hidden></div>';
-    const tiles=query('.music-albums');tiles.scrollLeft=left;
+    const tiles=query('.music-albums');
+    if(tiles)tiles.scrollLeft=albumScroll;
     const list=query('.music-tracks'),lyrics=query('.music-lyrics div');
     if(list&&previousAlbum===viewedAlbum){
       list.scrollTop=trackScroll;
@@ -204,7 +221,8 @@ export function createMusic(service){
       list.scrollTop+=row.top<bounds.top?row.top-bounds.top:Math.max(0,row.bottom-bounds.bottom);
     }
     if(lyrics&&previousSong===viewedSong)lyrics.scrollTop=lyricsScroll;
-    covers();updateStage();drawEditor();
+    if(tiles)covers();else coverObserver?.disconnect();
+    updateStage();drawEditor();
     if(!library&&!loadPromise)message('Ouverture de la discothèque…');
     if(library&&!filteredAlbums().length)message(selectedArtist?'Aucune création pour cet artiste.':'Aucun album accessible.');
   }
@@ -233,9 +251,10 @@ export function createMusic(service){
     }
     const previous=activeId;
     if(selectedArtist&&!artists().has(selectedArtist))selectedArtist='';
-    if(!active()||!matchesArtist(active()))activeId=filteredAlbums()[0]?.id;
+    if(listening&&!active()){listening=false;playback.setPageVisible(false);}
+    if(!active()||!listening&&!matchesArtist(active()))activeId=filteredAlbums()[0]?.id;
     if(previous!==activeId||!track())trackId=active()?.tracks[0]?.id;
-    if(!playerClosed&&!playback.state().track&&track())playback.select(active(),track());
+    if(listening&&!playerClosed&&!playback.state().track&&track())playback.select(active(),track());
     const latest=editor&&[...library.albums,...(library.archived||[])].find(a=>a.id===editor.album.id&&a.editable);
     if(editor&&(!library.manage||editor.album.revision&&!latest)){
       void discard();
@@ -514,11 +533,21 @@ export function createMusic(service){
       query('.music-artists [aria-pressed=true]')?.focus({preventScroll:true});
       return;
     }
+    if(action==='library'){
+      listening=false;cinema=false;playback.setPageVisible(false);
+      draw();
+      query('.music-album[aria-pressed=true]')?.focus({preventScroll:true});
+      return;
+    }
     if(album){
-      if(playback.state().album?.id!==album)playback.suspendYouTube();
-      activeId=album;trackId=active().tracks[0]?.id;cinema=false;
-      if(!playerClosed&&track()&&(playback.state().paused||playback.state().album?.id===album))playback.select(active(),track());
-      draw();return;
+      if(editor||busy)return;
+      const playing=playback.state();
+      activeId=album;trackId=active().tracks[0]?.id;cinema=false;listening=true;
+      playback.setPageVisible(true);
+      if(!playerClosed&&track()&&playing.paused&&playing.album?.id!==album)playback.select(active(),track());
+      draw();
+      query('.music-back')?.focus({preventScroll:true});
+      return;
     }
     if(song){playerClosed=false;trackId=song;cinema=false;playError('');playback.select(active(),track(),true);return;}
     if(media){
@@ -529,8 +558,13 @@ export function createMusic(service){
     if(action==='audio'||action==='clip'){
       if(playback.state().track?.id!==trackId)playback.select(active(),track());
       if(action==='audio')cinema=false;
-      playback.changeMode(action);updateStage();
-    }else if(action==='stage-play'){playerClosed=false;playError('');void playback.toggle();}
+      if(action==='clip'){playerClosed=false;playError('');}
+      playback.changeMode(action);refreshPlayer();
+    }else if(action==='stage-play'){
+      playerClosed=false;playError('');
+      if(playback.state().track?.id!==trackId)playback.select(active(),track(),true);
+      else void playback.toggle();
+    }
     else if(action==='cinema'){cinema=!cinema;button.textContent=cinema?'Mode normal':'Mode cinéma';updateStage();}
     else if(action==='fullscreen'){try{if(!await playback.fullscreen())throw new Error();}catch{cinema=true;updateStage();}}
     else if(action==='add'||action==='edit'){
@@ -608,16 +642,16 @@ export function createMusic(service){
     mount(main){
       const returning=!visible;
       visible=true;
-      playback.setPageVisible(true);
+      playback.setPageVisible(listening);
       main.replaceChildren(element);
       if(!connected){element.textContent='Reconnecte-toi au Bazar pour ouvrir Musique.';return;}
-      if(!element.hasChildNodes()||viewedSong!==track()?.id)draw();else {renderedTrack=null;updateStage();}
+      if(!element.hasChildNodes()||listening&&viewedSong!==track()?.id)draw();else {renderedTrack=null;updateStage();}
       monitor?.start();
       if(!library)void load();
       else if(returning)void monitor?.check();
     },
     leave(){visible=false;cinema=false;playback.setPageVisible(false);moveVideo();},
     signIn(){if(!connected){connected=true;if(visible){draw();monitor?.start();void load();}}},
-    signOut(){if(!connected)return;sessionVersion++;connected=false;monitor?.stop();clearTimeout(saveTimer);library=null;editor=null;editorKey=null;knownCovers.clear();for(const url of previews.values())URL.revokeObjectURL(url);previews.clear();playback.select(null,null);element.textContent=visible?'Reconnecte-toi au Bazar pour ouvrir Musique.':'';}
+    signOut(){if(!connected)return;sessionVersion++;connected=false;listening=false;monitor?.stop();clearTimeout(saveTimer);library=null;editor=null;editorKey=null;knownCovers.clear();for(const url of previews.values())URL.revokeObjectURL(url);previews.clear();playback.select(null,null);element.textContent=visible?'Reconnecte-toi au Bazar pour ouvrir Musique.':'';}
   };
 }

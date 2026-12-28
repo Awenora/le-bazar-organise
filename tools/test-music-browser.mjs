@@ -51,6 +51,8 @@ try{
     return {context,page,errors};
   };
   const {context,page:p,errors}=await open('preview-owner');
+  const back=page=>page.getByRole('button',{name:'Revenir à Notre musique',exact:true}).click();
+  const openRelease=(page,name)=>page.locator('.music-album').filter({hasText:name}).click();
   const editSelected=()=>p.locator('.music-album-card:has(.music-album[aria-pressed=true]) [data-m=edit]');
   async function checkTabAppearance(page,mobile=false){
     await page.mouse.move(0,0); // Compare equal pointer states.
@@ -112,13 +114,13 @@ try{
   }
   await checkTabAppearance(p);
   async function checkMusicFonts(page){
-    assert.equal(await page.locator('.music-heading h2').innerText(),'Notre musique');
+    assert.equal(await page.getByRole('button',{name:'Revenir à Notre musique'}).count(),1);
     await page.locator('.music-tracks strong').first().waitFor();
     const fonts=await page.evaluate(()=>{
       const track=getComputedStyle(document.querySelector('.music-tracks strong'));
       const title=getComputedStyle(document.querySelector('.music-song-heading h3'));
       const lyrics=getComputedStyle(document.querySelector('.music-lyrics div'));
-      const heading=getComputedStyle(document.querySelector('.music-heading h2'));
+      const heading=getComputedStyle(document.querySelector('.music-listen-heading h2'));
       return {track:track.fontFamily,title:title.fontFamily,lyrics:lyrics.fontFamily,heading:heading.fontFamily,
         weight:lyrics.fontWeight,lineRatio:parseFloat(lyrics.lineHeight)/parseFloat(lyrics.fontSize),whiteSpace:lyrics.whiteSpace,
         selected:getComputedStyle(document.querySelector('.music-tracks [aria-pressed=true] strong')).fontWeight,
@@ -147,7 +149,7 @@ try{
   async function checkMusicScroll(page){
     const layout=await page.evaluate(()=>{
       const main=document.querySelector('#main');
-      const detail=main.querySelector('.music-detail'),albums=main.querySelector('.music-albums');
+      const detail=main.querySelector('.music-detail'),stage=main.querySelector('.music-stage');
       const tracks=detail.querySelector('.music-tracks'),lyrics=detail.querySelector('.music-lyrics>div');
       const player=document.querySelector('.music-player');
       const before=lyrics.textContent;
@@ -157,25 +159,29 @@ try{
       tracks.scrollTop=100;
       lyrics.scrollTop=100;
       main.scrollTop=100;
-      const result={fits:fits&&main.scrollTop===0,albums:albums.getBoundingClientRect().height>0,
+      const result={fits:fits&&main.scrollTop===0,ratio:Math.abs(stage.offsetWidth/stage.offsetHeight-16/9)<.025,
         tracks:tracksCanScroll&&tracks.scrollTop>0,lyrics:lyrics.scrollTop>0};
       tracks.scrollTop=0;lyrics.textContent=before;lyrics.scrollTop=0;
       return result;
     });
-    assert.deepEqual(layout,{fits:true,albums:true,tracks:true,lyrics:true});
+    assert.deepEqual(layout,{fits:true,ratio:true,tracks:true,lyrics:true});
   }
-  await checkMusicFonts(p);
-  await p.setViewportSize({width:1440,height:720});
-  await checkMusicScroll(p);
-  await p.setViewportSize({width:1440,height:950});
-
-
   await p.locator('.music-album').filter({hasText:title}).waitFor();
   await p.waitForFunction(()=>document.querySelector('.music-album img')?.naturalWidth>0);
-  assert.equal(await p.locator('.music-tracks li').count(),(await readdir(source)).filter(f=>f.endsWith('.mp3')).length);
+  assert.equal(await p.locator('.music-detail,.music-lyrics,.music-stage').count(),0);
+  assert.equal(await p.locator('.music-player').isVisible(),false);
   assert.ok((await p.locator('.music-album').first().innerText()).includes(title));
   assert.equal(await p.locator('.music-album').first().getByLabel('Album privé').count(),0);
   assert.equal(await p.locator('.music-album').first().locator('.music-release').innerText(),'PhilD · Album');
+  await openRelease(p,title);
+  assert.equal(await p.locator('.music-albums').count(),0);
+  assert.equal(await p.locator('.music-tracks li').count(),(await readdir(source)).filter(f=>f.endsWith('.mp3')).length);
+  await checkMusicFonts(p);
+  for(const viewport of [{width:1440,height:650},{width:768,height:1024}]){
+    await p.setViewportSize(viewport);
+    await checkMusicScroll(p);
+  }
+  await p.setViewportSize({width:1440,height:950});
   const play=p.locator('.music-player [data-m=play]');
   assert.equal(await play.getAttribute('data-state'),'play');
   assert.equal(await play.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(117, 74, 44)');
@@ -188,6 +194,10 @@ try{
   await p.locator('.music-tracks button').first().click();
   await p.waitForFunction(()=>[...document.querySelectorAll('audio')].some(media=>media.currentTime>0));
   assert.equal(await play.getAttribute('data-state'),'pause');
+  await back(p);
+  assert.equal(await p.locator('.music-lyrics,.music-tracks,.music-stage').count(),0);
+  assert.equal(await p.locator('audio').evaluate(audio=>!audio.paused),true);
+  await openRelease(p,title);
   await p.locator('#globalNav').getByRole('button',{name:'Courses',exact:true}).click();
   await p.locator('.courses-board').waitFor();
   assert.equal(await p.locator('.music-page').count(),0);
@@ -233,11 +243,13 @@ try{
   await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.deepEqual(await award.boundingBox(),withPlayer);
   await p.locator('#musicNavigation').click();
-  await p.locator('.music-album').first().click();
+  await back(p);
+  await openRelease(p,title);
   assert.equal(await p.locator('.music-player').isVisible(),false);
   await p.locator('.music-tracks button').first().click();
   await p.waitForFunction(()=>[...document.querySelectorAll('audio')].some(media=>media.currentTime>0));
   await p.locator('.music-player [data-m=play]').click();
+  await back(p);
   async function checkSavePlacement(page){
     const button=page.locator('.music-form').getByRole('button',{name:'Enregistrer',exact:true});
     const layout=await button.evaluate(el=>{
@@ -290,11 +302,14 @@ try{
   assert.equal(await p.locator('.music-album').count(),1);
   await filter.getByRole('button',{name:'Audrey',exact:true}).click();
   assert.equal(await p.locator('.music-album').count(),1);
-  await p.locator('.music-tracks button').first().click();
-  await p.waitForFunction(()=>[...document.querySelectorAll('audio')].some(media=>media.currentTime>0));
-  assert.equal(await p.locator('.music-now span').innerText(),'Audrey');
   await filter.getByRole('button',{name:'Tous',exact:true}).click();
   assert.equal(await p.locator('.music-album').count(),2);
+  await openRelease(p,'Essai modifié');
+  assert.equal(await p.locator('.music-detail.music-single>section').count(),2);
+  assert.equal(await p.locator('.music-tracks,.music-albums').count(),0);
+  await p.locator('.music-stage [data-m=stage-play]').click();
+  await p.waitForFunction(()=>[...document.querySelectorAll('audio')].some(media=>media.currentTime>0));
+  assert.equal(await p.locator('.music-now span').innerText(),'Audrey');
   assert.equal(await p.locator('.music-lyrics div').innerText(),'Paroles de la piste A\nDeuxième ligne\n\nCouplet suivant');
   await p.locator('audio').evaluate(audio=>audio.dispatchEvent(new Event('ended')));
   await p.waitForFunction(()=>document.querySelector('.music-lyrics div')?.textContent==='Paroles de la piste B');
@@ -306,15 +321,15 @@ try{
     assert.equal(await audio.getAttribute('title'),'Audio');
     assert.equal(await clip.getAttribute('title'),'Clip vidéo');
     const badge=page.locator('.music-track-duration').getByRole('img',{name:'Clip disponible'});
-    assert.equal(await badge.locator('svg').innerHTML(),await clip.locator('svg').innerHTML());
+    if(await badge.count())assert.equal(await badge.first().locator('svg').innerHTML(),await clip.locator('svg').innerHTML());
     const layout=await clip.evaluate(button=>{
-      const artist=document.querySelector('.music-artists [aria-pressed=true]');
+      const background=getComputedStyle(button.closest('.music-page')).getPropertyValue('--music-active').trim();
       const heading=button.closest('.music-song-heading');
       const audio=heading.querySelector('[data-m=audio]');
       const rect=button.getBoundingClientRect();
       const title=heading.querySelector('h3').getBoundingClientRect();
       const active=getComputedStyle(button),inactive=getComputedStyle(audio);
-      return {sameColor:active.backgroundColor===getComputedStyle(artist).backgroundColor,
+      return {sameColor:background==='#754a2c'&&active.backgroundColor==='rgb(117, 74, 44)',
         cream:active.color,inactiveColor:inactive.color,transparent:inactive.backgroundColor,
         border:inactive.borderTopWidth,width:rect.width,height:heading.offsetHeight,
         aligned:Math.abs(rect.top+rect.height/2-title.top-title.height/2)<1};
@@ -327,9 +342,12 @@ try{
     assert.ok(layout.height<=41);
     assert.ok(layout.width>=(mobile?44:38));
   }
-  await checkModeIcons(p);
   const clipFrame=p.locator('.music-stage .music-youtube iframe');
+  assert.equal(await p.locator('.music-mode [data-m=audio]').getAttribute('aria-pressed'),'true');
+  assert.equal(await clipFrame.count(),0);
+  await p.locator('.music-mode [data-m=clip]').click();
   await clipFrame.waitFor();
+  await checkModeIcons(p);
   await p.locator('.music-player [data-m=play][data-state=pause]').waitFor();
   assert.equal(await p.locator('audio[src]').count(),0);
   const frame=await (await clipFrame.elementHandle()).contentFrame();
@@ -349,13 +367,14 @@ try{
   assert.equal(await p.locator('audio[src]').count(),0);
   await p.locator('#musicNavigation').click();
   await p.locator('.music-song-heading').waitFor();
-  await p.locator('.music-tracks button').first().click();
+  await back(p);
   await editSelected().click();
   await p.locator('[data-file=video]').first().setInputFiles(clip);
   await p.getByRole('button',{name:'Retirer le clip'}).waitFor();
   await p.locator('.music-form button[type=submit]').click();
   await p.getByText('Album enregistré.',{exact:true}).waitFor();
-  await p.locator('.music-tracks button').first().click();
+  await openRelease(p,'Essai modifié');
+  await p.locator('.music-player [data-m=previous]').click();
   await p.locator('.music-mode [data-m=clip]').waitFor();
   await p.waitForFunction(()=>[...document.querySelectorAll('audio')].some(media=>media.currentTime>.2));
   await p.locator('.music-mode [data-m=clip]').click();
@@ -370,10 +389,11 @@ try{
   await p.locator('.music-mode [data-m=audio]').click();
   await p.waitForFunction(()=>[...document.querySelectorAll('audio')].some(media=>!media.paused));
   assert.equal(await p.evaluate(()=>[...document.querySelectorAll('video')].every(media=>media.paused)),true);
+  await back(p);
   await editSelected().click();
   await p.getByRole('button',{name:'Retirer le clip'}).click();
   await p.locator('.music-form button[type=submit]').click();
-  await p.locator('.music-mode [data-m=clip]').waitFor({state:'detached'});
+  await p.getByText('Album enregistré.',{exact:true}).waitFor();
   const mobile=await open('preview-owner',true);
   await mobile.page.getByRole('button',{name:/Ajouter une création/}).click();
   await checkSavePlacement(mobile.page);
@@ -396,19 +416,25 @@ try{
   }
   await checkCoverActions(p);
   await checkCoverActions(mobile.page);
+  await openRelease(mobile.page,title);
   await checkMusicFonts(mobile.page);
   await checkMusicScroll(mobile.page);
-  await mobile.page.locator('.music-album').filter({hasText:'Essai modifié'}).click();
-  await mobile.page.locator('.music-tracks button').nth(1).click();
+  await back(mobile.page);
+  await openRelease(mobile.page,'Essai modifié');
+  assert.equal(await mobile.page.locator('.music-tracks').count(),0);
+  await mobile.page.locator('.music-player [data-m=next]').click();
+  assert.equal(await mobile.page.locator('.music-mode [data-m=audio]').getAttribute('aria-pressed'),'true');
+  assert.equal(await mobile.page.locator('.music-stage .music-youtube iframe').count(),0);
+  await mobile.page.locator('.music-mode [data-m=clip]').click();
   await mobile.page.locator('.music-stage .music-youtube iframe').waitFor();
   await checkModeIcons(mobile.page,true);
   await mobile.page.locator('.music-player [data-m=play][data-state=pause]').waitFor();
   assert.equal(await mobile.page.locator('audio[src]').count(),0);
-  await mobile.page.locator('.music-tracks button').first().click();
+  await mobile.page.locator('.music-player [data-m=previous]').click();
   assert.equal(await mobile.page.locator('.music-stage .music-youtube iframe').count(),0);
   await mobile.page.getByRole('button',{name:'Arrêter et masquer le lecteur'}).click();
   assert.equal(await mobile.page.locator('.music-player').isVisible(),false);
-  await mobile.page.locator('.music-tracks button').first().click();
+  await mobile.page.locator('.music-stage [data-m=stage-play]').click();
   assert.equal(await mobile.page.locator('.music-player').isVisible(),true);
   const mobileBar=mobile.page.locator('.music-player');
   const controlsFit=await mobileBar.evaluate(bar=>[...bar.querySelectorAll('button,input')].every(control=>{
@@ -420,6 +446,7 @@ try{
   await volume.press('ArrowLeft');
   assert.equal(await mobile.page.locator('audio').evaluate(audio=>audio.volume),.99);
   assert.equal(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
+  await back(mobile.page);
   const unauthorized=await open('preview-guest',true);
   await unauthorized.page.getByText('Aucun album accessible.').waitFor();
   assert.equal(await unauthorized.page.locator('.music-album').count(),0);
@@ -431,7 +458,8 @@ try{
   await mobile.page.locator('.music-album').filter({hasText:'Mise à jour entre appareils'}).waitFor({timeout:15000});
   await unauthorized.page.locator('.music-album').filter({hasText:'Mise à jour entre appareils'}).waitFor({timeout:15000});
   const guest=unauthorized.page;
-  await guest.locator('.music-tracks button').first().click();
+  await openRelease(guest,'Mise à jour entre appareils');
+  await guest.locator('.music-stage [data-m=stage-play]').click();
   await guest.waitForFunction(()=>[...document.querySelectorAll('audio')].some(media=>media.currentTime>0));
   const file=await guest.evaluate(()=>document.querySelector('audio[src]').getAttribute('src'));
   await editSelected().click();

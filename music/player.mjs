@@ -26,7 +26,7 @@ export function player(service,onChange,onError,beforePlay){
   }
   async function load(position=0,play=false){
     if(play)beforePlay();
-    if(!remoteVisible&&current()===youtube)mode='audio';
+    if(!remoteVisible)mode='audio';
     const token=++sequence,media=current(),path=track?.[mode==='clip'?'video':'audio'];
     wantsPlay=play;carry=position;pending=media!==youtube&&Boolean(path);
     for(const element of [audio,video])clear(element);
@@ -56,10 +56,15 @@ export function player(service,onChange,onError,beforePlay){
   }
   function select(nextAlbum,nextTrack,play=false){
     if(album?.id===nextAlbum?.id&&track?.id===nextTrack?.id&&track?.audio===nextTrack?.audio&&track?.video===nextTrack?.video&&track?.youtubeId===nextTrack?.youtubeId){
-      album=nextAlbum;track=nextTrack;onChange();if(play)toggle(false);return;
+      album=nextAlbum;track=nextTrack;
+      if(play&&mode==='clip'){
+        const position=current().currentTime||carry;
+        mode='audio';renewed=false;void load(position,true);return;
+      }
+      onChange();if(play)toggle(false);return;
     }
     const position=track?.id===nextTrack?.id?current().currentTime:0;
-    album=nextAlbum;track=nextTrack;mode=nextTrack?.youtubeId?'clip':'audio';renewed=false;
+    album=nextAlbum;track=nextTrack;mode='audio';renewed=false;
     // Selection only updates metadata. Request a playback URL on demand.
     if(!play){sequence++;pending=false;carry=0;wantsPlay=false;clear(audio);clear(video);youtube.stop();session();onChange();return;}
     void load(position,true);
@@ -67,7 +72,10 @@ export function player(service,onChange,onError,beforePlay){
   function go(step,manual=true){
     if(!track)return;
     const next=nextTrack(album.tracks,track.id,step,shuffle,manual||repeat);
-    if(next?.id===track.id){current().currentTime=0;void toggle(false);}
+    if(next?.id===track.id){
+      if(mode==='clip'){mode='audio';renewed=false;void load(0,true);}
+      else{current().currentTime=0;void toggle(false);}
+    }
     else if(next)select(album,next,true);
     else {wantsPlay=false;onChange();session();}
   }
@@ -82,12 +90,16 @@ export function player(service,onChange,onError,beforePlay){
     try{await media.play();}catch{onError('Lecture inaccessible. Réessaie depuis le lecteur.');}
   }
   function changeMode(next){
-    if(mode===next||next==='clip'&&!track?.video&&!track?.youtubeId)return;
+    if(next==='clip'&&(!remoteVisible||!track?.video&&!track?.youtubeId))return;
+    if(mode===next){
+      if(next==='clip'&&current().paused)void toggle(false);
+      return;
+    }
     const previous=current(),position=previous.currentTime||carry;
     const playing=!previous.paused&&!previous.ended||previous===youtube&&youtube.failed&&wantsPlay;
     const hasSource=loaded(previous);
     mode=next;renewed=false;
-    if(hasSource||pending)void load(position,playing||pending&&wantsPlay);
+    if(next==='clip'||hasSource||pending)void load(position,next==='clip'||playing||pending&&wantsPlay);
     else onChange();
   }
   function seek(position){if(Number.isFinite(current().duration))current().currentTime=position;}
@@ -111,7 +123,13 @@ export function player(service,onChange,onError,beforePlay){
     youtube.stop();wantsPlay=false;carry=0;session();
   }
   return {state,select,toggle,go,changeMode,seek,video,dock,youtube,suspendYouTube,
-    setPageVisible(visible){remoteVisible=visible;if(!visible){suspendYouTube();onChange();}},
+    setPageVisible(visible){
+      remoteVisible=visible;
+      if(visible||mode!=='clip')return;
+      carry=current().currentTime||carry;
+      mode='audio';sequence++;pending=false;wantsPlay=false;renewed=false;
+      clear(video);youtube.stop();session();onChange();
+    },
     pauseForPreview(){wantsPlay=false;audio.pause();video.pause();suspendYouTube();onChange();},
     refresh(nextAlbum,nextTrack){
       const changed=track.video!==nextTrack.video||track.audio!==nextTrack.audio||track.youtubeId!==nextTrack.youtubeId;
