@@ -1,5 +1,5 @@
 import {config} from './config.mjs';
-import {CloudEngine} from './engine.mjs?v=planning-sync';
+import {CloudEngine} from './engine.mjs?v=planning-sync-batch';
 import {equal} from './records.mjs?v=synchronisation-comparaison-1';
 import {createBackend} from './backend.mjs?v=photos-recettes';
 import {PrivateMedia,pendingMedia} from './media.mjs?v=planning-sync';

@@ -192,7 +192,8 @@ test('les anciennes images du foyer ne sont pas remises dans la file de synchron
 });
 
 test('une photo bloque son envoi sans retarder les repas dont la recette est deja partagee',async()=>{
- const confirmed={recipes:[{id:'existante'}],plans:{}};
+ const confirmed={recipes:[{id:'existante'}],plans:{[old]:{midi:{recipeId:'existante'}}},
+  parking:[{id:'repas-en-attente',meal:{recipeId:'existante'}}]};
  let sharedRows=rows(confirmed,1);
  const transmitted=[];
  const remote={read:async()=>structuredClone(sharedRows),async commit(attempt){
@@ -213,11 +214,20 @@ test('une photo bloque son envoi sans retarder les repas dont la recette est dej
  engine.edit(edited,independent);
  const coordinated=structuredClone(independent);
  coordinated.feedback={test:{likes:['profil']}};
+ coordinated.parking=[];
+ delete coordinated.plans[old].midi;
  engine.edit(independent,coordinated);
+ const stockChange={...coordinated,stock:{farine:true}};
+ engine.edit(coordinated,stockChange);
  assert.deepEqual(engine.independentPlanning(engine.pending()),[]);
- engine.edit(coordinated,independent);
+ engine.edit(stockChange,coordinated);
  await engine.flush({planningOnly:true});
- assert.deepEqual(transmitted,[['plans',moved],['plans',moved,'soir']]);
+ const paths=transmitted.map(path=>path.join('/'));
+ assert.ok(paths.includes('plans/'+moved+'/soir'));
+ assert.ok(paths.includes('plans/'+old+'/midi'));
+ assert.ok(paths.some(path=>path.startsWith('feedback/')));
+ assert.ok(paths.some(path=>path.startsWith('parking/')));
+ assert.ok(paths.every(path=>!path.startsWith('recipes')));
  assert.equal(engine.view().recipes.find(recipe=>recipe.id==='nouvelle').photo,'assets/photo-indisponible.webp');
  assert.ok(engine.pending().some(change=>JSON.parse(change.key)[0]==='recipes'));
 });

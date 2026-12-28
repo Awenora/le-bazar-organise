@@ -281,18 +281,23 @@ export class CloudEngine {
   }
   independentPlanning(diff){
     const paths=diff.map(change=>[JSON.parse(change.key),change]);
-    // A meal move can also edit feedback, parking, the trash or stock.
-    // Keep these transactions together when the photo queue is blocked.
-    const linked=new Set(['feedback','parking','trash','stock']);
-    if(paths.some(([path])=>linked.has(path[0])))return [];
+    if(!paths.some(([path])=>path[0]==='plans'))return [];
+    // A meal move can carry its feedback and remove an item from parking or
+    // the trash. Send those records with the calendar, in the same commit.
+    if(paths.some(([path])=>path[0]==='stock'))return [];
+    const domains=new Set(['plans','feedback','parking','trash']);
     const confirmed=this.state.rows.filter(row=>!row.deleted&&row.path[0]==='recipes');
     const recipes=inflate(cells(confirmed)).recipes||[];
     const known=new Set(recipes.map(recipe=>recipe.id));
-    const planning=paths.filter(([path])=>path[0]==='plans').map(([,change])=>change);
-    if(planning.some(change=>{
-      const id=change.value?.value?.recipeId;
-      return id&&!known.has(id);
-    }))return [];
+    const planning=paths.filter(([path])=>domains.has(path[0])).map(([,change])=>change);
+    for(const change of planning){
+      const value=change.value?.value;
+      const entries=Array.isArray(value)?value:[value];
+      if(entries.some(entry=>{
+        const id=entry?.recipeId||entry?.meal?.recipeId;
+        return id&&!known.has(id);
+      }))return [];
+    }
     return planning;
   }
   async flush({planningOnly=false}={}){
