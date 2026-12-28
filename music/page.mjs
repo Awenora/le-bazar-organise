@@ -1,6 +1,6 @@
 import {collectMedia,maximumBytes,mimeFor,audioTitle,id3,releaseFormat,artistName,artistKey,libraryArtists} from './model.mjs?v=3';
-import {player,escape as esc,time} from './player.mjs?v=4';
-import {youtubeId,youtubeLink} from './youtube.mjs?v=1';
+import {player,escape as esc,time} from './player.mjs?v=5';
+import {youtubeId,youtubeLink} from './youtube.mjs?v=2';
 import {libraryMonitor} from './sync.mjs';
 import {draftAccess} from './drafts.mjs';
 
@@ -124,7 +124,7 @@ export function createMusic(service){
     if(renderedTrack!==trackId||container.dataset.mode!==mode){
       renderedTrack=trackId;container.dataset.mode=mode;
       moveVideo();
-      container.innerHTML=youtube?'<button type="button" class="music-stage-play" data-m="stage-play" aria-label="Lire le clip vidéo">▶</button>':clip?'<button type="button" class="music-stage-play" data-m="stage-play" aria-label="Lecture">▶</button><div class="music-stage-tools"><button type="button" data-m="cinema">Mode cinéma</button><button type="button" data-m="fullscreen">Plein écran</button></div>':
+      container.innerHTML=youtube?'<button type="button" class="music-stage-play" data-m="stage-play" aria-label="Lire le clip vidéo">▶</button><p class="music-clip-status" role="status" hidden></p>':clip?'<button type="button" class="music-stage-play" data-m="stage-play" aria-label="Lecture">▶</button><div class="music-stage-tools"><button type="button" data-m="cinema">Mode cinéma</button><button type="button" data-m="fullscreen">Plein écran</button></div>':
         '<img alt="" hidden><span class="music-cover-mark" aria-hidden="true">♫</span>';
       if(youtube)container.prepend(playback.youtube.element);
       else if(clip)container.prepend(playback.video);
@@ -132,9 +132,15 @@ export function createMusic(service){
       query('.music-mode')?.querySelector('[data-m=audio]')?.setAttribute('aria-pressed',String(!clip));
       query('.music-mode')?.querySelector('[data-m=clip]')?.setAttribute('aria-pressed',String(clip));
     }
+    const clipStatus=container.querySelector('.music-clip-status');
+    if(clipStatus){
+      const error=playback.youtube.failure;
+      if(clipStatus.textContent!==error)clipStatus.textContent=error;
+      clipStatus.hidden=!error;
+    }
     const overlay=container.querySelector('.music-stage-play');
     if(overlay){
-      overlay.hidden=youtube&&playback.youtube.loaded;
+      overlay.hidden=youtube&&playback.youtube.loaded&&!playback.youtube.canRetry;
       overlay.textContent=state.paused?'▶':'Ⅱ';
       overlay.setAttribute('aria-label',youtube?'Lire le clip vidéo':state.paused?'Lecture':'Pause');
     }
@@ -168,7 +174,7 @@ export function createMusic(service){
     element.innerHTML='<div class="music-heading"><h2>Notre musique</h2>'+filters+
       (library?.manage?'<div class="music-heading-actions">'+iconButton('add','Ajouter une création')+'</div>':'')+'</div><p class="music-status" role="status"></p>'+
       '<div class="music-albums" aria-label="Créations musicales du foyer">'+filteredAlbums().map(albumTile).join('')+'</div>'+
-      (album?(song?'<div class="music-detail"><ol class="music-tracks" aria-label="Chansons">'+album.tracks.map((entry,i)=>'<li><button type="button" data-track="'+esc(entry.id)+'" aria-pressed="'+(entry.id===trackId)+'"><span>'+(i+1)+'.</span><strong>'+esc(entry.title)+'</strong><span>'+((entry.video||entry.youtubeId)?'<span aria-label="Clip disponible">▣ </span>':'')+time(entry.duration)+'</span></button></li>').join('')+
+      (album?(song?'<div class="music-detail"><ol class="music-tracks" aria-label="Chansons">'+album.tracks.map((entry,i)=>'<li><button type="button" data-track="'+esc(entry.id)+'" aria-pressed="'+(entry.id===trackId)+'"><span>'+(i+1)+'.</span><strong>'+esc(entry.title)+'</strong><span>'+((entry.video||entry.youtubeId)?'<span aria-label="Clip disponible" title="Clip disponible">▣ </span>':'')+time(entry.duration)+'</span></button></li>').join('')+
         '</ol><section class="music-central"><div class="music-song-heading"><h3>'+esc(song.title)+'</h3>'+((song.video||song.youtubeId)?'<div class="music-mode"><button type="button" data-m="audio">Audio</button><button type="button" data-m="clip">Clip vidéo</button></div>':'')+'</div><div class="music-stage"></div></section><section class="music-lyrics"><h3>Paroles</h3><div tabindex="0">'+esc(song.lyrics||'Aucune parole renseignée.')+'</div></section></div>':'<p>Aucun titre dans cet album.</p>'):'')+
       '<div class="music-edit" hidden></div><div class="music-export" hidden></div>';
     const tiles=query('.music-albums');tiles.scrollLeft=left;

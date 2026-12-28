@@ -17,6 +17,9 @@ try{
     const context=await browser.newContext(mobile?{isMobile:true,hasTouch:true,viewport:{width:390,height:844},deviceScaleFactor:1}:{viewport:{width:1440,height:950}});
     await context.route('**/*',route=>route.request().url().startsWith(site)?route.continue():route.abort());
     // The real sandbox bridge runs against a fake API, so no YouTube content is downloaded.
+    await context.route('https://www.youtube-nocookie.com/embed/**',route=>route.fulfill({
+      contentType:'text/html',body:'<!doctype html><title>Clip de test</title>'
+    }));
     await context.route('https://www.youtube.com/iframe_api',route=>route.fulfill({
       contentType:'text/javascript',body:`
         window.YT={Player:function(id,{events}){
@@ -29,6 +32,7 @@ try{
           this.playVideo=()=>{state=1;events.onStateChange();};
           this.pauseVideo=()=>{state=2;events.onStateChange();};
           document.addEventListener('simulate-block',()=>{state=-1;events.onAutoplayBlocked();});
+          document.addEventListener('simulate-private',()=>{state=-1;events.onError({data:100});});
           setTimeout(()=>events.onReady(),0);
         }};
         window.onYouTubeIframeAPIReady();
@@ -261,7 +265,11 @@ try{
   assert.equal(await p.locator('audio[src]').count(),0);
   const frame=await (await clipFrame.elementHandle()).contentFrame();
   await frame.evaluate(()=>document.dispatchEvent(new Event('simulate-block')));
-  await p.getByText('Touche Lecture dans la vidéo ou passe en Audio.',{exact:true}).waitFor();
+  await p.locator('.music-clip-status').getByText('Touche Lecture dans la vidéo ou passe en Audio.',{exact:true}).waitFor();
+  assert.equal(await frame.locator('iframe').getAttribute('referrerpolicy'),'strict-origin-when-cross-origin');
+  assert.equal(new URL(await frame.locator('iframe').getAttribute('src')).searchParams.get('origin'),site);
+  await frame.evaluate(()=>document.dispatchEvent(new Event('simulate-private')));
+  await p.locator('.music-clip-status').getByText(/YouTube indique que ce clip est privé ou introuvable/).waitFor();
   await p.locator('.music-mode [data-m=audio]').click();
   await clipFrame.waitFor({state:'detached'});
   await p.waitForFunction(()=>document.querySelector('audio')?.currentTime>0);

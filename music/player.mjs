@@ -1,5 +1,5 @@
 import {artistName,nextTrack} from './model.mjs?v=3';
-import {youtubePlayer} from './youtube.mjs?v=1';
+import {youtubePlayer} from './youtube.mjs?v=2';
 
 export const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 export const time=value=>Number.isFinite(value)&&value>=0?Math.floor(value/60)+':'+String(Math.floor(value%60)).padStart(2,'0'):'—';
@@ -76,7 +76,7 @@ export function player(service,onChange,onError,beforePlay){
     if(!track)return;
     if(pending&&togglePause){wantsPlay=!wantsPlay;return;}
     if(!media.paused&&togglePause){wantsPlay=false;media.pause();return;}
-    if(!loaded(media)){renewed=false;await load(carry,true);return;}
+    if(!loaded(media)||(media===youtube&&youtube.canRetry)){renewed=false;await load(carry,true);return;}
     if(media.ended)media.currentTime=0;
     beforePlay();wantsPlay=true;
     try{await media.play();}catch{onError('Lecture inaccessible. Réessaie depuis le lecteur.');}

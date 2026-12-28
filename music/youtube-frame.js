@@ -8,17 +8,25 @@
     report('state',{state:player.getPlayerState(),position:player.getCurrentTime(),duration:player.getDuration()});
   }
   window.onYouTubeIframeAPIReady=()=>{
-    player=new YT.Player('video',{
-      host:'https://www.youtube-nocookie.com',
-      videoId:id,
-      playerVars:{playsinline:1,rel:0,origin:location.origin},
+    const frame=document.createElement('iframe');
+    frame.id='video';
+    frame.title='Clip YouTube';
+    frame.referrerPolicy='strict-origin-when-cross-origin';
+    frame.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';
+    frame.allowFullscreen=true;
+    const url=new URL('https://www.youtube-nocookie.com/embed/'+id);
+    url.search=new URLSearchParams({enablejsapi:'1',playsinline:'1',rel:'0',
+      origin:parentOrigin,widget_referrer:parentOrigin});
+    frame.src=url.href;
+    document.getElementById('video').replaceWith(frame);
+    player=new YT.Player(frame,{
       events:{
         onReady(){report('ready');sendState();},
         onStateChange(){
           sendState();clearInterval(timer);
           if(player.getPlayerState()===1)timer=setInterval(sendState,500);
         },
-        onError(){clearInterval(timer);report('error');},
+        onError(event){clearInterval(timer);report('error',event.data);},
         onAutoplayBlocked(){report('blocked');}
       }
     });
