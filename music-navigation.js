@@ -40,33 +40,38 @@
     nav.classList.toggle('music-nav-aligned',baseline!==null);
     nav.classList.toggle('music-nav-stacked',!before);
   }
+  const nav=document.createElement('nav'),button=document.createElement('button');
+  nav.id='musicNav';
+  nav.setAttribute('aria-label','Musique');
+  button.id='musicNavigation';
+  button.type='button';
+  button.setAttribute('aria-label','Musique');
+  button.innerHTML='<span class="music-nav-icon" aria-hidden="true">♫</span><span class="music-nav-label">Musique</span>';
+  button.addEventListener('click',()=>{page='Musique';render();});
   function installButton(){
     const music=page==='Musique';
-    const profiles=document.querySelector('#familyProfiles');
-    if(profiles){
-      let nav=profiles.querySelector('#musicNav');
-      if(!nav){
-        nav=document.createElement('nav');
-        nav.id='musicNav';
-        nav.setAttribute('aria-label','Musique');
-        const button=document.createElement('button');
-        button.id='musicNavigation';
-        button.type='button';
-        button.innerHTML='<span aria-hidden="true">♫</span><span class="music-nav-label"> Musique</span>';
-        button.setAttribute('aria-label','Musique');
-        button.addEventListener('click',()=>{page='Musique';render();});
-        nav.append(button);
-      }
-      const avatar=profiles.querySelector('[data-user-profile="GG"]')||profiles.firstElementChild;
-      if(avatar!==nav&&(nav.parentNode!==profiles||nav.nextElementSibling!==avatar))profiles.insertBefore(nav,avatar);
-      const button=nav.firstElementChild;
-      button.classList.toggle('active',music);
-      if(music)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
-      if(observedProfiles!==profiles){
-        profileSize.disconnect();profileSize.observe(profiles);observedProfiles=profiles;
-      }
-      positionButton();
+    button.classList.toggle('active',music);
+    if(music)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+    if(!desktop.matches){
+      button.dataset.page='Musique';
+      const tabs=document.querySelector('#globalNav'),budget=tabs?.querySelector('[data-page="Budget"]');
+      if(!tabs)return;
+      if(budget&&budget.nextElementSibling!==button)budget.after(button);
+      else if(button.parentNode!==tabs)tabs.append(button);
+      nav.remove();
+      profileSize.disconnect();observedProfiles=null;
+      return;
     }
+    delete button.dataset.page;
+    const profiles=document.querySelector('#familyProfiles');
+    if(!profiles)return;
+    const avatar=profiles.querySelector('[data-user-profile="GG"]')||[...profiles.children].find(el=>el!==nav);
+    if(nav.parentNode!==profiles||nav.nextElementSibling!==(avatar||null))profiles.insertBefore(nav,avatar||null);
+    if(button.parentNode!==nav)nav.append(button);
+    if(observedProfiles!==profiles){
+      profileSize.disconnect();profileSize.observe(profiles);observedProfiles=profiles;
+    }
+    positionButton();
   }
   render=function(...args){
     controller?.beforeRender();
@@ -79,6 +84,7 @@
     if(event==='SIGNED_OUT')controller?.signOut();
     if(event==='SIGNED_IN')controller?.signIn();
   });
+  desktop.addEventListener('change',installButton);
   window.addEventListener('resize',positionButton);
   installButton();
 })();

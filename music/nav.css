@@ -2,4 +2,6 @@
 #musicNav{position:fixed;z-index:14;display:flex;width:max-content;transform:translate(-100%,-50%)}
 #musicNav.music-nav-aligned{transform:translate(-100%,-100%)}
 #musicNav.music-nav-stacked{transform:none}
-#musicNav.music-nav-compact .music-nav-label{display:none}
+#musicNav .music-nav-icon{margin-inline-end:4px}
+#musicNav.music-nav-compact .music-nav-icon{margin-inline-end:0}
+#musicNav.music-nav-compact .music-nav-label,#globalNav>#musicNavigation .music-nav-icon{display:none}

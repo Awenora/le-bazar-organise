@@ -27,18 +27,25 @@ try{
     return {context,page,errors};
   };
   const {context,page:p,errors}=await open('preview-owner');
-  async function checkTabAppearance(page){
+  async function checkTabAppearance(page,mobile=false){
     await page.mouse.move(0,0); // Compare equal pointer states.
-    assert.equal(await page.locator('#musicNav + [data-user-profile="GG"]').count(),1);
+    const placement=mobile?'#globalNav > #budgetNavButton + #musicNavigation':'#musicNav + [data-user-profile="GG"]';
+    assert.equal(await page.locator(placement).count(),1);
+    if(mobile){
+      assert.equal(await page.locator('#musicNavigation').innerText(),'Musique');
+      const [music,budget]=await Promise.all([page.locator('#musicNavigation').boundingBox(),page.locator('#budgetNavButton').boundingBox()]);
+      assert.ok(music&&budget&&music.x>=budget.x+budget.width&&Math.abs(music.y-budget.y)<=5.5,JSON.stringify({music,budget}));
+    }
     const appearance=await page.evaluate(()=>{
       const music=document.querySelector('#musicNavigation'),other=document.querySelector('#globalNav button');
-      const nav=music.parentElement,avatar=nav.nextElementSibling;
-      const profiles=nav.parentElement;
+      const detachable=music.closest('#musicNav')||music;
+      const parent=detachable.parentElement,next=detachable.nextElementSibling;
+      const profiles=document.querySelector('#familyProfiles');
       const avatarBounds=()=>[...profiles.querySelectorAll('[data-user-profile]')].map(button=>button.getBoundingClientRect().toJSON());
       const withMusic=avatarBounds();
-      nav.remove();
+      detachable.remove();
       const withoutMusic=avatarBounds();
-      profiles.insertBefore(nav,avatar);
+      parent.insertBefore(detachable,next);
       const bounds=music.getBoundingClientRect();
       const accessible=withMusic.every(rect=>Math.min(rect.right,bounds.right)<=Math.max(rect.left,bounds.left)||Math.min(rect.bottom,bounds.bottom)<=Math.max(rect.top,bounds.top));
       function style(el){
@@ -240,7 +247,7 @@ try{
   await mobile.page.getByRole('button',{name:'Abandonner le brouillon',exact:true}).click();
   await mobile.page.getByRole('button',{name:'Confirmer l’abandon',exact:true}).click();
   await mobile.page.getByRole('button',{name:title,exact:false}).waitFor();
-  await checkTabAppearance(mobile.page);
+  await checkTabAppearance(mobile.page,true);
   await checkMusicFonts(mobile.page);
   await mobile.page.locator('.music-tracks button').first().click();
   await mobile.page.getByRole('button',{name:'Arrêter et masquer le lecteur'}).click();
