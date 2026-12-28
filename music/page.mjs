@@ -340,10 +340,14 @@ export function createMusic(service){
     }));
     items.filter(Boolean).sort((a,b)=>(a.order??Infinity)-(b.order??Infinity)).forEach(item=>editor.album.tracks.push(item));
   }
+  function editorTrackLabel(track,index){
+    return (index+1)+' · '+(editor.files[track.audio]?.name||track.title||'Titre sans nom');
+  }
   function drawEditor(){
     const area=query('.music-edit');if(!area)return;
     area.hidden=!editor;
     if(!editor){area.innerHTML='';return;}
+    const scroll=area.querySelector('.music-editor-body')?.scrollTop||0;
     const {album,files}=editor;
     if(album.revision===0){
       const albums=query('.music-albums');
@@ -366,10 +370,12 @@ export function createMusic(service){
       (entry.video?'<span>'+fileName(entry.video)+'</span><button type="button" data-m="remove-video">Retirer le clip</button>':'')+'</div>'+
       '<label>Lien du clip YouTube<input data-field="youtubeUrl" type="url" inputmode="url" value="'+esc(entry.youtubeUrl??youtubeLink(entry.youtubeId))+'" placeholder="https://youtu.be/…" maxlength="500"></label>'+
       '<label>Paroles<textarea data-field="lyrics" rows="3">'+esc(entry.lyrics)+'</textarea></label><label>Importer les paroles (texte UTF-8)<input type="file" data-file="lyrics" accept=".txt,text/plain"></label></fieldset>';
-    area.innerHTML='<form class="music-form"><h3>'+(album.revision?'Modifier la création':'Ajouter une création')+'</h3>'+
+    const trackPicker=album.tracks.length?'<div class="music-editor-trackbar"><label>Fichiers MP3 ('+album.tracks.length+')<select data-track-jump aria-label="Aller à un fichier MP3"><option value="">Choisir un titre…</option>'+
+      album.tracks.map((track,index)=>'<option value="'+esc(track.id)+'">'+esc(editorTrackLabel(track,index))+'</option>').join('')+'</select></label></div>':'';
+    area.innerHTML='<form class="music-form"><div class="music-editor-toolbar"><h3>'+(album.revision?'Modifier la création':'Ajouter une création')+'</h3>'+
       '<div class="music-fields music-editor-actions"><button type="button" data-m="discard">Abandonner le brouillon</button>'+
       (album.revision?'<button type="button" data-m="archive">Supprimer la création</button>':'')+
-      '<button class="primary" type="submit">Enregistrer</button></div><p role="status" class="music-upload"></p><div class="music-fields">'+
+      '<button class="primary" type="submit">Enregistrer</button></div>'+trackPicker+'<p role="status" class="music-upload"></p></div><div class="music-editor-body"><div class="music-fields">'+
       '<label>Titre<input data-field="title" value="'+esc(album.title)+'" maxlength="160" required></label>'+
       '<label>Date de sortie<input type="date" data-field="release" value="'+esc(album.release)+'"></label>'+
       '<label>Type de sortie<select data-field="format"><option value="album" '+(releaseFormat(album)==='album'?'selected':'')+'>Album</option><option value="single" '+(releaseFormat(album)==='single'?'selected':'')+'>Single</option></select></label>'+
@@ -379,15 +385,16 @@ export function createMusic(service){
       '<label>Pochette<input type="file" data-file="cover" accept=".jpg,.jpeg,.png,.webp"></label>'+
       (files[album.cover]?'<img class="music-editor-cover" src="'+esc(localPreview(album.cover))+'" alt="Aperçu de la pochette">':'')+'</div>'+
       (album.private&&!library.sharedHousehold?'<fieldset><legend>Comptes autorisés</legend>'+library.members.filter(member=>member.id!==library.user).map(member=>'<label class="music-account"><input type="checkbox" data-member="'+esc(member.id)+'" '+(album.access.includes(member.id)?'checked':'')+'> '+esc(member.label)+'</label>').join('')+'</fieldset>':'')+
-      '<label>Importer des MP3<input type="file" data-file="tracks" multiple accept=".mp3,audio/mpeg"></label>'+
-      album.tracks.map(trackEdit).join('')+'</form>';
+      '<label class="music-import-mp3">Importer des MP3<input type="file" data-file="tracks" multiple accept=".mp3,audio/mpeg"></label>'+
+      album.tracks.map(trackEdit).join('')+'</div></form>';
     query('.music-form').inert=busy;
+    query('.music-editor-body').scrollTop=scroll;
   }
   async function startEditor(album){
     if(editor){query('.music-edit')?.scrollIntoView();return;}
     editor={album:album?{...structuredClone(album),mutation:crypto.randomUUID()}:{id:crypto.randomUUID(),mutation:crypto.randomUUID(),revision:0,title:'',release:'',format:'album',artist:artists().get(selectedArtist)||'PhilD',private:true,access:[],tracks:[],cover:null,archived:false},files:{}};
     drawEditor();
-    query(album?'.music-edit':'.music-heading')?.scrollIntoView({block:album?'start':'nearest'});
+    element.closest('#main').scrollTop=0;
     await persist();
   }
   async function discard(){
@@ -471,12 +478,25 @@ export function createMusic(service){
     const row=editor.album.tracks.find(item=>item.id===input.closest('[data-track-edit]')?.dataset.trackEdit)||editor.album;
     const field=input.dataset.field,member=input.dataset.member;
     if(field)row[field]=field==='private'?input.value==='yes':input.value;
+    if(field==='title'&&row!==editor.album){
+      const option=query('[data-track-jump] option[value="'+CSS.escape(row.id)+'"]');
+      if(option)option.textContent=editorTrackLabel(row,editor.album.tracks.indexOf(row));
+    }
     if(member)editor.album.access=input.checked?[...new Set([...editor.album.access,member])]:editor.album.access.filter(id=>id!==member);
     if(field||member)later();
     if(field==='private')drawEditor();
   });
   element.addEventListener('change',async event=>{
     const input=event.target,kind=input.dataset.file;
+    if(editor&&input.hasAttribute('data-track-jump')&&input.value){
+      const row=query('[data-track-edit="'+CSS.escape(input.value)+'"]');
+      input.value='';
+      if(row){
+        row.scrollIntoView({block:'start'});
+        row.querySelector('[data-field=title]')?.focus({preventScroll:true});
+      }
+      return;
+    }
     if(editor&&input.hasAttribute('data-artist-choice')){
       const choice=input.selectedOptions[0];
       editor.newArtist=!choice.value;

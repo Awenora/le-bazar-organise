@@ -260,6 +260,12 @@ try{
         background:getComputedStyle(el).backgroundColor};
     });
     assert.ok(layout.right<2&&layout.visible);
+    const importBox=await page.locator('[data-file=tracks]').evaluate(el=>({
+      height:el.getBoundingClientRect().height,
+      width:el.getBoundingClientRect().width,
+      available:el.closest('.music-editor-body').clientWidth
+    }));
+    assert.ok(importBox.height>=54&&importBox.width>=importBox.available-15);
     assert.ok(await button.evaluate(el=>el.closest('.music-edit').nextElementSibling.matches('.music-albums')));
     assert.ok(await button.evaluate(el=>{
       const save=el.getBoundingClientRect();
@@ -277,6 +283,24 @@ try{
   await p.locator('.music-form').getByLabel('Nom du nouvel artiste').fill('Audrey');
   await p.locator('[data-file=tracks]').setInputFiles(files);
   await p.locator('[data-track-edit]').nth(1).waitFor();
+  async function checkTrackPicker(page,filenames){
+    const select=page.getByRole('combobox',{name:'Aller à un fichier MP3'});
+    const form=page.locator('.music-form');
+    await form.locator('[data-track-edit]').nth(1).waitFor();
+    assert.equal(await select.locator('option').count(),filenames.length+1);
+    const labels=await select.locator('option').allTextContents();
+    for(const file of filenames)assert.ok(labels.some(label=>label.endsWith(path.basename(file))));
+    const toolbar=form.locator('.music-editor-toolbar');
+    const before=await toolbar.boundingBox();
+    await form.locator('[data-track-edit]').last().getByLabel('Paroles',{exact:true}).scrollIntoViewIfNeeded();
+    assert.deepEqual(await toolbar.boundingBox(),before);
+    const last=await form.locator('.music-editor-body').evaluate(el=>el.scrollTop);
+    assert.ok(last>0);
+    await select.selectOption({index:1});
+    await page.waitForFunction(()=>document.activeElement===document.querySelector('[data-track-edit] [data-field=title]'));
+    assert.ok(await form.locator('.music-editor-body').evaluate((el,last)=>el.scrollTop<last,last));
+  }
+  await checkTrackPicker(p,files);
   await p.locator('[data-field=lyrics]').nth(0).fill('Paroles de la piste A\nDeuxième ligne\n\nCouplet suivant');
   await p.locator('[data-field=lyrics]').nth(1).fill('Paroles de la piste B');
   await p.getByLabel('Lien du clip YouTube').nth(1).fill('https://youtu.be/fakeclip123?si=partage');
@@ -397,6 +421,8 @@ try{
   const mobile=await open('preview-owner',true);
   await mobile.page.getByRole('button',{name:/Ajouter une création/}).click();
   await checkSavePlacement(mobile.page);
+  await mobile.page.locator('[data-file=tracks]').setInputFiles(files);
+  await checkTrackPicker(mobile.page,files);
   await mobile.page.getByRole('button',{name:'Abandonner le brouillon',exact:true}).click();
   await mobile.page.getByRole('button',{name:'Confirmer l’abandon',exact:true}).click();
   await mobile.page.locator('.music-album').filter({hasText:title}).waitFor();
