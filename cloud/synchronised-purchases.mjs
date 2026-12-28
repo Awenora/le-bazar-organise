@@ -25,7 +25,7 @@ export function mergeRemote(base,local,remote){
  const before=inflate(base),ours=inflate(local),shared=inflate(remote);
  const paid=paidOrders(shared),localPaid=paidOrders(ours);
  const pending=new Map(),carried=new Map(),restored=new Map(local);
- const mergeBase=new Map(base);
+ const mergeBase=new Map(base),positionOnly=new Set();
  const duplicate=delta.find(c=>{
   const [field,week,identity]=JSON.parse(c.key);
   const key=manualKey(identity);
@@ -51,10 +51,12 @@ export function mergeRemote(base,local,remote){
    const move=order&&pending.get(order.key);
    const other=remote.get(change.key)?.value;
    const carry=carried.get(order?.key);
-   if(carry&&change.deleted&&order.shoppingWeek===carry.from&&equal(order,other)){
+   if(carry&&change.deleted&&order.shoppingWeek===carry.from&&equal(order,other)&&
+      base.get(change.key).index!==remote.get(change.key).index){
     // Removing an old week entry during carry-over can race with a position-only
     // change caused by adding or removing unrelated purchases on another device.
     mergeBase.set(change.key,remote.get(change.key));
+    positionOnly.add(change.key);
    }
    ignore=Boolean(move&&[move.from,move.to].includes(order.shoppingWeek))||
     Boolean(isOrder(order)&&other&&equal(local.get(change.key)?.value,other));
@@ -71,5 +73,5 @@ export function mergeRemote(base,local,remote){
   }
   if(ignore){if(base.has(change.key))restored.set(change.key,base.get(change.key));else restored.delete(change.key);}
  }
- return {...merge(mergeBase,restored,remote),recovered:delta.some(c=>!equal(restored.get(c.key),local.get(c.key)))};
+ return {...merge(mergeBase,restored,remote),positionOnly,recovered:delta.some(c=>!equal(restored.get(c.key),local.get(c.key)))};
 }

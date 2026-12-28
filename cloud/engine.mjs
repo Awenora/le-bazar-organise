@@ -1,5 +1,5 @@
 import {flatten,inflate,merge,changes,equal,LOCAL_KEYS} from './records.mjs?v=synchronisation-comparaison-1';
-import {mergeRemote} from "./synchronised-purchases.mjs?v=report-position";
+import {mergeRemote} from "./synchronised-purchases.mjs?v=report-reprise";
 const clone=v=>structuredClone(v), key=p=>JSON.stringify(p);
 const cells=rows=>new Map(rows.filter(r=>!r.deleted).map(r=>[key(r.path),clone(r.payload)]));
 const array=map=>[...map];
@@ -183,21 +183,37 @@ export class CloudEngine {
     if(equal(next.local.coursesLayout||{},action.layoutAfter))next.local.coursesLayout=clone(action.layoutBefore);
     next.want=array(current);next.actions.pop();this.persist(next);this.notify();return true;
   }
+  recoverLocalCarryOver(state,incoming){
+    if(!state.conflictBase||!state.conflicts.length)return null;
+    const base=map(state.conflictBase),want=map(state.want),recordedPeer=new Map(base);
+    if(changes(base,want).some(finalizesPurchase))return null;
+    for(const conflict of state.conflicts){
+      const {key,remote}=conflict;
+      if(conflict.reason||!remote||!equal(conflict.base,base.get(key))||!equal(conflict.local,want.get(key)))return null;
+      recordedPeer.set(key,remote);
+    }
+    const proof=mergeRemote(base,want,recordedPeer);
+    if(proof.conflicts.length||!state.conflicts.every(c=>proof.positionOnly?.has(c.key)))return null;
+    const current=mergeRemote(base,want,incoming);
+    return current.conflicts.length?null:current;
+  }
   receive(rows){
     if(this.state.attempt)return; // Resolve a possibly committed request first.
     if(equal(this.state.rows,rows)&&!this.state.conflicts.length)return;
     const next=clone(this.state),base=cells(next.rows),incoming=cells(rows);
-    const result=mergeRemote(base,map(next.want),incoming);
-    // Preserve existing or locally detected conflicts until both versions have
-    // been compared. A new conflict from a remote rebase can clear on convergence.
-    if(next.conflicts.length&&next.conflictOrigin!=='remote'){
+    const heldLocal=next.conflicts.length&&next.conflictOrigin!=='remote';
+    const recoveredLocal=heldLocal&&this.recoverLocalCarryOver(next,incoming);
+    const result=recoveredLocal||mergeRemote(base,map(next.want),incoming);
+    // Keep locally detected conflicts unless every recorded divergence is a
+    // proven carry-over with a position-only change and the current merge is safe.
+    if(heldLocal&&!recoveredLocal){
       if(equal(next.incoming,rows))return;
       next.incoming=clone(rows);
     }else if(result.conflicts.length){
       if(equal(next.incoming,rows)&&equal(next.conflicts,result.conflicts))return;
       next.conflicts=result.conflicts;next.conflictOrigin='remote';next.incoming=clone(rows);next.conflictBase=array(base);
     }else{
-      if(result.recovered)next.drafts.push({time:new Date().toISOString(),data:this.view(),reason:"reconciled-purchases"});
+      if(result.recovered||recoveredLocal)next.drafts.push({time:new Date().toISOString(),data:this.view(),reason:"reconciled-purchases"});
       next.rows=clone(rows);next.want=array(result.cells);next.incoming=null;next.conflicts=[];
       delete next.conflictBase;delete next.conflictOrigin;
     }

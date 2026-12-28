@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {CloudEngine} from '../cloud/engine.mjs';
 import {flatten,inflate} from '../cloud/records.mjs';
 import {mergeRemote} from '../cloud/synchronised-purchases.mjs';
@@ -105,4 +107,58 @@ test('le report conserve les achats et leurs coches quand la liste partagée a �
  const realConflict=mergeRemote(flatten(base),flatten(local),flatten(remote));
  assert.ok(realConflict.conflicts.length);
  assert.deepEqual(inflate(realConflict.cells),remote);
+});
+
+test('un ancien faux conflit enregistré localement est réévalué après rechargement',()=>{
+ const first=order('one-off-removed'),remaining=order('one-off-carried');
+ const base={manualShopping:[first,remaining],inventory:{items:[{id:'stock',quantity:1}]}};
+ const shared={manualShopping:[remaining],inventory:{items:[{id:'stock',quantity:4}]}};
+ const carried={...remaining,shoppingWeek:moved};
+ const local={...base,manualShopping:[first,carried]};
+ let saved;
+ const cache={getItem:()=>saved??null,setItem:(key,raw)=>{saved=raw;}};
+ const engine=new CloudEngine({storage:cache,storageKey:'phone',remote:{}});
+ engine.initialize(rows(base,1));
+ engine.edit(base,shared);
+ engine.edit(base,local);
+ assert.equal(engine.state.conflictOrigin,'local');
+ assert.ok(engine.state.conflicts.length);
+ const genuine={...shared,manualShopping:[{...remaining,text:'Vraie modification'}]};
+ const restarted=new CloudEngine({storage:cache,storageKey:'phone',remote:{}});
+ restarted.receive(rows(genuine,2));
+ assert.ok(restarted.state.conflicts.length);
+ restarted.receive(rows(shared,3));
+ assert.deepEqual(restarted.state.conflicts,[]);
+ assert.deepEqual(restarted.view().manualShopping,[carried]);
+ assert.equal(restarted.view().inventory.items[0].quantity,4);
+ assert.ok(restarted.state.drafts.some(draft=>draft.reason==='reconciled-purchases'));
+});
+
+test('la fenêtre de conflit se ferme automatiquement après la reprise de la synchronisation',()=>{
+ const dialog={open:false,close(){this.open=false;}};
+ const buttons=new Map();
+ const elements=new Map([['#dialog',dialog],['#import',{}]]);
+ const cloud={engine:{state:{conflicts:[{key:'["manualShopping"]'}]},checkoutConflict:()=>false,view:()=>({})}};
+ const noop=()=>{};
+ const stub={window:{BazarCloud:cloud},navigator:{onLine:true},page:'Budget',phoneAppearanceLocked:false,data:{},document:{
+   querySelector:selector=>elements.get(selector),addEventListener:noop
+ },performance:{now:()=>0},save:noop,
+ $:selector=>elements.get(selector)||buttons.get(selector),
+ modal:()=>{
+   dialog.open=true;
+   for(const name of ['cloudCompare','cloudKeep','cloudRemote','cloudLater']){
+     buttons.set('#'+name,{isConnected:true,closest:()=>dialog});
+   }
+ }};
+ for(const name of ['render','shopping','planning','catalogPage','notebooks','stockRoomRender','reserves','budgetRender'])stub[name]=noop;
+ runInNewContext(readFileSync(new URL('../cloud/integration.js',import.meta.url),'utf8'),stub);
+
+ assert.equal(dialog.open,false);
+ cloud.remoteReady=true;
+ cloud.tryApply();
+ assert.equal(dialog.open,true);
+ cloud.engine.state={conflicts:[]};
+ cloud.maintenanceReady=true;
+ cloud.tryApply();
+ assert.equal(dialog.open,false);
 });

@@ -85,22 +85,29 @@
   stockRoomRender=preservePosition(stockRoomRender);
   reserves=preservePosition(reserves);
   budgetRender=preservePosition(budgetRender);
-  let appliedState;
+  let appliedState,conflictDialog;
   cloud.tryApply=()=>{
+    const conflicts=cloud.engine.state.conflicts;
+    if(!conflicts.length&&conflictDialog?.isConnected){
+      const dialog=conflictDialog.closest('dialog');
+      conflictDialog=null;
+      if(dialog?.open)dialog.close();
+    }
     if(cloud.hasCourseSelection?.()||cloud.hasUnsavedLocal?.())return;
     if(busy())return;
     if(cloud.authRequired&&navigator.onLine&&!cloud.reconnecting){
       cloud.reconnecting=true;cloud.reconnect().then(()=>{cloud.authRequired=false;cloud.sync();}).finally(()=>cloud.reconnecting=false);return;
     }
-    if(cloud.engine.state.conflicts.length){
-      if(cloud.conflictMuted)return;
+    if(conflicts.length){
+      if(cloud.conflictMuted||navigator.onLine&&!cloud.remoteReady&&!cloud.lastError)return;
       modal('<h2>Modifications simultanées</h2><p>Deux versions ont été conservées. Aucun écrasement automatique.</p><button id="cloudCompare">Sauvegarder et comparer les deux versions</button><button id="cloudKeep">Conserver mes modifications</button><button id="cloudRemote">Exporter ma version puis reprendre la version partagée</button><button id="cloudLater">Plus tard</button>');
       const structural=cloud.engine.state.conflicts.some(c=>c.reason==='structure-changed');
       const checkoutConflict=cloud.engine.checkoutConflict();
       $('#cloudKeep').disabled=structural||checkoutConflict;$('#cloudKeep').title=checkoutConflict?'Un achat ou son stock a changé sur un autre appareil. Reprendre les données partagées.':structural?'Un élément a été supprimé ou réorganisé ailleurs : conserver une copie avant de reprendre.':'';
       $('#cloudKeep').onclick=()=>{cloud.engine.resolve('local');$('#dialog').close();cloud.sync();};
       $('#cloudRemote').disabled=cloud.engine.state.conflicts.some(c=>c.reason==='duplicate-purchase');$('#cloudRemote').onclick=()=>{exportLocal();cloud.engine.resolve('remote');$('#dialog').close();cloud.sync();};
-      $('#cloudCompare').onclick=exportComparison;
+      conflictDialog=$('#cloudCompare');
+      conflictDialog.onclick=exportComparison;
       $('#cloudLater').onclick=()=>{cloud.conflictMuted=true;$('#dialog').close();};return;
     }
     const state=cloud.engine.state;
