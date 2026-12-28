@@ -147,7 +147,7 @@ test('un ancien faux conflit enregistré localement est réévalué après recha
 test('la fenêtre de conflit se ferme automatiquement après la reprise de la synchronisation',()=>{
  const dialog={open:false,close(){this.open=false;}};
  const buttons=new Map();
- const elements=new Map([['#dialog',dialog],['#import',{}]]);
+ const elements=new Map([['#dialog',dialog],['#import',{}],['#settings',{}]]);
  const cloud={engine:{state:{conflicts:[{key:'["manualShopping"]'}]},checkoutConflict:()=>false,view:()=>({})}};
  const noop=()=>{};
  const stub={window:{BazarCloud:cloud},navigator:{onLine:true},page:'Budget',phoneAppearanceLocked:false,data:{},document:{

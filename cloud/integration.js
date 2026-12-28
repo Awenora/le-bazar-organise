@@ -187,5 +187,79 @@
       if(!recipeMenuOpen()){menuRefreshDeferred=false;cloud.tryApply();}
     },0);
   });
+  function summarizeDomains(paths){
+    const summary=Object.create(null);
+    for(const path of paths){
+      const domain=JSON.parse(path)[0];
+      summary[domain]=(summary[domain]||0)+1;
+    }
+    return summary;
+  }
+  function cleanDiagnosticError(error){
+    return typeof error==='string'?error
+      .replace(/https?:\/\/[^\s]+/gi,'[adresse masquée]')
+      .replace(/[A-Za-z0-9_=-]{24,}(?:\.[A-Za-z0-9_=-]{12,})*/g,'[identifiant masqué]')
+      .slice(0,250):null;
+  }
+  async function exportSyncReport(){
+    const engine=cloud.engine,first=new Date(week);
+    const dates=Array.from({length:7},(_,index)=>datekey(add(first,index)));
+    const pending=engine.pending();
+    const planned=engine.independentPlanning(pending);
+    const view=engine.view();
+    const displayed=Object.fromEntries(dates.map(date=>[date,{...data.plans?.[date]}]));
+    const cells=rows=>new Map(rows.filter(row=>!row.deleted&&row.path[0]==='plans')
+      .map(row=>[JSON.stringify(row.path),row.payload?.value]));
+    const localRows=cells(engine.state.rows);
+    const cachedRevision=engine.state.rows.reduce((max,row)=>Math.max(max,Number(row.revision)||0),0);
+    const summary={
+      type:'bazar-diagnostic-synchronisation',date:new Date().toISOString(),
+      appareil:phoneAppearanceLocked?'mobile':'ordinateur',
+      etat:cloud.syncDiagnostics(),
+      erreur:cleanDiagnosticError(cloud.lastError),
+      revisionLocaleConfirmee:cachedRevision,
+      enAttente:summarizeDomains(pending.map(change=>change.key)),
+      planningEnvoyableSeul:planned.length,
+      conflits:summarizeDomains(engine.state.conflicts.map(conflict=>conflict.key)),
+      transactionEnCours:!!engine.state.attempt
+    };
+    let remoteRows,timeout;
+    try{
+      remoteRows=await Promise.race([
+        cloud.readSyncDiagnostics(),
+        new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Le serveur n’a pas répondu en 12 secondes.')),12000);})
+      ]);
+      if(Array.isArray(remoteRows)){
+        summary.revisionDistante=remoteRows.reduce((max,row)=>Math.max(max,Number(row.revision)||0),0);
+      }
+    }catch(error){summary.erreurLectureDistante=cleanDiagnosticError(error.message);}
+    finally{clearTimeout(timeout);}
+    const shared=Array.isArray(remoteRows)?cells(remoteRows):null;
+    summary.planning=Object.fromEntries(dates.map(date=>[date,Object.fromEntries(['midi','soir'].map(slot=>{
+      const path=JSON.stringify(['plans',date,slot]),visible=displayed[date][slot]?.recipeId;
+      const wanted=view.plans?.[date]?.[slot]?.recipeId,server=shared?.get(path)?.recipeId;
+      return [slot,{affiche:!!visible,enregistreLocalement:!!wanted,baseLocaleConfirmee:!!localRows.get(path)?.recipeId,
+        presentSurServeur:shared?!!server:null,memeRepasQueLeServeur:shared?(visible||null)===(server||null):null}];
+    }))]));
+    const blob=new Blob([JSON.stringify(summary,null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download='bazar-diagnostic-synchronisation.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  const openSettings=$('#settings').onclick;
+  $('#settings').onclick=function(...args){
+    openSettings?.apply(this,args);
+    const dialog=$('#dialog');
+    if(!dialog.open)return;
+    const target=dialog.querySelector('.settings-section:last-child')||dialog;
+    const button=document.createElement('button');
+    button.type='button';button.textContent='Exporter le diagnostic de synchronisation';
+    button.onclick=async()=>{
+      button.disabled=true;
+      try{await exportSyncReport();}
+      catch{toast('Le diagnostic n’a pas pu être exporté.');}
+      finally{button.disabled=false;}
+    };
+    target.appendChild(button);
+  };
   cloud.tryApply();
 })();

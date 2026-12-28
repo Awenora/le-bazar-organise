@@ -410,7 +410,17 @@ try{
     queueCourseJournal();
     return true;
   }
+  let syncPhase='démarrage';
   const bridge=window.BazarCloud={engine,client,backend,household:household.id,patch,
+    readSyncDiagnostics:()=> (window.__BAZAR_CLOUD_TEST__?.backend||createBackend(client,household.id)).read(),
+    syncDiagnostics:()=>({
+      phase:syncPhase,online:navigator.onLine,status:bridge.status,remoteReady:bridge.remoteReady,
+      authenticationRequired:!!bridge.authRequired,inProgress:!!bridge.syncing,
+      localWriteFailed,temporaryStoragePending:!!cacheOverflow?.isPending(storageKey),
+      retryAt:storageRetryAt>Date.now()?new Date(storageRetryAt).toISOString():null,
+      legacyDivergence:!!engine.state.startupDivergence,
+      conflictsMuted:!!bridge.conflictMuted,confirmedRows:engine.state.rows.length
+    }),
     initialData:uiSnapshot,booting:mobile,maintenanceReady:false,remoteReady:false,view:()=>engine.view(),uiSnapshot:()=>structuredClone(uiSnapshot),
     applied:value=>{uiSnapshot=structuredClone(value);},
     hasCourseSelection:()=>Object.keys(courseJournal).length>0,
@@ -465,7 +475,7 @@ try{
     importRecipeByLink:async url=>(await recipeImport()).importRecipeByLink(client,url),
     async sync({retryStorage=false}={}){
       if(bridge.hasUnsavedView()){
-        if(!retryStorage||!save())return;
+        if(!retryStorage||!save()){syncPhase='enregistrement local bloqué';return;}
       }
       if(!retryStorage&&Date.now()<storageRetryAt)return;
       if(bridge.interactingWithCourses?.()){clearTimeout(courseSyncTimer);courseSyncTimer=setTimeout(()=>bridge.sync(),1250);return;}
@@ -473,12 +483,15 @@ try{
       if(!flushCourseJournal())return;
       bridge.syncing=(async()=>{
       try{
+        syncPhase='enregistrement local';
         await store.flush(storageKey);
+        syncPhase='connexion au foyer';
         const auth=await client.auth.getSession();
         if(!auth.data.session){bridge.authRequired=true;bridge.status='pending';bridge.tryApply?.();return;}
         bridge.authRequired=false;
         // Only newly referenced images are sent; migrated images are resolved,
         // never reimported. If offline, the original bytes/reference remain queued.
+        syncPhase='préparation des photos';
         const snapshot=engine.state.want;
         const images=snapshot===scannedMedia?[]:pendingMedia(engine.view(),engine.state.rows,media.sources,backend.isRecipePhotoUrl);
         const sameImages=images.length===mediaFailure?.images.length&&images.every((image,index)=>{
@@ -510,6 +523,7 @@ try{
         }
         // Keep a pending photo local while letting a meal based on the
         // already shared recipe library reach the other devices.
+        syncPhase=imageError?'synchronisation du planning seul':'échanges avec le foyer';
         await engine.flush({planningOnly:Boolean(imageError)});
         if(!imageError)scannedMedia=snapshot;
         if(!mediaRefreshRequest&&(images.length||!bridge.mediaRefresh||Date.now()-bridge.mediaRefresh>30000)){
@@ -518,6 +532,7 @@ try{
         bridge.remoteReady=true;
         bridge.lastError=imageError?.message||null;
         bridge.status=engine.state.conflicts.length?'conflict':engine.pending().length?'pending':'synced';
+        syncPhase=imageError?'photos en attente':'terminé';
       }catch(e){
         bridge.status='pending';bridge.lastError=e.message;
         if(e.name==='QuotaExceededError')storageRetryAt=Date.now()+30000;
