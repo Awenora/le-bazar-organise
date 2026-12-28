@@ -48,7 +48,7 @@ try{
   const editSelected=()=>p.locator('.music-album-card:has(.music-album[aria-pressed=true]) [data-m=edit]');
   async function checkTabAppearance(page,mobile=false){
     await page.mouse.move(0,0); // Compare equal pointer states.
-    const placement=mobile?'#globalNav > #budgetNavButton + #musicNavigation':'#familyProfiles ~ #musicNav + #settings';
+    const placement=mobile?'#globalNav > #budgetNavButton + #musicNavigation':'#familyProfiles ~ #musicShortcut + #settings';
     assert.equal(await page.locator(placement).count(),1);
     if(mobile){
       assert.equal(await page.locator('#musicNavigation').innerText(),'Musique');
@@ -57,7 +57,7 @@ try{
     }
     const appearance=await page.evaluate(()=>{
       const music=document.querySelector('#musicNavigation'),other=document.querySelector('#globalNav button');
-      const detachable=music.closest('#musicNav')||music;
+      const detachable=music.closest('#musicShortcut')||music;
       const parent=detachable.parentElement,next=detachable.nextElementSibling;
       const profiles=document.querySelector('#familyProfiles');
       const avatarBounds=()=>[...profiles.querySelectorAll('[data-user-profile]')].map(button=>button.getBoundingClientRect().toJSON());
@@ -84,6 +84,21 @@ try{
     });
     assert.deepEqual(appearance.withMusic,appearance.withoutMusic);
     assert.ok(appearance.accessible);
+    if(!mobile){
+      const layout=await page.evaluate(()=>{
+        const music=document.querySelector('#musicNavigation'),settings=document.querySelector('#settings');
+        return {note:music.innerText,music:music.getBoundingClientRect().toJSON(),
+          settings:settings.getBoundingClientRect().toJSON(),
+          musicRadius:getComputedStyle(music).borderRadius,settingsRadius:getComputedStyle(settings).borderRadius};
+      });
+      assert.equal(layout.note,'♫');
+      assert.equal(layout.musicRadius,layout.settingsRadius);
+      assert.ok(Math.abs(layout.music.width-layout.settings.width)<1);
+      assert.ok(Math.abs(layout.music.height-layout.settings.height)<1);
+      assert.ok(Math.abs(layout.music.top-layout.settings.top)<1);
+      assert.ok(layout.music.right<layout.settings.left);
+      return;
+    }
     assert.deepEqual(appearance.current[1],appearance.current[0]);
     assert.deepEqual(appearance.inactive[1],appearance.inactive[0]);
     assert.equal(appearance.current[0].at(-1),'none');
@@ -124,11 +139,7 @@ try{
     }
   }
   await checkMusicFonts(p);
-  assert.ok(await p.evaluate(()=>{
-    const left=document.querySelector('#globalNav > button').getBoundingClientRect();
-    const music=document.querySelector('#musicNavigation').getBoundingClientRect();
-    return Math.abs(left.bottom-music.bottom)<2;
-  }));
+
 
   await p.locator('.music-album').filter({hasText:title}).waitFor();
   await p.waitForFunction(()=>document.querySelector('.music-album img')?.naturalWidth>0);
@@ -193,6 +204,11 @@ try{
         background:getComputedStyle(el).backgroundColor};
     });
     assert.ok(layout.right<2&&layout.visible);
+    assert.ok(await button.evaluate(el=>el.closest('.music-edit').nextElementSibling.matches('.music-albums')));
+    assert.ok(await button.evaluate(el=>{
+      const save=el.getBoundingClientRect();
+      return save.top>=0&&save.bottom<=window.innerHeight;
+    }));
     assert.ok(['rgb(117, 74, 44)','rgb(101, 52, 31)'].includes(layout.background));
   }
   await p.getByRole('button',{name:/Ajouter une création/}).click();

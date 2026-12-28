@@ -11,7 +11,7 @@
       stylesheet.href='music/music.css?v=13';
       document.head.append(stylesheet);
     }
-    loading??=Promise.all([import('./music/page.mjs?v=15'),import('./music/cloud.mjs?v=4')])
+    loading??=Promise.all([import('./music/page.mjs?v=16'),import('./music/cloud.mjs?v=4')])
       .then(([{createMusic},{connectPhilD}])=>{
         const {service}=window.__BAZAR_MUSIC_PREVIEW__
           ?{service:window.__BAZAR_MUSIC_PREVIEW__}
@@ -35,30 +35,34 @@
     const rect=settings.getBoundingClientRect(),avatars=document.querySelector('#familyProfiles');
     const left=Math.max(0,...[...avatars.querySelectorAll('[data-user-profile]')]
       .filter(profile=>profile.getClientRects().length).map(profile=>profile.getBoundingClientRect().right));
-    const available=rect.left-left-7;
-    nav.classList.remove('music-nav-compact');
-    if(nav.offsetWidth>available)nav.classList.add('music-nav-compact');
-    const before=nav.offsetWidth<=available;
-    nav.style.left=(rect.left-7)+'px';
-    const mainTab=desktop.matches&&before&&document.querySelector('#globalNav > button[data-page="À table !"]');
-    const baseline=mainTab?.offsetHeight?mainTab.getBoundingClientRect().bottom:null;
-    nav.style.top=(baseline??(before?rect.top+rect.height/2:rect.bottom+1))+'px';
-    nav.classList.toggle('music-nav-aligned',baseline!==null);
+    button.style.width=rect.width+'px';
+    button.style.height=rect.height+'px';
+    const style=getComputedStyle(settings);
+    for(const property of ['backgroundColor','border','borderRadius','boxShadow','color']){
+      nav.style.setProperty('--music-shortcut-'+property,style[property]);
+    }
+    const before=rect.left-left-7>=rect.width;
+    nav.style.left=(before?rect.left-7:rect.right)+'px';
+    nav.style.top=(before?rect.top+rect.height/2:rect.bottom+3)+'px';
     nav.classList.toggle('music-nav-stacked',!before);
   }
   const nav=document.createElement('nav'),button=document.createElement('button');
-  nav.id='musicNav';
+  nav.id='musicShortcut';
   nav.setAttribute('aria-label','Musique');
   button.id='musicNavigation';
   button.type='button';
   button.setAttribute('aria-label','Musique');
+  button.title='Musique';
   button.innerHTML='<span class="music-nav-icon" aria-hidden="true">♫</span><span class="music-nav-label">Musique</span>';
   button.addEventListener('click',()=>{page='Musique';render();});
   function installButton(){
     const music=page==='Musique';
     button.classList.toggle('active',music);
     if(music)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+    button.classList.toggle('settings-button',desktop.matches);
     if(!desktop.matches){
+      button.style.removeProperty('width');
+      button.style.removeProperty('height');
       button.dataset.page='Musique';
       const tabs=document.querySelector('#globalNav'),budget=tabs?.querySelector('[data-page="Budget"]');
       if(!tabs)return;
@@ -74,7 +78,7 @@
     if(settings.previousElementSibling!==nav)settings.before(nav);
     if(button.parentNode!==nav)nav.append(button);
     if(observedProfiles!==profiles){
-      profileSize.disconnect();profileSize.observe(profiles);observedProfiles=profiles;
+      profileSize.disconnect();profileSize.observe(profiles);profileSize.observe(settings);observedProfiles=profiles;
     }
     positionButton();
   }

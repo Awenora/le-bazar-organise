@@ -294,6 +294,13 @@ export function createMusic(service){
     area.hidden=!editor;
     if(!editor){area.innerHTML='';return;}
     const {album,files}=editor;
+    if(album.revision===0){
+      const albums=query('.music-albums');
+      if(area.nextElementSibling!==albums)albums.before(area);
+    }else{
+      const exportArea=query('.music-export');
+      if(area.nextElementSibling!==exportArea)exportArea.before(area);
+    }
     const options=new Map(artists());
     const currentArtist=artistName(album),currentKey=artistKey(currentArtist);
     if(!editor.newArtist&&!options.has(currentKey))options.set(currentKey,currentArtist);
@@ -328,7 +335,9 @@ export function createMusic(service){
   async function startEditor(album){
     if(editor){query('.music-edit')?.scrollIntoView();return;}
     editor={album:album?{...structuredClone(album),mutation:crypto.randomUUID()}:{id:crypto.randomUUID(),mutation:crypto.randomUUID(),revision:0,title:'',release:'',format:'album',artist:artists().get(selectedArtist)||'PhilD',private:true,access:[],tracks:[],cover:null,archived:false},files:{}};
-    drawEditor();query('.music-edit')?.scrollIntoView();await persist();
+    drawEditor();
+    query(album?'.music-edit':'.music-heading')?.scrollIntoView({block:album?'start':'nearest'});
+    await persist();
   }
   async function discard(){
     clearTimeout(saveTimer);
