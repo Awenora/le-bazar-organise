@@ -10,9 +10,11 @@ import {applyPublicationVisuals} from './publication-visuals.mjs?v=mobile-start'
 import {applyAllMonthVisuals} from './publication-seasonal-visuals.mjs?v=mobile-start';
 import {courseWeekSelection,applyCourseWeekSelection,recoverCourseSelections} from './course-selection-journal.mjs';
 const recipeImport=()=>import('./recipe-import-client.mjs?v=edge-import-20261030-2');
-const mobile=new URLSearchParams(location.search).get('affichage')==='telephone'||
+// The mobile markup and desktop header are incompatible above this breakpoint.
+const mobile=matchMedia('(max-width:950px)').matches&&(
+  new URLSearchParams(location.search).get('affichage')==='telephone'||
   navigator.userAgentData?.mobile===true||/iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent)||
-  (navigator.maxTouchPoints>0&&Math.min(screen.width,screen.height)<=600);
+  (navigator.maxTouchPoints>0&&Math.min(screen.width,screen.height)<=600));
 window.BAZAR_PHONE=mobile;
 const scripts=[...document.querySelectorAll('script[data-cloud-src]')];
 const deferredCatalogue=mobile&&scripts.find(script=>script.hasAttribute('data-cloud-catalogue'));
