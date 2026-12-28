@@ -1,5 +1,5 @@
 import {artistName,nextTrack} from './model.mjs?v=3';
-import {youtubePlayer} from './youtube.mjs?v=2';
+import {youtubePlayer} from './youtube.mjs?v=3';
 
 export const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 export const time=value=>Number.isFinite(value)&&value>=0?Math.floor(value/60)+':'+String(Math.floor(value%60)).padStart(2,'0'):'—';

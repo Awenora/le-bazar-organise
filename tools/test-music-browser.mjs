@@ -16,27 +16,29 @@ try{
   const open=async(password,mobile=false)=>{
     const context=await browser.newContext(mobile?{isMobile:true,hasTouch:true,viewport:{width:390,height:844},deviceScaleFactor:1}:{viewport:{width:1440,height:950}});
     await context.route('**/*',route=>route.request().url().startsWith(site)?route.continue():route.abort());
-    // The real sandbox bridge runs against a fake API, so no YouTube content is downloaded.
+    // Stub the external player; no YouTube media is fetched during this regression test.
     await context.route('https://www.youtube-nocookie.com/embed/**',route=>route.fulfill({
-      contentType:'text/html',body:'<!doctype html><title>Clip de test</title>'
-    }));
-    await context.route('https://www.youtube.com/iframe_api',route=>route.fulfill({
-      contentType:'text/javascript',body:`
-        window.YT={Player:function(id,{events}){
-          let state=-1,position=0;
-          this.getPlayerState=()=>state;
-          this.getCurrentTime=()=>position;
-          this.getDuration=()=>96;
-          this.setVolume=()=>{};
-          this.seekTo=value=>{position=value;};
-          this.playVideo=()=>{state=1;events.onStateChange();};
-          this.pauseVideo=()=>{state=2;events.onStateChange();};
-          document.addEventListener('simulate-block',()=>{state=-1;events.onAutoplayBlocked();});
-          document.addEventListener('simulate-private',()=>{state=-1;events.onError({data:100});});
-          setTimeout(()=>events.onReady(),0);
-        }};
-        window.onYouTubeIframeAPIReady();
-      `
+      contentType:'text/html',body:`<!doctype html><title>Clip de test</title><script>
+        let id,state=-1,position=0;
+        function send(event,info){
+          parent.postMessage(JSON.stringify({event,info,id,channel:'widget'}),${JSON.stringify(site)});
+        }
+        function change(next){
+          state=next;
+          send('infoDelivery',{playerState:state,currentTime:position,duration:96});
+        }
+        addEventListener('message',event=>{
+          const message=JSON.parse(event.data);
+          if(message.event==='listening'){
+            id=message.id;
+            send('onReady');
+          }else if(message.func==='playVideo')change(1);
+          else if(message.func==='pauseVideo')change(2);
+          else if(message.func==='seekTo')position=message.args[0];
+        });
+        document.addEventListener('simulate-block',()=>send('onAutoplayBlocked'));
+        document.addEventListener('simulate-private',()=>send('onError',100));
+      </script>`
     }));
     const page=await context.newPage(),errors=[];
     page.on('pageerror',error=>errors.push(error.message));
@@ -266,8 +268,8 @@ try{
   const frame=await (await clipFrame.elementHandle()).contentFrame();
   await frame.evaluate(()=>document.dispatchEvent(new Event('simulate-block')));
   await p.locator('.music-clip-status').getByText('Touche Lecture dans la vidéo ou passe en Audio.',{exact:true}).waitFor();
-  assert.equal(await frame.locator('iframe').getAttribute('referrerpolicy'),'strict-origin-when-cross-origin');
-  assert.equal(new URL(await frame.locator('iframe').getAttribute('src')).searchParams.get('origin'),site);
+  assert.equal(await clipFrame.getAttribute('referrerpolicy'),'strict-origin-when-cross-origin');
+  assert.equal(new URL(await clipFrame.getAttribute('src')).searchParams.get('origin'),site);
   await frame.evaluate(()=>document.dispatchEvent(new Event('simulate-private')));
   await p.locator('.music-clip-status').getByText(/YouTube indique que ce clip est privé ou introuvable/).waitFor();
   await p.locator('.music-mode [data-m=audio]').click();

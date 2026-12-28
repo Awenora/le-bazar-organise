@@ -1,6 +1,6 @@
 import {collectMedia,maximumBytes,mimeFor,audioTitle,id3,releaseFormat,artistName,artistKey,libraryArtists} from './model.mjs?v=3';
-import {player,escape as esc,time} from './player.mjs?v=5';
-import {youtubeId,youtubeLink} from './youtube.mjs?v=2';
+import {player,escape as esc,time} from './player.mjs?v=6';
+import {youtubeId,youtubeLink} from './youtube.mjs?v=3';
 import {libraryMonitor} from './sync.mjs';
 import {draftAccess} from './drafts.mjs';
 

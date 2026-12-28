@@ -79,14 +79,9 @@ export async function preview({directory,source,backup,title,password,guestPassw
   async function serve(req,res,pathname){
     const inside=req.socket.remoteAddress==='127.0.0.1'&&/^127\.0\.0\.1(?::\d+)?$/.test(req.headers.host||'');
     const origin=req.headers.origin;
-    const staticFrameScript=pathname==='/music/youtube-frame.js'&&req.method==='GET';
-    if(!inside||!staticFrameScript&&(origin&&origin!=='http://'+req.headers.host||req.headers['sec-fetch-site']==='cross-site'))return asJson(res,403,{error:'Accès local uniquement.'});
+    if(!inside||(origin&&origin!=='http://'+req.headers.host||req.headers['sec-fetch-site']==='cross-site'))return asJson(res,403,{error:'Accès local uniquement.'});
     res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Content-Type-Options','nosniff');
-    res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self'; media-src 'self' blob:; img-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'");
-    if(pathname==='/music/youtube-frame.html'){
-      res.removeHeader('Content-Security-Policy');
-      res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');
-    }
+    res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self'; media-src 'self' blob:; img-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'");
     const user=selected(req);
     if(pathname==='/preview/auth'&&req.method==='POST'){
       const input=JSON.parse(await body(req,4000));
