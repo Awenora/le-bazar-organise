@@ -41,7 +41,7 @@ export function createMusic(service){
     <p class="music-play-error" role="status" hidden></p>`;
   document.body.append(bar);
   const knownCovers=new Map(),previews=new Map();
-  let library,loadPromise,activeId,trackId,editor,editorKey,busy=false,cinema=false,visible=false,renderedTrack,viewedSong,draggingProgress=false,saveTimer,coverObserver,observedTrack,sessionVersion=0,connected=true;
+  let library,loadPromise,activeId,trackId,editor,editorKey,busy=false,cinema=false,visible=false,renderedTrack,viewedSong,viewedAlbum,draggingProgress=false,saveTimer,coverObserver,observedTrack,sessionVersion=0,connected=true;
   let playerClosed=false;
   function stopPreviews(except){
     for(const media of element.querySelectorAll('.music-form audio'))if(media!==except)media.pause();
@@ -173,22 +173,37 @@ export function createMusic(service){
   function draw(){
     if(!visible)return;
     const left=query('.music-albums')?.scrollLeft||0;
+    const previousList=query('.music-tracks'),trackScroll=previousList?.scrollTop||0;
+    const lyricsScroll=query('.music-lyrics div')?.scrollTop||0;
+    const focusTrack=previousList?.contains(document.activeElement)&&document.activeElement?.dataset.track;
+    const previousAlbum=viewedAlbum,previousSong=viewedSong;
     playback.suspendYouTube();moveVideo();renderedTrack=null;
     const album=active(),playing=playback.state();
     if(album&&album.id===playing.album?.id&&album.tracks.some(entry=>entry.id===playing.track?.id)){
       trackId=playing.track.id;
     }
     const song=track();
-    viewedSong=song?.id;
+    viewedSong=song?.id;viewedAlbum=album?.id;
     const filters=library?'<div class="music-artists" role="group" aria-label="Filtrer par artiste">'+
       [['','Tous'],...artists()].map(([key,name])=>'<button type="button" data-artist-filter="'+esc(key)+'" aria-pressed="'+(key===selectedArtist)+'">'+esc(name)+'</button>').join('')+'</div>':'';
     element.innerHTML='<div class="music-heading"><h2>Notre musique</h2>'+filters+
       (library?.manage?'<div class="music-heading-actions">'+iconButton('add','Ajouter une création')+'</div>':'')+'</div><p class="music-status" role="status"></p>'+
       '<div class="music-albums" aria-label="Créations musicales du foyer">'+filteredAlbums().map(albumTile).join('')+'</div>'+
-      (album?(song?'<div class="music-detail"><ol class="music-tracks" aria-label="Chansons">'+album.tracks.map((entry,i)=>'<li><button type="button" data-track="'+esc(entry.id)+'" aria-pressed="'+(entry.id===trackId)+'"><span>'+(i+1)+'.</span><strong>'+esc(entry.title)+'</strong><span class="music-track-duration">'+((entry.video||entry.youtubeId)?'<span class="music-track-clip" role="img" aria-label="Clip disponible" title="Clip disponible">'+modeIcon('clip')+'</span>':'')+time(entry.duration)+'</span></button></li>').join('')+
+      (album?(song?'<div class="music-detail"><ol class="music-tracks" aria-label="Chansons" tabindex="0">'+album.tracks.map((entry,i)=>'<li><button type="button" data-track="'+esc(entry.id)+'" aria-pressed="'+(entry.id===trackId)+'"><span>'+(i+1)+'.</span><strong>'+esc(entry.title)+'</strong><span class="music-track-duration">'+((entry.video||entry.youtubeId)?'<span class="music-track-clip" role="img" aria-label="Clip disponible" title="Clip disponible">'+modeIcon('clip')+'</span>':'')+time(entry.duration)+'</span></button></li>').join('')+
         '</ol><section class="music-central"><div class="music-song-heading"><h3>'+esc(song.title)+'</h3>'+((song.video||song.youtubeId)?'<div class="music-mode" role="group" aria-label="Mode de lecture">'+modeButton('audio','Audio')+modeButton('clip','Clip vidéo')+'</div>':'')+'</div><div class="music-stage"></div></section><section class="music-lyrics"><h3>Paroles</h3><div tabindex="0">'+esc(song.lyrics||'Aucune parole renseignée.')+'</div></section></div>':'<p>Aucun titre dans cet album.</p>'):'')+
       '<div class="music-edit" hidden></div><div class="music-export" hidden></div>';
     const tiles=query('.music-albums');tiles.scrollLeft=left;
+    const list=query('.music-tracks'),lyrics=query('.music-lyrics div');
+    if(list&&previousAlbum===viewedAlbum){
+      list.scrollTop=trackScroll;
+      if(focusTrack)list.querySelector('[data-track="'+CSS.escape(focusTrack)+'"]')?.focus({preventScroll:true});
+    }
+    const selected=list?.querySelector('[aria-pressed=true]');
+    if(selected&&previousSong!==viewedSong&&list.scrollHeight>list.clientHeight){
+      const bounds=list.getBoundingClientRect(),row=selected.getBoundingClientRect();
+      list.scrollTop+=row.top<bounds.top?row.top-bounds.top:Math.max(0,row.bottom-bounds.bottom);
+    }
+    if(lyrics&&previousSong===viewedSong)lyrics.scrollTop=lyricsScroll;
     covers();updateStage();drawEditor();
     if(!library&&!loadPromise)message('Ouverture de la discothèque…');
     if(library&&!filteredAlbums().length)message(selectedArtist?'Aucune création pour cet artiste.':'Aucun album accessible.');

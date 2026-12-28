@@ -78,6 +78,33 @@
   .music-page:not(.music-cinema) .music-lyrics>h3{margin-block-start:8px}
   .music-page:not(.music-cinema) .music-lyrics>div{contain:size;min-height:0;max-height:none}
 }
+/* Browse within the visible page; editing and cinema keep their own layout. */
+@media(min-width:851px) and (min-height:520px), (min-width:360px) and (max-width:850px) and (min-height:650px){
+  .music-page:has(>.music-detail):not(.music-cinema,:has(>:is(.music-edit,.music-export):not([hidden]))){
+    display:flex;flex-direction:column;height:calc(100% - 24px);min-height:0;
+    & > :is(.music-heading,.music-status,.music-albums){flex:none}
+    & .music-albums{overscroll-behavior-inline:contain}
+    & .music-album-card{flex-basis:clamp(96px,min(12vw,24dvh),220px)}
+    & .music-detail{flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
+    & .music-tracks,& .music-lyrics>div{min-height:0;overflow:auto;overscroll-behavior:contain}
+    & .music-central,& .music-lyrics{min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr)}
+    & .music-stage{min-height:0;aspect-ratio:auto}
+    & .music-lyrics>div{max-height:none;scrollbar-gutter:stable}
+    & .music-tracks:focus-visible,& .music-lyrics>div:focus-visible{outline:2px solid #9a5c2e;outline-offset:-2px}
+    @media(max-width:850px){
+      height:calc(100% - 10px);
+      & .music-heading{gap:6px 10px}
+      & .music-heading h2{font-size:clamp(1.3rem,5vw,1.8rem)}
+      & .music-album-card{flex-basis:82px}
+      & .music-albums{gap:12px;padding-block:8px 5px}
+      & .music-detail{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1.2fr) minmax(0,1fr);gap:8px 10px;padding-top:8px}
+      & .music-central{grid-column:1/-1}
+      & .music-tracks button{padding:7px 3px;gap:4px;font-size:.81rem}
+      & .music-lyrics{border-left:1px solid #ad8b6666;padding-left:9px}
+      & .music-lyrics>div{margin-top:4px}
+    }
+  }
+}
 .music-player{
   position:relative;flex:0 0 auto;z-index:8;display:grid;align-items:center;
   grid-template-columns:minmax(0,1fr) minmax(215px, min(44vw,560px)) minmax(0,1fr);

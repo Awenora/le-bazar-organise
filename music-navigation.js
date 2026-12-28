@@ -8,10 +8,10 @@
     if(!stylesheet){
       stylesheet=document.createElement('link');
       stylesheet.rel='stylesheet';
-      stylesheet.href='music/music.css?v=16';
+      stylesheet.href='music/music.css?v=17';
       document.head.append(stylesheet);
     }
-    loading??=Promise.all([import('./music/page.mjs?v=19'),import('./music/cloud.mjs?v=4')])
+    loading??=Promise.all([import('./music/page.mjs?v=20'),import('./music/cloud.mjs?v=4')])
       .then(([{createMusic},{connectPhilD}])=>{
         const {service}=window.__BAZAR_MUSIC_PREVIEW__
           ?{service:window.__BAZAR_MUSIC_PREVIEW__}

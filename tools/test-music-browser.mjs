@@ -144,7 +144,30 @@ try{
       assert.ok(fillsColumn);
     }
   }
+  async function checkMusicScroll(page){
+    const layout=await page.evaluate(()=>{
+      const main=document.querySelector('#main');
+      const detail=main.querySelector('.music-detail'),albums=main.querySelector('.music-albums');
+      const tracks=detail.querySelector('.music-tracks'),lyrics=detail.querySelector('.music-lyrics>div');
+      const player=document.querySelector('.music-player');
+      const before=lyrics.textContent;
+      lyrics.textContent=Array.from({length:85},(_,index)=>'Ligne de test '+index).join('\n');
+      const fits=main.scrollHeight<=main.clientHeight+1&&detail.getBoundingClientRect().bottom<=player.getBoundingClientRect().top+1;
+      const tracksCanScroll=tracks.scrollHeight>tracks.clientHeight;
+      tracks.scrollTop=100;
+      lyrics.scrollTop=100;
+      main.scrollTop=100;
+      const result={fits:fits&&main.scrollTop===0,albums:albums.getBoundingClientRect().height>0,
+        tracks:tracksCanScroll&&tracks.scrollTop>0,lyrics:lyrics.scrollTop>0};
+      tracks.scrollTop=0;lyrics.textContent=before;lyrics.scrollTop=0;
+      return result;
+    });
+    assert.deepEqual(layout,{fits:true,albums:true,tracks:true,lyrics:true});
+  }
   await checkMusicFonts(p);
+  await p.setViewportSize({width:1440,height:720});
+  await checkMusicScroll(p);
+  await p.setViewportSize({width:1440,height:950});
 
 
   await p.locator('.music-album').filter({hasText:title}).waitFor();
@@ -374,6 +397,7 @@ try{
   await checkCoverActions(p);
   await checkCoverActions(mobile.page);
   await checkMusicFonts(mobile.page);
+  await checkMusicScroll(mobile.page);
   await mobile.page.locator('.music-album').filter({hasText:'Essai modifié'}).click();
   await mobile.page.locator('.music-tracks button').nth(1).click();
   await mobile.page.locator('.music-stage .music-youtube iframe').waitFor();
