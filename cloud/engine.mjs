@@ -1,10 +1,11 @@
 import {flatten,inflate,merge,changes,equal,LOCAL_KEYS} from './records.mjs?v=synchronisation-comparaison-1';
-import {mergeRemote} from "./synchronised-purchases.mjs?v=report-reprise";
+import {carryOverBatch,mergeRemote} from "./synchronised-purchases.mjs?v=sync-batches";
 const clone=v=>structuredClone(v), key=p=>JSON.stringify(p);
 const cells=rows=>new Map(rows.filter(r=>!r.deleted).map(r=>[key(r.path),clone(r.payload)]));
 const array=map=>[...map];
 const map=list=>new Map(list);
 const finalizesPurchase=change=>{const path=JSON.parse(change.key);return path[0]==='shoppingStockReceipts'&&path.at(-1)==='finalized'&&change.value?.value===true;};
+const syncBatchLimit=120;
 const cartFields=['shoppingCaddie','shoppingExcluded','shoppingStockReceipts'];
 const cartCell=key=>cartFields.some(field=>key.startsWith('["'+field+'"'));
 const stockEditFields=new Set(['inventory','familyShopping','manualShopping','shops','productFamilies',
@@ -300,29 +301,54 @@ export class CloudEngine {
     }
     return planning;
   }
+  sendableBatch(diff,planningOnly){
+    if(planningOnly)return this.independentPlanning(diff);
+    if(diff.length<=syncBatchLimit)return diff;
+    const planning=this.independentPlanning(diff);
+    if(planning.length&&planning.length<diff.length&&planning.length<=syncBatchLimit)return planning;
+    // Never divide a checkout operation or separate it from inventory credits.
+    if(diff.some(change=>finalizesPurchase(change)||JSON.parse(change.key)[0]==='inventory'))return diff;
+    const carried=carryOverBatch(cells(this.state.rows),map(this.state.want),diff,syncBatchLimit);
+    return carried.length?carried:diff;
+  }
   async flush({planningOnly=false}={}){
     if(this.busy)return;this.busy=true;
     try{
-      // Do not create a new request ID after a network timeout. Retry exactly.
-      if(this.state.attempt)await this.sendAttempt();
+      // A transport failure may hide a successful commit. Retry the same ID.
+      if(this.state.attempt)await this.sendAttempt({planningOnly});
       await this.readRemote();
       if(this.state.conflicts.length)return;
       for(let loop=0;loop<5;loop++){
         const pending=this.pending();
-        const diff=planningOnly?this.independentPlanning(pending):pending;
+        const diff=this.sendableBatch(pending,planningOnly);
         if(!diff.length)return;
         const revisions=new Map(this.state.rows.map(r=>[key(r.path),Number(r.revision)]));
         const batch=diff.map(c=>({path:JSON.parse(c.key),value:c.value,deleted:c.deleted,expected:revisions.get(c.key)||0}));
         if(batch.length>10000)throw Error('Trop de modifications : conservation locale, aucun remplacement global.');
         const next=clone(this.state);next.attempt={id:crypto.randomUUID(),cursor:Math.max(0,...next.rows.map(r=>Number(r.revision))),changes:batch};
-        this.persist(next);await this.sendAttempt();
+        this.persist(next);await this.sendAttempt({planningOnly});
         if(this.state.conflicts.length)return;
       }
     }finally{this.busy=false;}
   }
-  async sendAttempt(){
+  async sendAttempt({planningOnly=false}={}){
     await this.storage.flush?.(this.storageKey);
-    const attempt=clone(this.state.attempt),answer=await this.remote.commit(attempt);
+    const attempt=clone(this.state.attempt);
+    let answer;
+    try{answer=await this.remote.commit(attempt);}
+    catch(error){
+      if(error.code!=='57014'||!/^canceling statement due to statement timeout/i.test(error.message)||
+        attempt.changes.length<=syncBatchLimit||!this.remote.receipt)throw error;
+      // PostgreSQL rolled back the timed-out statement. An earlier transport
+      // failure may still have followed a commit, so check its durable receipt.
+      answer=await this.remote.receipt(attempt.id);
+      if(!answer){
+        const pending=this.pending(),smaller=this.sendableBatch(pending,planningOnly);
+        if(!smaller.length||smaller.length>=attempt.changes.length)throw error;
+        this.persist({...this.state,attempt:null});
+        return;
+      }
+    }
     if(!answer?.accepted){
       const next=clone(this.state);next.attempt=null;this.persist(next);
       this.receive(await this.remote.read());

@@ -231,3 +231,80 @@ test('une photo bloque son envoi sans retarder les repas dont la recette est dej
  assert.equal(engine.view().recipes.find(recipe=>recipe.id==='nouvelle').photo,'assets/photo-indisponible.webp');
  assert.ok(engine.pending().some(change=>JSON.parse(change.key)[0]==='recipes'));
 });
+
+test('un report volumineux peut reprendre après annulation SQL sans séparer les lignes de chaque achat',async()=>{
+ const ids=Array.from({length:18},(_,index)=>'one-off-test-'+index);
+ const stock={items:[{id:'farine',quantity:7}]};
+ const tags=Object.fromEntries(ids.map(id=>[identity(id),{quantity:2,unit:'paquet',needAtEdit:1}]));
+ const picked=Object.fromEntries(ids.map(id=>[identity(id),true]));
+ const unconfirmed=Object.fromEntries(ids.map(id=>[identity(id),{applied:false}]));
+ const base={manualShopping:ids.map(order),inventory:stock,
+  shoppingQuantities:{[old]:tags},shoppingCaddie:{[old]:picked},shoppingStockReceipts:{[old]:unconfirmed},
+  recipes:[{id:'recette'}],plans:{}};
+ const target={...base,manualShopping:base.manualShopping.map(row=>({...row,shoppingWeek:moved})),
+  shoppingQuantities:{[old]:{},[moved]:tags},shoppingCaddie:{[old]:{},[moved]:picked},shoppingStockReceipts:{[old]:{},[moved]:unconfirmed},
+  plans:{[moved]:{midi:{recipeId:'recette'}}}};
+ let shared=rows(base,1),receiptChecks=0,largeRequests=0,first;
+ const remote={read:async()=>structuredClone(shared),receipt:async()=>{receiptChecks++;return null;},async commit(attempt){
+  if(attempt.changes.length>120){
+   largeRequests++;
+   throw Object.assign(Error('canceling statement due to statement timeout'),{code:'57014'});
+  }
+  first??=attempt.changes;
+  const records=attempt.changes.map(c=>({path:c.path,value:c.value,deleted:c.deleted,revision:2}));
+  const current=new Map(shared.map(r=>[JSON.stringify(r.path),r]));
+  for(const record of records)current.set(JSON.stringify(record.path),{...record,payload:record.value});
+  shared=[...current.values()];
+  const state=inflate(new Map(shared.filter(r=>!r.deleted).map(r=>[JSON.stringify(r.path),r.payload])));
+  for(const row of state.manualShopping){
+   assert.equal(state.shoppingQuantities[row.shoppingWeek][identity(row.key)].quantity,2);
+   assert.equal(state.shoppingCaddie[row.shoppingWeek][identity(row.key)],true);
+   assert.equal(state.shoppingStockReceipts[row.shoppingWeek][identity(row.key)].applied,false);
+  }
+  assert.deepEqual(state.inventory,stock);
+  return {accepted:true,records};
+ }};
+ const engine=new CloudEngine({storage:storage(),storageKey:'reprise-report',remote});
+ engine.initialize(shared);
+ engine.edit(engine.view(),target);
+ const revision=new Map(shared.map(r=>[JSON.stringify(r.path),r.revision]));
+ engine.persist({...engine.state,attempt:{id:'ancienne-requete',cursor:1,changes:engine.pending().map(c=>({
+  path:JSON.parse(c.key),value:c.value,deleted:c.deleted,expected:revision.get(c.key)||0
+ }))}});
+ for(let count=0;count<8&&engine.pending().length;count++)await engine.flush();
+ assert.ok(first.every(change=>change.path[0]==='plans'));
+ assert.equal(largeRequests,1);
+ assert.equal(receiptChecks,1);
+ assert.equal(engine.state.conflicts.length,0);
+ assert.equal(engine.pending().length,0);
+ assert.deepEqual(engine.view(),target);
+});
+
+test('un reçu existant confirme la transaction originale malgré le délai de sa relance',async()=>{
+ const base={plans:{},recipes:[{id:'recette'}]};
+ const desired={...base,plans:Object.fromEntries(Array.from({length:65},(_,index)=>['jour-'+index,{midi:{recipeId:'recette'}}]))};
+ let current=rows(base,1),calls=0,readReceipts=0;
+ const remote={read:async()=>structuredClone(current),async commit(attempt){
+  calls++;
+  if(calls===1)throw Error('Connexion interrompue');
+  throw Object.assign(Error('canceling statement due to statement timeout'),{code:'57014'});
+ },async receipt(id){
+  readReceipts++;
+  assert.equal(id,original.id);
+  return {accepted:true,records:applied};
+ }};
+ const engine=new CloudEngine({storage:storage(),storageKey:'reponse-interrompue',remote});
+ engine.initialize(current);
+ engine.edit(engine.view(),desired);
+ await assert.rejects(engine.flush(),/Connexion interrompue/);
+ const original=engine.state.attempt;
+ assert.ok(original.changes.length>120);
+ const applied=original.changes.map(c=>({path:c.path,value:c.value,deleted:c.deleted,revision:2}));
+ current=[...current,...applied.map(r=>({...r,payload:r.value}))];
+ await engine.flush();
+ assert.equal(calls,2);
+ assert.equal(readReceipts,1);
+ assert.equal(engine.state.attempt,null);
+ assert.equal(engine.pending().length,0);
+ assert.deepEqual(engine.view(),desired);
+});

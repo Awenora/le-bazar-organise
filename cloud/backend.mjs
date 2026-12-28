@@ -4,7 +4,7 @@ export function createBackend(client,household,{writes=false}={}){
   const recipePhotoFolder='recipes/'+household+'/';
   let recipePhotoPublicPrefix;
   const recipePhotoBucket=()=>client.storage.from('photos-recettes');
-  async function query(value){const {data,error}=await value;if(error)throw Error(error.message||'Accès familial indisponible.');return data;}
+  async function query(value){const {data,error}=await value;if(error)throw Object.assign(Error(error.message||'Accès familial indisponible.'),{code:error.code});return data;}
   async function head(){const r=await query(table('family_records').select('revision').eq('household_id',household).order('revision',{ascending:false}).limit(1));return Number(r[0]?.revision||0);}
   async function all(name,columns,order){let out=[];for(let start=0;;){const page=await query(table(name).select(columns).eq('household_id',household).order(order).range(start,start+999));if(!page.length)return out;out.push(...page);start+=page.length;}}
   function verifyLibrary(rows){
@@ -42,6 +42,11 @@ export function createBackend(client,household,{writes=false}={}){
         if(before===after){cachedRows=verifyLibrary(rows);cachedRevision=after;return structuredClone(rows);}
       }
       throw Error('Des modifications arrivent : lecture différée, cache local conservé.');
+    },
+    async receipt(id){
+      const rows=await query(table('mutation_receipts').select('response')
+        .eq('household_id',household).eq('request_id',id).limit(1));
+      return rows[0]?.response||null;
     },
     async commit(attempt){
       if(!writes)throw Error('Copie de préparation : écritures dans le foyer réel désactivées.');

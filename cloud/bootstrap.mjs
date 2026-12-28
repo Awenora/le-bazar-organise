@@ -1,7 +1,7 @@
 import {config} from './config.mjs';
-import {CloudEngine} from './engine.mjs?v=planning-sync-batch';
+import {CloudEngine} from './engine.mjs?v=sync-batches';
 import {equal} from './records.mjs?v=synchronisation-comparaison-1';
-import {createBackend} from './backend.mjs?v=photos-recettes';
+import {createBackend} from './backend.mjs?v=sync-batches';
 import {PrivateMedia,pendingMedia} from './media.mjs?v=planning-sync';
 import {encodeCache,decodeCache} from './cache-codec.mjs?v=perf-cache';
 import {encodeFamilyCache,decodeFamilyCache,createStockCacheEncoder} from './family-cache.mjs?v=stock-sauvegarde-ciblee';
@@ -661,7 +661,8 @@ try{
   const checkedDormantCaches=new Map();
   setInterval(async()=>{
     const suffix=household.id+':';
-    for(const name of Object.keys(localStorage).filter(k=>k!==storageKey&&(k.startsWith('bazar-cloud-cache:'+suffix)||k.startsWith('bazar-cloud-cache-v2:'+suffix)))){
+    const cacheNames=new Set([...Object.keys(localStorage),...(cacheOverflow?.keys()||[])]);
+    for(const name of [...cacheNames].filter(k=>k!==storageKey&&(k.startsWith('bazar-cloud-cache:'+suffix)||k.startsWith('bazar-cloud-cache-v2:'+suffix)))){
       await navigator.locks.request(name,{ifAvailable:true},async lock=>{
         if(!lock)return;
         const marker='bazar-cache-migration:'+name,source=native.get.call(localStorage,marker);
@@ -674,7 +675,7 @@ try{
           }
           return;
         }
-        const raw=native.get.call(localStorage,name);
+        const raw=native.get.call(localStorage,name)??cacheOverflow?.get(name);
         let journal;
         try{journal=readCourseJournal(name);}catch{return;}
         if(raw===checkedDormantCaches.get(name)&&!Object.keys(journal).length)return;
@@ -686,7 +687,7 @@ try{
             const previous=native.get.call(localStorage,name),rawState=JSON.stringify(other.state);
             const packed=isCompactCache(name)?encodeFamilyCache(rawState):encodeCache(rawState);
             if(previous&&packed.length<previous.length)native.set.call(localStorage,name,packed);
-            checkedDormantCaches.set(name,native.get.call(localStorage,name));
+            checkedDormantCaches.set(name,native.get.call(localStorage,name)??cacheOverflow?.get(name));
           }catch{} // Keep the older copy intact when compaction is unavailable.
           return;
         }
