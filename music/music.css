@@ -85,6 +85,9 @@
   padding:6px max(14px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
   background:var(--paper-solid,#fff0d9);color:var(--ink,#352316);border-top:1px solid #a17351
 }
+@media(min-width:851px){
+  html:not(.phone-appearance-locked) body.planning-view>.music-player{position:fixed;inset:auto 0 0}
+}
 .music-track-summary,.music-transport,.music-progress,.music-player-actions,.music-volume{display:flex;align-items:center;min-width:0}
 .music-track-summary{grid-area:track;gap:10px}
 .music-mini{width:54px;height:54px;flex:none;border-radius:6px;object-fit:cover}

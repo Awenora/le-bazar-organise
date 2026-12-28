@@ -192,9 +192,24 @@ try{
   assert.equal(await p.locator('.music-song-heading h3').innerText(),displayed);
   assert.equal(await p.locator('.music-now strong').innerText(),displayed);
   assert.equal(await p.locator('.music-tracks [aria-pressed=true]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+  await p.locator('#globalNav').getByRole('button',{name:'À TABLE !',exact:true}).click();
+  const award=p.locator('#weeklyRecipeAward');
+  await award.waitFor();
+  const withPlayer=await award.boundingBox();
+  const overlay=await p.locator('.music-player').evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    const card=document.querySelector('#weeklyRecipeAward').getBoundingClientRect();
+    const y=Math.min(card.bottom,rect.bottom)-1;
+    return {fixed:getComputedStyle(el).position==='fixed',bottom:rect.bottom,viewport:innerHeight,
+      above:y<rect.top||el.contains(document.elementFromPoint(card.left+card.width/2,y))};
+  });
+  assert.ok(overlay.fixed&&overlay.above&&Math.abs(overlay.bottom-overlay.viewport)<1);
   await p.getByRole('button',{name:'Arrêter et masquer le lecteur'}).click();
   assert.equal(await p.locator('.music-player').isVisible(),false);
   assert.equal(await p.locator('audio[src]').count(),0);
+  await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.deepEqual(await award.boundingBox(),withPlayer);
+  await p.locator('#musicNavigation').click();
   await p.locator('.music-album').first().click();
   assert.equal(await p.locator('.music-player').isVisible(),false);
   await p.locator('.music-tracks button').first().click();
