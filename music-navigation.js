@@ -3,37 +3,43 @@
   let controller, loading, stylesheet, observedProfiles;
   const desktop=window.matchMedia('(min-width:951px)');
   const profileSize=new ResizeObserver(()=>positionButton());
-  function showMusic(){
-    const main=document.querySelector('#main');
-    if(controller){controller.mount(main);return;}
+  function loadMusic(){
+    if(controller)return Promise.resolve(controller);
     if(!stylesheet){
       stylesheet=document.createElement('link');
       stylesheet.rel='stylesheet';
-      stylesheet.href='music/music.css?v=12';
+      stylesheet.href='music/music.css?v=13';
       document.head.append(stylesheet);
     }
-    main.textContent='Ouverture de la discothèque…';
-    loading??=Promise.all([import('./music/page.mjs?v=14'),import('./music/cloud.mjs?v=4')])
+    loading??=Promise.all([import('./music/page.mjs?v=15'),import('./music/cloud.mjs?v=4')])
       .then(([{createMusic},{connectPhilD}])=>{
         const {service}=window.__BAZAR_MUSIC_PREVIEW__
           ?{service:window.__BAZAR_MUSIC_PREVIEW__}
           :connectPhilD(window.BazarCloud.client);
         controller=createMusic(service);
-        if(page==='Musique')controller.mount(main);
+        return controller;
       })
-      .catch(()=>{loading=null;if(page==='Musique')main.textContent='La discothèque est indisponible. Réessaie en rouvrant l’onglet.';});
+      .catch(error=>{loading=null;throw error;});
+    return loading;
+  }
+  function showMusic(){
+    const main=document.querySelector('#main');
+    if(controller){controller.mount(main);return;}
+    main.textContent='Ouverture de la discothèque…';
+    void loadMusic().then(view=>{if(page==='Musique')view.mount(main);})
+      .catch(()=>{if(page==='Musique')main.textContent='La discothèque est indisponible. Réessaie en rouvrant l’onglet.';});
   }
   function positionButton(){
-    const nav=document.querySelector('#musicNav'),avatar=nav?.nextElementSibling;
-    if(!avatar)return;
-    const rect=avatar.getBoundingClientRect();
-    const previous=nav.previousElementSibling;
-    const left=previous?.getBoundingClientRect().right??0;
-    const available=rect.left-left-6;
+    const settings=document.querySelector('#settings');
+    if(!desktop.matches||!nav.isConnected||!settings)return;
+    const rect=settings.getBoundingClientRect(),avatars=document.querySelector('#familyProfiles');
+    const left=Math.max(0,...[...avatars.querySelectorAll('[data-user-profile]')]
+      .filter(profile=>profile.getClientRects().length).map(profile=>profile.getBoundingClientRect().right));
+    const available=rect.left-left-7;
     nav.classList.remove('music-nav-compact');
     if(nav.offsetWidth>available)nav.classList.add('music-nav-compact');
     const before=nav.offsetWidth<=available;
-    nav.style.left=(before?rect.left-6:rect.left)+'px';
+    nav.style.left=(rect.left-7)+'px';
     const mainTab=desktop.matches&&before&&document.querySelector('#globalNav > button[data-page="À table !"]');
     const baseline=mainTab?.offsetHeight?mainTab.getBoundingClientRect().bottom:null;
     nav.style.top=(baseline??(before?rect.top+rect.height/2:rect.bottom+1))+'px';
@@ -63,10 +69,9 @@
       return;
     }
     delete button.dataset.page;
-    const profiles=document.querySelector('#familyProfiles');
-    if(!profiles)return;
-    const avatar=profiles.querySelector('[data-user-profile="GG"]')||[...profiles.children].find(el=>el!==nav);
-    if(nav.parentNode!==profiles||nav.nextElementSibling!==(avatar||null))profiles.insertBefore(nav,avatar||null);
+    const profiles=document.querySelector('#familyProfiles'),settings=document.querySelector('#settings');
+    if(!profiles||!settings)return;
+    if(settings.previousElementSibling!==nav)settings.before(nav);
     if(button.parentNode!==nav)nav.append(button);
     if(observedProfiles!==profiles){
       profileSize.disconnect();profileSize.observe(profiles);observedProfiles=profiles;
@@ -84,6 +89,25 @@
     if(event==='SIGNED_OUT')controller?.signOut();
     if(event==='SIGNED_IN')controller?.signIn();
   });
+  const settings=document.querySelector('#settings'),openSettings=settings.onclick;
+  settings.onclick=function(...args){
+    openSettings?.apply(this,args);
+    const dialog=document.querySelector('#dialog');
+    if(!dialog?.open)return;
+    const archives=document.createElement('button'),panel=document.createElement('section');
+    archives.type='button';archives.textContent='Musique · Créations supprimées';
+    archives.setAttribute('aria-expanded','false');
+    panel.hidden=true;panel.setAttribute('aria-label','Créations supprimées');
+    archives.onclick=async()=>{
+      panel.hidden=!panel.hidden;
+      archives.setAttribute('aria-expanded',String(!panel.hidden));
+      if(panel.hidden)return;
+      panel.textContent='Chargement…';
+      try{await (await loadMusic()).mountRemoved(panel);}
+      catch(error){panel.textContent=error.message||'La discothèque est indisponible.';}
+    };
+    dialog.append(archives,panel);
+  };
   desktop.addEventListener('change',installButton);
   window.addEventListener('resize',positionButton);
   installButton();

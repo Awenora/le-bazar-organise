@@ -48,7 +48,7 @@ export function createMusic(service){
       return connected&&navigator.onLine&&!busy&&(visible&&!document.hidden||Boolean(state.track&&!state.paused));
     }
   });
-  let selectedArtist='',showRemoved=false;
+  let selectedArtist='';
   const artists=()=>libraryArtists(library?.albums);
   const matchesArtist=album=>!selectedArtist||artistKey(artistName(album))===selectedArtist;
   const filteredAlbums=()=>library?.albums.filter(matchesArtist)||[];
@@ -142,8 +142,7 @@ export function createMusic(service){
   }
   function iconButton(action,label,albumId){
     return '<button type="button" class="music-icon-button" data-m="'+esc(action)+'"'+
-      (albumId?' data-action-album="'+esc(albumId)+'"':'')+' title="'+esc(label)+'" aria-label="'+esc(label)+'"'+
-      (action==='removed'?' aria-expanded="'+showRemoved+'"':'')+'><span aria-hidden="true"></span></button>';
+      (albumId?' data-action-album="'+esc(albumId)+'"':'')+' title="'+esc(label)+'" aria-label="'+esc(label)+'"><span aria-hidden="true"></span></button>';
   }
   function albumTile(album){
     const cover=album.cover?'<img alt="" data-cover="'+esc(album.cover)+'" hidden>':'';
@@ -167,14 +166,11 @@ export function createMusic(service){
     const filters=library?'<div class="music-artists" role="group" aria-label="Filtrer par artiste">'+
       [['','Tous'],...artists()].map(([key,name])=>'<button type="button" data-artist-filter="'+esc(key)+'" aria-pressed="'+(key===selectedArtist)+'">'+esc(name)+'</button>').join('')+'</div>':'';
     element.innerHTML='<div class="music-heading"><h2>Notre musique</h2>'+filters+
-      (library?.manage?'<div class="music-heading-actions">'+iconButton('add','Ajouter une création')+
-        iconButton('removed','Créations supprimées')+'</div>':'')+'</div><p class="music-status" role="status"></p>'+
+      (library?.manage?'<div class="music-heading-actions">'+iconButton('add','Ajouter une création')+'</div>':'')+'</div><p class="music-status" role="status"></p>'+
       '<div class="music-albums" aria-label="Créations musicales du foyer">'+filteredAlbums().map(albumTile).join('')+'</div>'+
       (album?(song?'<div class="music-detail"><ol class="music-tracks" aria-label="Chansons">'+album.tracks.map((entry,i)=>'<li><button type="button" data-track="'+esc(entry.id)+'" aria-pressed="'+(entry.id===trackId)+'"><span>'+(i+1)+'.</span><strong>'+esc(entry.title)+'</strong><span>'+((entry.video||entry.youtubeId)?'<span aria-label="Clip disponible">▣ </span>':'')+time(entry.duration)+'</span></button></li>').join('')+
         '</ol><section class="music-central"><div class="music-song-heading"><h3>'+esc(song.title)+'</h3>'+((song.video||song.youtubeId)?'<div class="music-mode"><button type="button" data-m="audio">Audio</button><button type="button" data-m="clip">Clip vidéo</button></div>':'')+'</div><div class="music-stage"></div></section><section class="music-lyrics"><h3>Paroles</h3><div tabindex="0">'+esc(song.lyrics||'Aucune parole renseignée.')+'</div></section></div>':'<p>Aucun titre dans cet album.</p>'):'')+
-      '<div class="music-edit" hidden></div><div class="music-export" hidden></div>'+
-      (library?.manage?'<section class="music-archives" aria-label="Créations supprimées"'+(showRemoved?'':' hidden')+'>'+
-        (library.archived?.length?library.archived.map(entry=>'<button type="button" data-restore="'+esc(entry.id)+'">Restaurer '+esc(entry.title)+'</button>').join(' '):'Aucune création supprimée.')+'</section>':'');
+      '<div class="music-edit" hidden></div><div class="music-export" hidden></div>';
     const tiles=query('.music-albums');tiles.scrollLeft=left;
     covers();updateStage();drawEditor();
     if(!library&&!loadPromise)message('Ouverture de la discothèque…');
@@ -346,7 +342,7 @@ export function createMusic(service){
   }
   function exportAlbum(album){
     const area=query('.music-export');area.hidden=false;
-    area.innerHTML='<h3>Exporter '+esc(album.title)+'</h3><button type="button" data-m="manifest">Métadonnées, ordre et droits (JSON)</button> '+
+    area.innerHTML='<h3>Exporter '+esc(album.title)+'</h3><button type="button" data-m="manifest" data-action-album="'+esc(album.id)+'">Métadonnées, ordre et droits (JSON)</button> '+
       collectMedia(album).map((path,i)=>'<button type="button" data-download="'+esc(path)+'">'+esc(path===album.cover?'Pochette':album.tracks.find(row=>[row.audio,row.video].includes(path))?.title+(path.endsWith('.mp4')?' · Clip':' · MP3'))+'</button>').join(' ')+' <button type="button" data-m="close-export">Fermer</button>';
   }
   async function save(archive=false){
@@ -405,7 +401,7 @@ export function createMusic(service){
         const updated=latest?.tracks.find(entry=>entry.id===current.track.id);
         if(!updated||updated.audio!==current.track.audio||updated.video!==current.track.video||updated.youtubeId!==current.track.youtubeId)playback.select(latest,updated);
       }
-      message(archive?'Création supprimée. Tu peux la restaurer depuis « Créations supprimées ».':'Album enregistré.');
+      message(archive?'Création supprimée. Tu peux la restaurer depuis les paramètres.':'Album enregistré.');
     }catch(error){if(upload.isConnected)upload.textContent=error.message;else message(error.message);}
     finally{busy=false;const form=query('.music-form');if(form)form.inert=false;}
   }
@@ -466,7 +462,7 @@ export function createMusic(service){
   element.addEventListener('click',async event=>{
     const button=event.target.closest('button');
     if(!button)return;
-    const {album,track:song,m:action,download:media,restore,artistFilter,actionAlbum}=button.dataset;
+    const {album,track:song,m:action,download:media,artistFilter,actionAlbum}=button.dataset;
     if(artistFilter!==undefined){
       selectedArtist=artistFilter;
       if(!active()||!matchesArtist(active())){
@@ -475,19 +471,6 @@ export function createMusic(service){
       }
       draw();
       query('.music-artists [aria-pressed=true]')?.focus({preventScroll:true});
-      return;
-    }
-    if(restore){
-      const archived=library.archived.find(entry=>entry.id===restore);
-      if(!archived||button.disabled)return;
-      button.disabled=true;
-      try{
-        await service.save({...archived,archived:false,mutation:crypto.randomUUID()});
-        if(!matchesArtist(archived))selectedArtist='';
-        activeId=archived.id;trackId=archived.tracks[0]?.id;
-        await load();message('Création restaurée.');
-      }
-      catch(error){message(error.message);button.disabled=false;}
       return;
     }
     if(album){
@@ -513,20 +496,16 @@ export function createMusic(service){
       const picked=library?.albums.find(entry=>entry.id===actionAlbum&&entry.editable);
       if(action==='add'||picked)void startEditor(picked);
     }
-    else if(action==='removed'){
-      showRemoved=!showRemoved;
-      const panel=query('.music-archives');
-      panel.hidden=!showRemoved;
-      if(showRemoved)panel.scrollIntoView({block:'nearest'});
-      button.setAttribute('aria-expanded',String(showRemoved));
-    }
     else if(action==='reload')void load();
     else if(action==='export'){
       const picked=library?.albums.find(entry=>entry.id===actionAlbum);
       if(picked)exportAlbum(picked);
     }
     else if(action==='close-export')query('.music-export').hidden=true;
-    else if(action==='manifest')download(service.export(active()),'album-phild.json');
+    else if(action==='manifest'){
+      const picked=library?.albums.find(entry=>entry.id===actionAlbum);
+      if(picked)download(service.export(picked),'album-phild.json');
+    }
     else if(action==='up'||action==='down'){
       const tracks=editor.album.tracks,to=index+(action==='up'?-1:1);
       if(to>=0&&to<tracks.length){[tracks[index],tracks[to]]=[tracks[to],tracks[index]];drawEditor();later();}
@@ -552,10 +531,38 @@ export function createMusic(service){
   bar.addEventListener('change',event=>{
     if(event.target.dataset.control==='seek'){draggingProgress=false;playback.seek(Number(event.target.value));}
   });
+  async function mountRemoved(panel,statusText=''){
+    const result=await service.list();
+    if(!panel.isConnected||panel.hidden)return;
+    const archived=(result.archived||[]).filter(entry=>entry.editable);
+    panel.replaceChildren();
+    const status=document.createElement('p');
+    status.setAttribute('role','status');
+    status.textContent=statusText||(!archived.length?'Aucune création supprimée.':'');
+    if(status.textContent)panel.append(status);
+    for(const entry of archived){
+      const restore=document.createElement('button');
+      restore.type='button';restore.textContent='Restaurer '+entry.title;
+      restore.onclick=async()=>{
+        for(const button of panel.querySelectorAll('button'))button.disabled=true;
+        try{
+          await service.save({...entry,archived:false,mutation:crypto.randomUUID()});
+          await load({silent:true});
+          await mountRemoved(panel,'Création restaurée.');
+        }catch(error){
+          status.textContent=error.message;
+          if(!status.isConnected)panel.prepend(status);
+          for(const button of panel.querySelectorAll('button'))button.disabled=false;
+        }
+      };
+      panel.append(restore);
+    }
+  }
   window.addEventListener('pagehide',()=>{if(editor)void persist();});
   for(const name of ['focus','online'])window.addEventListener(name,()=>void monitor?.check());
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)void monitor?.check();});
   return {
+    mountRemoved,
     beforeRender(){if(element.isConnected){playback.suspendYouTube();moveVideo();element.remove();}},
     mount(main){
       const returning=!visible;

@@ -48,7 +48,7 @@ try{
   const editSelected=()=>p.locator('.music-album-card:has(.music-album[aria-pressed=true]) [data-m=edit]');
   async function checkTabAppearance(page,mobile=false){
     await page.mouse.move(0,0); // Compare equal pointer states.
-    const placement=mobile?'#globalNav > #budgetNavButton + #musicNavigation':'#musicNav + [data-user-profile="GG"]';
+    const placement=mobile?'#globalNav > #budgetNavButton + #musicNavigation':'#familyProfiles ~ #musicNav + #settings';
     assert.equal(await page.locator(placement).count(),1);
     if(mobile){
       assert.equal(await page.locator('#musicNavigation').innerText(),'Musique');
@@ -92,6 +92,7 @@ try{
   await checkTabAppearance(p);
   async function checkMusicFonts(page){
     assert.equal(await page.locator('.music-heading h2').innerText(),'Notre musique');
+    await page.locator('.music-tracks strong').first().waitFor();
     const fonts=await page.evaluate(()=>{
       const track=getComputedStyle(document.querySelector('.music-tracks strong'));
       const title=getComputedStyle(document.querySelector('.music-song-heading h3'));
@@ -287,6 +288,21 @@ try{
   await mobile.page.getByRole('button',{name:'Confirmer l’abandon',exact:true}).click();
   await mobile.page.locator('.music-album').filter({hasText:title}).waitFor();
   await checkTabAppearance(mobile.page,true);
+  async function checkCoverActions(page){
+    assert.equal(await page.locator('.music-heading-actions button').count(),1);
+    const card=page.locator('.music-album-card').first();
+    const layout=await card.evaluate(el=>{
+      const cover=el.querySelector('.music-cover').getBoundingClientRect();
+      const bottom=el.getBoundingClientRect().bottom;
+      const actions=el.querySelector('.music-card-actions').getBoundingClientRect();
+      const title=el.querySelector('strong');
+      return {square:Math.abs(cover.width-cover.height)<1,inside:actions.top>=title.getBoundingClientRect().top-2&&
+        actions.right<=cover.right&&Math.abs(actions.bottom-bottom)<1};
+    });
+    assert.ok(layout.square&&layout.inside,JSON.stringify(layout));
+  }
+  await checkCoverActions(p);
+  await checkCoverActions(mobile.page);
   await checkMusicFonts(mobile.page);
   await mobile.page.locator('.music-album').filter({hasText:'Essai modifié'}).click();
   await mobile.page.locator('.music-tracks button').nth(1).click();
@@ -338,8 +354,11 @@ try{
   await editorForm.getByRole('button',{name:'Confirmer la suppression'}).click();
   await p.getByText(/Création supprimée\./).waitFor();
   assert.equal(await p.locator('.music-album').filter({hasText:'Mise à jour entre appareils'}).count(),0);
-  await p.getByRole('button',{name:'Créations supprimées',exact:true}).click();
+  await p.locator('#settings').click();
+  await p.getByRole('button',{name:'Musique · Créations supprimées',exact:true}).click();
   await p.getByRole('button',{name:'Restaurer Mise à jour entre appareils',exact:true}).click();
+  await p.getByText('Création restaurée.',{exact:true}).waitFor();
+  await p.locator('#dialog').getByRole('button',{name:'Fermer',exact:true}).click();
   await p.locator('.music-album').filter({hasText:'Mise à jour entre appareils'}).waitFor();
   assert.equal(await p.getByText('Brouillon à ignorer',{exact:true}).count(),0);
   assert.deepEqual([...errors,...mobile.errors,...unauthorized.errors],[]);
