@@ -261,6 +261,35 @@ try{
   await p.locator('audio').evaluate(audio=>audio.dispatchEvent(new Event('ended')));
   await p.waitForFunction(()=>document.querySelector('.music-lyrics div')?.textContent==='Paroles de la piste B');
   assert.equal(await p.locator('.music-song-heading h3').innerText(),await p.locator('.music-now strong').innerText());
+  async function checkModeIcons(page,mobile=false){
+    const modes=page.getByRole('group',{name:'Mode de lecture'});
+    const audio=modes.getByRole('button',{name:'Audio',exact:true});
+    const clip=modes.getByRole('button',{name:'Clip vidéo',exact:true});
+    assert.equal(await audio.getAttribute('title'),'Audio');
+    assert.equal(await clip.getAttribute('title'),'Clip vidéo');
+    const badge=page.locator('.music-track-duration').getByRole('img',{name:'Clip disponible'});
+    assert.equal(await badge.locator('svg').innerHTML(),await clip.locator('svg').innerHTML());
+    const layout=await clip.evaluate(button=>{
+      const artist=document.querySelector('.music-artists [aria-pressed=true]');
+      const heading=button.closest('.music-song-heading');
+      const audio=heading.querySelector('[data-m=audio]');
+      const rect=button.getBoundingClientRect();
+      const title=heading.querySelector('h3').getBoundingClientRect();
+      const active=getComputedStyle(button),inactive=getComputedStyle(audio);
+      return {sameColor:active.backgroundColor===getComputedStyle(artist).backgroundColor,
+        cream:active.color,inactiveColor:inactive.color,transparent:inactive.backgroundColor,
+        border:inactive.borderTopWidth,width:rect.width,height:heading.offsetHeight,
+        aligned:Math.abs(rect.top+rect.height/2-title.top-title.height/2)<1};
+    });
+    assert.ok(layout.sameColor&&layout.aligned,JSON.stringify(layout));
+    assert.equal(layout.cream,'rgb(255, 244, 226)');
+    assert.equal(layout.inactiveColor,'rgb(117, 74, 44)');
+    assert.equal(layout.transparent,'rgba(0, 0, 0, 0)');
+    assert.equal(layout.border,'0px');
+    assert.ok(layout.height<=41);
+    assert.ok(layout.width>=(mobile?44:38));
+  }
+  await checkModeIcons(p);
   const clipFrame=p.locator('.music-stage .music-youtube iframe');
   await clipFrame.waitFor();
   await p.locator('.music-player [data-m=play][data-state=pause]').waitFor();
@@ -333,6 +362,7 @@ try{
   await mobile.page.locator('.music-album').filter({hasText:'Essai modifié'}).click();
   await mobile.page.locator('.music-tracks button').nth(1).click();
   await mobile.page.locator('.music-stage .music-youtube iframe').waitFor();
+  await checkModeIcons(mobile.page,true);
   await mobile.page.locator('.music-player [data-m=play][data-state=pause]').waitFor();
   assert.equal(await mobile.page.locator('audio[src]').count(),0);
   await mobile.page.locator('.music-tracks button').first().click();

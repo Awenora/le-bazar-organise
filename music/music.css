@@ -1,11 +1,11 @@
-.music-page{max-width:1740px;margin:12px auto;padding:18px 22px;color:var(--ink,#302117);background:var(--paper,#fff1dc);border:1px solid #ad8b6666;border-radius:12px}
+.music-page{--music-active:#754a2c;--music-active-ink:#fff4e2;max-width:1740px;margin:12px auto;padding:18px 22px;color:var(--ink,#302117);background:var(--paper,#fff1dc);border:1px solid #ad8b6666;border-radius:12px}
 .music-page h3{margin:0;font-family:inherit;font-size:1.125rem;font-weight:600;line-height:1.35}
 .music-heading,.music-song-heading,.music-fields{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .music-heading h2{margin:0;font:700 2rem Georgia,serif;padding-right:15px;border-right:1px solid #ad8b66}
 .music-heading-actions{display:flex;gap:4px;margin-inline-start:auto}
 .music-artists{display:flex;gap:6px;flex-wrap:wrap}
 .music-artists button{font-size:.875rem;padding:4px 9px;max-width:100%;overflow-wrap:anywhere}
-.music-page .music-artists button[aria-pressed=true]{background:#754a2c!important;color:#fff4e2}
+.music-page .music-artists button[aria-pressed=true]{background:var(--music-active)!important;color:var(--music-active-ink)}
 .music-page button{font:inherit;background:var(--field,#fff3df);color:inherit;border:1px solid #ad8b6677;border-radius:7px;padding:6px 10px;cursor:pointer}
 .music-page button[aria-pressed=true]:not(.music-album,.music-tracks button){background:#754a2c;color:#fff4e2}
 .music-page button:focus-visible,.music-player :focus-visible{outline:2px solid #9a5c2e;outline-offset:3px}
@@ -45,8 +45,19 @@
 .music-page .music-detail .music-tracks button{background:transparent!important}
 .music-song-heading{min-height:38px;justify-content:space-between;margin-bottom:8px}
 .music-song-heading h3{font-size:clamp(1.25rem,2vw,1.65rem);font-weight:700;min-width:0;overflow-wrap:anywhere}
-.music-mode{display:flex;background:#aa885537;border-radius:18px;padding:2px}
-.music-mode button{border:0;border-radius:18px;background:transparent}
+.music-song-heading:has(.music-mode){flex-wrap:nowrap}
+.music-mode{display:flex;align-items:center;gap:2px;flex:none}
+#main .music-page .music-mode button{
+  display:grid;place-items:center;width:38px;height:38px;padding:0;
+  background:transparent!important;color:var(--music-active)!important;border:0;border-radius:18px;box-shadow:none
+}
+#main .music-page .music-mode button[aria-pressed=true]{
+  background:var(--music-active)!important;color:var(--music-active-ink)!important
+}
+.music-mode-icon{display:block;width:21px;height:21px;flex:none;pointer-events:none}
+.music-track-duration{display:inline-flex;align-items:center;justify-content:flex-end;gap:5px;white-space:nowrap}
+.music-track-clip{color:var(--music-active)}
+.music-track-clip .music-mode-icon{width:15px;height:15px}
 .music-stage{position:relative;display:grid;place-items:center;aspect-ratio:16/9;background:#94734d44;border-radius:8px;overflow:hidden}
 .music-stage[data-mode=audio] img{object-fit:contain}
 .music-cover-mark{font-size:3.5rem;color:#754a2c}
@@ -126,6 +137,7 @@
 .music-editor-cover{width:64px;height:64px;object-fit:cover}
 .music-export button{margin:4px}
 @media(max-width:850px){
+  #main .music-page .music-mode button{width:44px}
   .music-page{padding:10px;margin:5px auto}
   #main .music-page button.music-icon-button{width:44px;height:44px}
   .music-album-card{--music-action-width:30px}

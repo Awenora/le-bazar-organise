@@ -4,6 +4,17 @@ import {youtubeId,youtubeLink} from './youtube.mjs?v=3';
 import {libraryMonitor} from './sync.mjs';
 import {draftAccess} from './drafts.mjs';
 
+const modeIcons={
+  audio:'<path d="M3 13v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="12" width="4" height="7" rx="1.5"/><rect x="17" y="12" width="4" height="7" rx="1.5"/>',
+  clip:'<rect x="2.5" y="6" width="12.5" height="12" rx="2"/><path d="m15 10 5.2-3a.8.8 0 0 1 1.3.7v8.6a.8.8 0 0 1-1.3.7L15 14"/>'
+};
+function modeIcon(mode){
+  return '<svg class="music-mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+modeIcons[mode]+'</svg>';
+}
+function modeButton(mode,label){
+  return '<button type="button" data-m="'+mode+'" aria-label="'+label+'" title="'+label+'">'+modeIcon(mode)+'</button>';
+}
+
 export function createMusic(service){
   const element=document.createElement('section'),bar=document.createElement('section');
   element.className='music-page';
@@ -174,8 +185,8 @@ export function createMusic(service){
     element.innerHTML='<div class="music-heading"><h2>Notre musique</h2>'+filters+
       (library?.manage?'<div class="music-heading-actions">'+iconButton('add','Ajouter une création')+'</div>':'')+'</div><p class="music-status" role="status"></p>'+
       '<div class="music-albums" aria-label="Créations musicales du foyer">'+filteredAlbums().map(albumTile).join('')+'</div>'+
-      (album?(song?'<div class="music-detail"><ol class="music-tracks" aria-label="Chansons">'+album.tracks.map((entry,i)=>'<li><button type="button" data-track="'+esc(entry.id)+'" aria-pressed="'+(entry.id===trackId)+'"><span>'+(i+1)+'.</span><strong>'+esc(entry.title)+'</strong><span>'+((entry.video||entry.youtubeId)?'<span aria-label="Clip disponible" title="Clip disponible">▣ </span>':'')+time(entry.duration)+'</span></button></li>').join('')+
-        '</ol><section class="music-central"><div class="music-song-heading"><h3>'+esc(song.title)+'</h3>'+((song.video||song.youtubeId)?'<div class="music-mode"><button type="button" data-m="audio">Audio</button><button type="button" data-m="clip">Clip vidéo</button></div>':'')+'</div><div class="music-stage"></div></section><section class="music-lyrics"><h3>Paroles</h3><div tabindex="0">'+esc(song.lyrics||'Aucune parole renseignée.')+'</div></section></div>':'<p>Aucun titre dans cet album.</p>'):'')+
+      (album?(song?'<div class="music-detail"><ol class="music-tracks" aria-label="Chansons">'+album.tracks.map((entry,i)=>'<li><button type="button" data-track="'+esc(entry.id)+'" aria-pressed="'+(entry.id===trackId)+'"><span>'+(i+1)+'.</span><strong>'+esc(entry.title)+'</strong><span class="music-track-duration">'+((entry.video||entry.youtubeId)?'<span class="music-track-clip" role="img" aria-label="Clip disponible" title="Clip disponible">'+modeIcon('clip')+'</span>':'')+time(entry.duration)+'</span></button></li>').join('')+
+        '</ol><section class="music-central"><div class="music-song-heading"><h3>'+esc(song.title)+'</h3>'+((song.video||song.youtubeId)?'<div class="music-mode" role="group" aria-label="Mode de lecture">'+modeButton('audio','Audio')+modeButton('clip','Clip vidéo')+'</div>':'')+'</div><div class="music-stage"></div></section><section class="music-lyrics"><h3>Paroles</h3><div tabindex="0">'+esc(song.lyrics||'Aucune parole renseignée.')+'</div></section></div>':'<p>Aucun titre dans cet album.</p>'):'')+
       '<div class="music-edit" hidden></div><div class="music-export" hidden></div>';
     const tiles=query('.music-albums');tiles.scrollLeft=left;
     covers();updateStage();drawEditor();
