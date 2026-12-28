@@ -108,6 +108,11 @@ export async function preview({directory,source,backup,title,password,guestPassw
             async list(){const {albumOrder}=await import('/music/model.mjs');const data=await preview('library');data.archived=data.albums.filter(a=>a.archived&&a.editable);data.albums=albumOrder(data.albums);return data;},
             async upload(path,file,progress){const response=await fetch('/preview/file/'+path,{method:'PUT',body:file});if(!response.ok)throw new Error((await response.json()).error);progress(file.size,file.size);},
             async save(album){return preview('library',{method:'POST',body:JSON.stringify(album)});},
+            async thumbnailUrl(path){return (await preview('thumbnail/'+path+'?disponible=1'))?'/preview/thumbnail/'+path:null;},
+            async storeThumbnail(path,blob){
+              const response=await fetch('/preview/thumbnail/'+path,{method:'PUT',body:blob});
+              if(!response.ok)throw Error('Miniature indisponible.');
+            },
             async url(path,download=false){return '/preview/file/'+path+(download?'?download=1':'');},
             export(album){return {format:'bazar-musique-1',artist:album.artist||'PhilD',albums:[album]};}
           };
@@ -143,6 +148,24 @@ export async function preview({directory,source,backup,title,password,guestPassw
           return asJson(res,200,{id:album.id,revision:album.revision});
         });
         writes=op.catch(()=>{});return await op;
+      }
+      if(pathname.startsWith('/preview/thumbnail/')){
+        const name=pathname.slice('/preview/thumbnail/'.length),match=mediaPath.exec(name);
+        const album=match&&library.albums.find(album=>album.id===match[1]);
+        if(!allowed(album,user)||album.cover!==name)return asJson(res,404,{error:'Pochette introuvable.'});
+        const target=path.join(media,name.replaceAll('/','_')+'.cover-512.webp');
+        if(req.method==='PUT'){
+          if(req.headers['content-type']!=='image/webp')return asJson(res,415,{error:'WebP requis.'});
+          const bytes=await body(req,256*1024);
+          if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')return asJson(res,415,{error:'WebP requis.'});
+          await writeFile(target,bytes,{flag:'wx'}).catch(error=>{if(error.code!=='EEXIST')throw error;});
+          return asJson(res,200,true);
+        }
+        const file=await stat(target).catch(()=>null);
+        if(new URL(req.url,'http://127.0.0.1').searchParams.has('disponible'))return asJson(res,200,!!file);
+        if(!file)return asJson(res,404,{error:'Miniature introuvable.'});
+        res.writeHead(200,{'Content-Type':'image/webp','Content-Length':file.size});
+        return createReadStream(target).pipe(res);
       }
       if(pathname.startsWith('/preview/file/')){
         const name=pathname.slice('/preview/file/'.length),match=mediaPath.exec(name);

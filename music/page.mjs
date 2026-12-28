@@ -3,6 +3,7 @@ import {player,escape as esc,time} from './player.mjs?v=7';
 import {youtubeId,youtubeLink} from './youtube.mjs?v=3';
 import {libraryMonitor} from './sync.mjs';
 import {draftAccess} from './drafts.mjs';
+import {coverThumbnails,makeCoverThumbnail} from './covers.mjs?v=1';
 
 const modeIcons={
   audio:'<path d="M3 13v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="12" width="4" height="7" rx="1.5"/><rect x="17" y="12" width="4" height="7" rx="1.5"/>',
@@ -102,28 +103,56 @@ export function createMusic(service){
       updateStage();
     }
   }
-  function changeCover(img,path){
-    if(!img||img.dataset.path===(path||''))return;
-    img.dataset.path=path||'';
-    img.hidden=true;img.removeAttribute('src');
-    if(!path)return;
+  function originalCoverUrl(path){
     if(!knownCovers.has(path)){
       const url=service.url(path).catch(error=>{knownCovers.delete(path);throw error;});
       knownCovers.set(path,url);
       setTimeout(()=>{if(knownCovers.get(path)===url)knownCovers.delete(path);},90*1000);
     }
-    knownCovers.get(path).then(url=>{if(img.dataset.path===path){img.src=url;img.hidden=false;}},()=>{if(img.dataset.path===path)img.dataset.path='';});
+    return knownCovers.get(path);
   }
+  const thumbnails=coverThumbnails({originalUrl:originalCoverUrl,remoteUrl:service.thumbnailUrl,storeRemote:service.storeThumbnail});
+  function changeCover(img,path,thumbnail=false){
+    if(!img||img.dataset.path===(path||''))return Promise.resolve();
+    img.dataset.path=path||'';
+    img.hidden=true;img.removeAttribute('src');
+    if(!path)return Promise.resolve();
+    return (thumbnail?thumbnails.url(path):originalCoverUrl(path)).then(url=>{if(img.dataset.path===path){img.src=url;img.hidden=false;}},()=>{if(img.dataset.path===path)img.dataset.path='';});
+  }
+  let coverGeneration=0;
   function covers(){
     coverObserver?.disconnect();
+    const generation=++coverGeneration;
+    const strip=query('.music-albums'),pending=new Set(library?.albums.map(album=>album.cover).filter(Boolean));
+    let idleScheduled=false;
+    const idle=callback=>window.requestIdleCallback?requestIdleCallback(callback,{timeout:1500}):setTimeout(callback,700);
+    function backfill(){
+      if(idleScheduled||!pending.size||navigator.connection?.saveData)return;
+      idleScheduled=true;
+      idle(async()=>{
+        idleScheduled=false;
+        if(generation!==coverGeneration||!visible||!strip.isConnected||document.hidden)return;
+        const next=pending.values().next().value;
+        if(!next)return;
+        pending.delete(next);
+        await thumbnails.url(next).catch(()=>{});
+        backfill();
+      });
+    }
     coverObserver=new IntersectionObserver(entries=>{
+      const visible=[];
       for(const entry of entries)if(entry.isIntersecting){
         const cover=entry.target.querySelector('img[data-cover]');
-        if(cover)changeCover(cover,cover.dataset.cover);
+        if(cover){
+          pending.delete(cover.dataset.cover);
+          visible.push(changeCover(cover,cover.dataset.cover,true));
+        }
         coverObserver.unobserve(entry.target);
       }
-    },{root:query('.music-albums'),rootMargin:'0px 120px'});
-    for(const cover of element.querySelectorAll('img[data-cover]'))coverObserver.observe(cover.parentElement);
+      void Promise.all(visible).then(backfill);
+    },{root:strip,rootMargin:'0px 100px'});
+    for(const cover of strip.querySelectorAll('img[data-cover]'))coverObserver.observe(cover.parentElement);
+    if(!strip.querySelector('img[data-cover]'))backfill();
   }
   function moveVideo(){if(playback.video.parentElement!==playback.dock)playback.dock.append(playback.video);}
   function updateStage(){
@@ -221,7 +250,7 @@ export function createMusic(service){
       list.scrollTop+=row.top<bounds.top?row.top-bounds.top:Math.max(0,row.bottom-bounds.bottom);
     }
     if(lyrics&&previousSong===viewedSong)lyrics.scrollTop=lyricsScroll;
-    if(tiles)covers();else coverObserver?.disconnect();
+    if(tiles)covers();else {coverGeneration++;coverObserver?.disconnect();}
     updateStage();drawEditor();
     if(!library&&!loadPromise)message('Ouverture de la discothèque…');
     if(library&&!filteredAlbums().length)message(selectedArtist?'Aucune création pour cet artiste.':'Aucun album accessible.');
@@ -229,7 +258,7 @@ export function createMusic(service){
   function revokeLibrary(text){
     if(!library&&!editor)return;
     void discard();
-    library=null;knownCovers.clear();playback.select(null,null);draw();
+    library=null;thumbnails.configure(null);knownCovers.clear();playback.select(null,null);draw();
     message(text);
   }
   function acceptLibrary(result){
@@ -241,6 +270,7 @@ export function createMusic(service){
     const changed=!library||result.version!==library.version;
     if(changed)knownCovers.clear();
     library=result;
+    thumbnails.configure(result.account,result.albums.map(album=>album.cover).filter(Boolean));
     monitor?.accept(result.version);
     editorKey='musique:'+result.account;
     const playing=playback.state(),album=library.albums.find(entry=>entry.id===playing.album?.id);
@@ -456,6 +486,8 @@ export function createMusic(service){
       }
       if(failures.length){upload.textContent=failures.join(' · ')+' · Enregistre de nouveau pour reprendre.';return;}
       const saved=await service.save(album);
+      const cover=editor?.files[album.cover]?.thumbnail;
+      if(!archive&&cover)thumbnails.remember(album.cover,cover);
       await discard();
       if(!matchesArtist(album))selectedArtist='';
       activeId=saved.id;
@@ -529,6 +561,7 @@ export function createMusic(service){
             bitmap.close();
           }
           owner[kind]=stage(files[0],kind);
+          if(kind==='cover')editor.files[owner[kind]].thumbnail=await makeCoverThumbnail(files[0]).catch(()=>null);
         }
         dropPreview(old);
       }
@@ -672,6 +705,6 @@ export function createMusic(service){
     },
     leave(){visible=false;cinema=false;playback.setPageVisible(false);moveVideo();},
     signIn(){if(!connected){connected=true;if(visible){draw();monitor?.start();void load();}}},
-    signOut(){if(!connected)return;sessionVersion++;connected=false;listening=false;monitor?.stop();clearTimeout(saveTimer);library=null;editor=null;editorKey=null;knownCovers.clear();for(const url of previews.values())URL.revokeObjectURL(url);previews.clear();playback.select(null,null);element.textContent=visible?'Reconnecte-toi au Bazar pour ouvrir Musique.':'';}
+    signOut(){if(!connected)return;sessionVersion++;connected=false;listening=false;monitor?.stop();clearTimeout(saveTimer);library=null;editor=null;editorKey=null;thumbnails.configure(null);knownCovers.clear();for(const url of previews.values())URL.revokeObjectURL(url);previews.clear();playback.select(null,null);element.textContent=visible?'Reconnecte-toi au Bazar pour ouvrir Musique.':'';}
   };
 }

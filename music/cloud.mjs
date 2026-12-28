@@ -4,6 +4,7 @@ const project='https://zzqjjvynglowmxzfqsje.supabase.co';
 const key='sb_publishable_OfMDbiWlHgMnKfGJKJrjKg_IY-_aYuk';
 
 export function connectPhilD(bazarClient,{request=fetch}={}){
+  let sharedThumbnails=false;
   async function call(action,details={}){
     const session=(await bazarClient.auth.getSession()).data.session;
     if(!session)throw new Error('Reconnecte-toi au Bazar pour ouvrir Musique.',{cause:{code:'42501'}});
@@ -26,6 +27,7 @@ export function connectPhilD(bazarClient,{request=fetch}={}){
       version:()=>call('version'),
       async list(){
         const library=await call('library');
+        sharedThumbnails=library.coverThumbnails===true;
         return {...library,albums:albumOrder(library.albums),archived:library.albums.filter(a=>a.archived&&a.editable),sharedHousehold:true};
       },
       async upload(path,file,progress){
@@ -37,6 +39,17 @@ export function connectPhilD(bazarClient,{request=fetch}={}){
         progress(file.size,file.size);
       },
       save:album=>call('save',{album}),
+      thumbnailUrl:path=>sharedThumbnails?call('thumbnail',{path}):Promise.resolve(null),
+      async storeThumbnail(path,blob){
+        if(!sharedThumbnails)return;
+        const image=await new Promise((resolve,reject)=>{
+          const reader=new FileReader();
+          reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+          reader.onerror=()=>reject(reader.error);
+          reader.readAsDataURL(blob);
+        });
+        await call('thumbnail-upload',{path,image});
+      },
       url:(path,download)=>path?call('read',{path,download}):Promise.resolve(''),
       export(album){return {format:'bazar-musique-1',artist:artistName(album),albums:[album],media:collectMedia(album)};}
     }

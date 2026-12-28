@@ -9,7 +9,7 @@ const familyProject='https://udatfopdfghaonsaijcd.supabase.co';
 const familyKey='sb_publishable_rOUj15buJKySDiIXA4-Wgg_a8W8k9xu';
 const household='b7322f6b-7918-4e65-996f-ee041d9942ef';
 const checked=new Map<string,number>();
-const actions=new Set(['version','library','save','read','upload']);
+const actions=new Set(['version','library','save','read','upload','thumbnail','thumbnail-upload']);
 const privatePath=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}){3}\.(?:mp3|mp4|jpg|webp|png)$/;
 
 async function isFamily(authorization:string|null){
@@ -55,9 +55,33 @@ Deno.serve(async request=>{
     try{input=JSON.parse(text);}catch{return send(400,{code:'INVALID_JSON'});}
     if(!actions.has(input?.action))return send(400,{code:'ACTION'});
     const {action,path,album,download}=input;
+    const wantsThumbnail=action==='thumbnail'||action==='thumbnail-upload';
+    if(wantsThumbnail){
+      if(typeof path!=='string'||!privatePath.test(path)||!/[.](jpg|png|webp)$/.test(path))return send(400,{code:'PATH'});
+      const {data:allowed,error}=await admin.schema('bazar').rpc('music_family_gateway',{p_action:'read',p_album:null,p_path:path});
+      if(error||allowed!==true)return send(403,{code:'42501'});
+      // Derive the preview from an authorized, immutable original, never a path supplied by the caller.
+      const thumbnail=path+'.cover-512.webp';
+      if(action==='thumbnail'){
+        const {data:signed}=await bucket.createSignedUrl(thumbnail,120);
+        return send(200,{value:signed?.signedUrl||null});
+      }
+      if(typeof input.image!=='string'||input.image.length>350000)return send(400,{code:'THUMBNAIL'});
+      let bytes;
+      try{bytes=Uint8Array.from(atob(input.image),char=>char.charCodeAt(0));}
+      catch{return send(400,{code:'THUMBNAIL'});}
+      const decoder=new TextDecoder();
+      if(bytes.length<20||bytes.length>256*1024||decoder.decode(bytes.slice(0,4))!=='RIFF'||decoder.decode(bytes.slice(8,12))!=='WEBP'){
+        return send(400,{code:'THUMBNAIL'});
+      }
+      const {error:failure}=await bucket.upload(thumbnail,new Blob([bytes],{type:'image/webp'}),{contentType:'image/webp',cacheControl:'86400',upsert:false});
+      if(failure&&String(failure.statusCode)!=='409')return send(503,{code:'THUMBNAIL'});
+      return send(200,{value:true});
+    }
     if((action==='read'||action==='upload')&&(typeof path!=='string'||!privatePath.test(path)))return send(400,{code:'PATH'});
     const {data,error}=await admin.schema('bazar').rpc('music_family_gateway',{p_action:action,p_album:album||null,p_path:path||null});
     if(error)return send(error.code==='42501'?403:error.code==='40001'?409:400,{code:error.code});
+    if(action==='library')return send(200,{value:{...data,coverThumbnails:true}});
     if(action!=='read'&&action!=='upload')return send(200,{value:data});
     if(data!==true)return send(403,{code:'42501'});
     if(action==='read'){

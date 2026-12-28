@@ -168,6 +168,10 @@ try{
   }
   await p.locator('.music-album').filter({hasText:title}).waitFor();
   await p.waitForFunction(()=>document.querySelector('.music-album img')?.naturalWidth>0);
+  const thumbnail=await p.locator('.music-album img').first().evaluate(img=>({
+    source:img.currentSrc.split(':')[0],edge:Math.max(img.naturalWidth,img.naturalHeight)
+  }));
+  assert.deepEqual(thumbnail,{source:'blob',edge:512});
   assert.equal(await p.locator('.music-detail,.music-lyrics,.music-stage').count(),0);
   assert.equal(await p.locator('.music-player').isVisible(),false);
   assert.ok((await p.locator('.music-album').first().innerText()).includes(title));
@@ -175,6 +179,8 @@ try{
   assert.equal(await p.locator('.music-album').first().locator('.music-release').innerText(),'PhilD · Album');
   await openRelease(p,title);
   assert.equal(await p.locator('.music-albums').count(),0);
+  await p.waitForFunction(()=>document.querySelector('.music-stage img')?.naturalWidth>512);
+  assert.match(await p.locator('.music-stage img').getAttribute('src'),/preview\/file\//);
   assert.equal(await p.locator('.music-tracks li').count(),(await readdir(source)).filter(f=>f.endsWith('.mp3')).length);
   await checkMusicFonts(p);
   for(const viewport of [{width:1440,height:650},{width:768,height:1024}]){
