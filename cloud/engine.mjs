@@ -279,7 +279,23 @@ export class CloudEngine {
       this.confirmedRead={rows:this.state.rows,revision:rows.reduce((max,row)=>Math.max(max,Number(row.revision)),0)};
     }
   }
-  async flush(){
+  independentPlanning(diff){
+    const paths=diff.map(change=>[JSON.parse(change.key),change]);
+    // A meal move can also edit feedback, parking, the trash or stock.
+    // Keep these transactions together when the photo queue is blocked.
+    const linked=new Set(['feedback','parking','trash','stock']);
+    if(paths.some(([path])=>linked.has(path[0])))return [];
+    const confirmed=this.state.rows.filter(row=>!row.deleted&&row.path[0]==='recipes');
+    const recipes=inflate(cells(confirmed)).recipes||[];
+    const known=new Set(recipes.map(recipe=>recipe.id));
+    const planning=paths.filter(([path])=>path[0]==='plans').map(([,change])=>change);
+    if(planning.some(change=>{
+      const id=change.value?.value?.recipeId;
+      return id&&!known.has(id);
+    }))return [];
+    return planning;
+  }
+  async flush({planningOnly=false}={}){
     if(this.busy)return;this.busy=true;
     try{
       // Do not create a new request ID after a network timeout. Retry exactly.
@@ -287,7 +303,9 @@ export class CloudEngine {
       await this.readRemote();
       if(this.state.conflicts.length)return;
       for(let loop=0;loop<5;loop++){
-        const diff=this.pending();if(!diff.length)return;
+        const pending=this.pending();
+        const diff=planningOnly?this.independentPlanning(pending):pending;
+        if(!diff.length)return;
         const revisions=new Map(this.state.rows.map(r=>[key(r.path),Number(r.revision)]));
         const batch=diff.map(c=>({path:JSON.parse(c.key),value:c.value,deleted:c.deleted,expected:revisions.get(c.key)||0}));
         if(batch.length>10000)throw Error('Trop de modifications : conservation locale, aucun remplacement global.');

@@ -1,8 +1,8 @@
 import {config} from './config.mjs';
-import {CloudEngine} from './engine.mjs?v=report-demarrage';
+import {CloudEngine} from './engine.mjs?v=planning-sync';
 import {equal} from './records.mjs?v=synchronisation-comparaison-1';
 import {createBackend} from './backend.mjs?v=photos-recettes';
-import {PrivateMedia} from './media.mjs?v=avatar-reference-20261110-1';
+import {PrivateMedia,pendingMedia} from './media.mjs?v=planning-sync';
 import {encodeCache,decodeCache} from './cache-codec.mjs?v=perf-cache';
 import {encodeFamilyCache,decodeFamilyCache,createStockCacheEncoder} from './family-cache.mjs?v=stock-sauvegarde-ciblee';
 import {openCacheOverflow} from './cache-overflow.mjs';
@@ -370,7 +370,7 @@ try{
     }catch{} // Reapply this local migration when its copy is unavailable.
   }
   uiSnapshot=engine.view();
-  let scannedMedia,courseJournal={},courseJournalTimer,storageRetryAt=0,localWriteFailed=false;
+  let scannedMedia,mediaRefreshRequest,mediaFailure,courseJournal={},courseJournalTimer,storageRetryAt=0,localWriteFailed=false;
   function flushCourseJournal(){
     if(!Object.keys(courseJournal).length)return true;
     try{
@@ -474,36 +474,49 @@ try{
       bridge.syncing=(async()=>{
       try{
         await store.flush(storageKey);
-        await initialMedia;
         const auth=await client.auth.getSession();
         if(!auth.data.session){bridge.authRequired=true;bridge.status='pending';bridge.tryApply?.();return;}
         bridge.authRequired=false;
         // Only newly referenced images are sent; migrated images are resolved,
         // never reimported. If offline, the original bytes/reference remain queued.
-        const snapshot=engine.state.want,images=[];
-        if(snapshot!==scannedMedia){
-          const current=engine.view();
-          current.recipes?.forEach((r,i)=>{if(r.photo&&!media.sources.has(r.photo)&&!backend.isRecipePhotoUrl?.(r.photo))images.push({value:r.photo,path:['recipes',String(i),'photo'],recipeId:r.id});});
-          for(const [id,value]of Object.entries(current.profileAvatars||{}))if(typeof value==='string'&&!media.sources.has(value))images.push({value,path:['profileAvatars',id]});
-        }
-        for(const image of images){
-          if(!/^(data:image\/|https?:|assets\/)/.test(image.value)||image.value.startsWith('data:image/svg'))continue;
-          let blob;
-          try{blob=await fetch(image.value).then(r=>{if(!r.ok)throw Error();return r.blob();});}
-          catch(error){
-            if(!/^https?:/.test(image.value))throw Error('Nouvelle image non accessible ; conservée localement.');
-            if(!['127.0.0.1','localhost'].includes(location.hostname))blob=await (await recipeImport()).fetchImportedImage(client,image.value);
-            else{
-              const cached=await fetch('/api/cache-recipe-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:image.value})}).then(r=>{if(!r.ok)throw Error('Photo non récupérée ; version locale conservée.');return r.json();});
-              blob=await fetch(cached.photo).then(r=>r.blob());
+        const snapshot=engine.state.want;
+        const images=snapshot===scannedMedia?[]:pendingMedia(engine.view(),engine.state.rows,media.sources,backend.isRecipePhotoUrl);
+        const sameImages=images.length===mediaFailure?.images.length&&images.every((image,index)=>{
+          const previous=mediaFailure.images[index];
+          return image.value===previous.value&&image.recipeId===previous.recipeId&&equal(image.path,previous.path);
+        });
+        let imageError=sameImages&&Date.now()<mediaFailure.retryAt?mediaFailure.error:null;
+        if(!imageError){
+          try{
+            for(const image of images){
+              if(!/^(data:image\/|https?:|assets\/)/.test(image.value)||image.value.startsWith('data:image/svg'))continue;
+              let blob;
+              try{blob=await fetch(image.value).then(r=>{if(!r.ok)throw Error();return r.blob();});}
+              catch(error){
+                if(!/^https?:/.test(image.value))throw Error('Nouvelle image non accessible ; conservée localement.');
+                if(!['127.0.0.1','localhost'].includes(location.hostname))blob=await (await recipeImport()).fetchImportedImage(client,image.value);
+                else{
+                  const cached=await fetch('/api/cache-recipe-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:image.value})}).then(r=>{if(!r.ok)throw Error('Photo non récupérée ; version locale conservée.');return r.json();});
+                  blob=await fetch(cached.photo).then(r=>r.blob());
+                }
+              }
+              await backend.newImage(blob,[{path:image.path,recipeId:image.recipeId,originalReference:image.value.startsWith('data:')?'inline-preserved-in-shared-data':image.value}]);
             }
+            mediaFailure=null;
+          }catch(error){
+            imageError=error;
+            mediaFailure={images,error,retryAt:Date.now()+30000};
           }
-          await backend.newImage(blob,[{path:image.path,recipeId:image.recipeId,originalReference:image.value.startsWith('data:')?'inline-preserved-in-shared-data':image.value}]);
         }
-        if(images.length||!bridge.mediaRefresh||Date.now()-bridge.mediaRefresh>30000){await media.initialize();bridge.mediaRefresh=Date.now();}
-        scannedMedia=snapshot;
-        await engine.flush();
+        // Keep a pending photo local while letting a meal based on the
+        // already shared recipe library reach the other devices.
+        await engine.flush({planningOnly:Boolean(imageError)});
+        if(!imageError)scannedMedia=snapshot;
+        if(!mediaRefreshRequest&&(images.length||!bridge.mediaRefresh||Date.now()-bridge.mediaRefresh>30000)){
+          refreshPrivateMedia();
+        }
         bridge.remoteReady=true;
+        bridge.lastError=imageError?.message||null;
         bridge.status=engine.state.conflicts.length?'conflict':engine.pending().length?'pending':'synced';
       }catch(e){
         bridge.status='pending';bridge.lastError=e.message;
@@ -589,7 +602,11 @@ try{
   };
   const media=new PrivateMedia(backend,()=>engine.view(),store,'bazar-cloud-media-map:'+household.id);bridge.media=media;
   media.start();
-  const initialMedia=media.initialize().catch(error=>{bridge.lastError=error.message;});
+  function refreshPrivateMedia(){
+    bridge.mediaRefresh=Date.now();
+    mediaRefreshRequest=media.initialize().catch(()=>{}).finally(()=>{mediaRefreshRequest=null;});
+  }
+  refreshPrivateMedia();
   window.BAZAR_HAD_LOCAL_DATA=true;
   if(deferredCatalogue){
     let catalogueLoad;

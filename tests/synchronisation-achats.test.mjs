@@ -172,3 +172,52 @@ test('la fenêtre de conflit se ferme automatiquement après la reprise de la sy
  cloud.tryApply();
  assert.equal(dialog.open,false);
 });
+
+test('les anciennes images du foyer ne sont pas remises dans la file de synchronisation',async()=>{
+ const {pendingMedia}=await import('../cloud/media.mjs');
+ const shared={recipes:[
+   {id:'ancienne',photo:'assets/photo-indisponible.webp'},
+   {id:'modifiee',photo:'assets/ancien-format.jpg'}
+ ],profileAvatars:{ancien:'assets/avatar-indisponible.webp'}};
+ const device=structuredClone(shared);
+ device.recipes.reverse();
+ device.recipes[0].photo='data:image/png;base64,AAA';
+ device.recipes.push({id:'nouvelle',photo:'assets/nouvelle.webp'},{id:'stockee',photo:'https://example.test/stockee.webp'});
+ device.profileAvatars.nouveau='assets/avatar-nouveau.webp';
+ assert.deepEqual(pendingMedia(device,rows(shared,1),new Map(),url=>url.includes('stockee')),[
+  {value:'data:image/png;base64,AAA',path:['recipes','0','photo'],recipeId:'modifiee'},
+  {value:'assets/nouvelle.webp',path:['recipes','2','photo'],recipeId:'nouvelle'},
+  {value:'assets/avatar-nouveau.webp',path:['profileAvatars','nouveau']}
+ ]);
+});
+
+test('une photo bloque son envoi sans retarder les repas dont la recette est deja partagee',async()=>{
+ const confirmed={recipes:[{id:'existante'}],plans:{}};
+ let sharedRows=rows(confirmed,1);
+ const transmitted=[];
+ const remote={read:async()=>structuredClone(sharedRows),async commit(attempt){
+  const records=attempt.changes.map(c=>({path:c.path,value:c.value,deleted:c.deleted,revision:2}));
+  transmitted.push(...records.map(r=>r.path));
+  sharedRows.push(...records.map(r=>({...r,payload:r.value})));
+  return {accepted:true,records};
+ }};
+ const engine=new CloudEngine({storage:storage(),storageKey:'planning-photos',remote});
+ engine.initialize(sharedRows);
+ const before=engine.view(),edited=structuredClone(before);
+ edited.recipes.push({id:'nouvelle',photo:'assets/photo-indisponible.webp'});
+ edited.plans[moved]={midi:{recipeId:'nouvelle'},soir:{recipeId:'existante'}};
+ engine.edit(before,edited);
+ assert.deepEqual(engine.independentPlanning(engine.pending()),[]);
+ const independent=structuredClone(edited);
+ delete independent.plans[moved].midi;
+ engine.edit(edited,independent);
+ const coordinated=structuredClone(independent);
+ coordinated.feedback={test:{likes:['profil']}};
+ engine.edit(independent,coordinated);
+ assert.deepEqual(engine.independentPlanning(engine.pending()),[]);
+ engine.edit(coordinated,independent);
+ await engine.flush({planningOnly:true});
+ assert.deepEqual(transmitted,[['plans',moved],['plans',moved,'soir']]);
+ assert.equal(engine.view().recipes.find(recipe=>recipe.id==='nouvelle').photo,'assets/photo-indisponible.webp');
+ assert.ok(engine.pending().some(change=>JSON.parse(change.key)[0]==='recipes'));
+});

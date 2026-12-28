@@ -1,3 +1,25 @@
+import {inflate} from './records.mjs?v=synchronisation-comparaison-1';
+
+// Previously shared photos are display references, not pending uploads.
+export function pendingMedia(view,confirmedRows,sources,isRecipePhotoUrl){
+  const records=confirmedRows.filter(row=>!row.deleted&&['recipes','profileAvatars'].includes(row.path[0]));
+  const confirmed=inflate(new Map(records.map(row=>[JSON.stringify(row.path),row.payload])));
+  const photos=new Map((confirmed.recipes||[]).map(recipe=>[recipe.id,recipe.photo]));
+  const images=[];
+  view.recipes?.forEach((recipe,index)=>{
+    const value=recipe.photo;
+    if(value&&value!==photos.get(recipe.id)&&!sources.has(value)&&!isRecipePhotoUrl?.(value)){
+      images.push({value,path:['recipes',String(index),'photo'],recipeId:recipe.id});
+    }
+  });
+  for(const [id,value] of Object.entries(view.profileAvatars||{})){
+    if(typeof value==='string'&&value!==confirmed.profileAvatars?.[id]&&!sources.has(value)){
+      images.push({value,path:['profileAvatars',id]});
+    }
+  }
+  return images;
+}
+
 // Rendering resolver only. Never writes temporary URLs into business data.
 async function mediaDigest(bytes){
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
