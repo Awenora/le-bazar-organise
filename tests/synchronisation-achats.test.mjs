@@ -123,6 +123,16 @@ test('un ancien faux conflit enregistré localement est réévalué après recha
  engine.edit(base,local);
  assert.equal(engine.state.conflictOrigin,'local');
  assert.ok(engine.state.conflicts.length);
+ const previouslySaved=saved;
+ const cached=new CloudEngine({storage:cache,storageKey:'phone',remote:{}});
+ assert.equal(cached.retrySavedCarryOver(),true);
+ assert.deepEqual(cached.state.conflicts,[]);
+ assert.deepEqual(cached.view().manualShopping,[first,carried]);
+ assert.equal(cached.state.attempt,null);
+ cached.receive(rows(shared,3));
+ assert.deepEqual(cached.view().manualShopping,[carried]);
+
+ saved=previouslySaved;
  const genuine={...shared,manualShopping:[{...remaining,text:'Vraie modification'}]};
  const restarted=new CloudEngine({storage:cache,storageKey:'phone',remote:{}});
  restarted.receive(rows(genuine,2));

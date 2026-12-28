@@ -183,7 +183,7 @@ export class CloudEngine {
     if(equal(next.local.coursesLayout||{},action.layoutAfter))next.local.coursesLayout=clone(action.layoutBefore);
     next.want=array(current);next.actions.pop();this.persist(next);this.notify();return true;
   }
-  recoverLocalCarryOver(state,incoming){
+  recoverCarryOver(state,incoming){
     if(!state.conflictBase||!state.conflicts.length)return null;
     const base=map(state.conflictBase),want=map(state.want),recordedPeer=new Map(base);
     if(changes(base,want).some(finalizesPurchase))return null;
@@ -197,12 +197,23 @@ export class CloudEngine {
     const current=mergeRemote(base,want,incoming);
     return current.conflicts.length?null:current;
   }
+  retrySavedCarryOver(){
+    const state=this.state;
+    if(!state?.conflicts?.length||state.attempt||!state.incoming)return false;
+    const result=this.recoverCarryOver(state,cells(state.incoming));
+    if(!result)return false;
+    const next=clone(state);
+    next.drafts.push({time:new Date().toISOString(),data:this.view(),reason:'reconciled-purchases'});
+    next.rows=next.incoming;next.want=array(result.cells);next.incoming=null;next.conflicts=[];
+    delete next.conflictBase;delete next.conflictOrigin;
+    this.persist(next);this.notify();return true;
+  }
   receive(rows){
     if(this.state.attempt)return; // Resolve a possibly committed request first.
     if(equal(this.state.rows,rows)&&!this.state.conflicts.length)return;
     const next=clone(this.state),base=cells(next.rows),incoming=cells(rows);
     const heldLocal=next.conflicts.length&&next.conflictOrigin!=='remote';
-    const recoveredLocal=heldLocal&&this.recoverLocalCarryOver(next,incoming);
+    const recoveredLocal=heldLocal&&this.recoverCarryOver(next,incoming);
     const result=recoveredLocal||mergeRemote(base,map(next.want),incoming);
     // Keep locally detected conflicts unless every recorded divergence is a
     // proven carry-over with a position-only change and the current merge is safe.

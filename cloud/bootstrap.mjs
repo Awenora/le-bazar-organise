@@ -1,5 +1,5 @@
 import {config} from './config.mjs';
-import {CloudEngine} from './engine.mjs?v=report-reprise';
+import {CloudEngine} from './engine.mjs?v=report-demarrage';
 import {equal} from './records.mjs?v=synchronisation-comparaison-1';
 import {createBackend} from './backend.mjs?v=photos-recettes';
 import {PrivateMedia} from './media.mjs?v=avatar-reference-20261110-1';
@@ -296,6 +296,9 @@ try{
   const engine=new CloudEngine({storage:store,storageKey,displayStorage:store,remote:backend,notify:()=>{
     if(loaded&&!applyScheduled){applyScheduled=true;queueMicrotask(()=>{applyScheduled=false;window.BazarCloud.tryApply?.();});}
   }});
+  // Recover a proven old carry-over conflict before the page or network sync starts.
+  // Normal synchronization will still check the latest shared revision before sending.
+  try{engine.retrySavedCarryOver();}catch{} // Keep the existing durable state when saving fails.
   if(engine.state?.rows?.length)backend.seed?.(engine.state.rows);
   const useLocal=hasLibrary(engine.state?.rows);
   let rows;
