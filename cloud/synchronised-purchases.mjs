@@ -24,7 +24,8 @@ export function mergeRemote(base,local,remote){
  if(!delta.some(c=>/^\["(?:manualShopping|shoppingStockReceipts|weeklyRecipeAwards)"/.test(c.key)))return {...merge(base,local,remote),recovered:false};
  const before=inflate(base),ours=inflate(local),shared=inflate(remote);
  const paid=paidOrders(shared),localPaid=paidOrders(ours);
- const pending=new Map(),restored=new Map(local);
+ const pending=new Map(),carried=new Map(),restored=new Map(local);
+ const mergeBase=new Map(base);
  const duplicate=delta.find(c=>{
   const [field,week,identity]=JSON.parse(c.key);
   const key=manualKey(identity);
@@ -36,9 +37,10 @@ export function mergeRemote(base,local,remote){
  const previous=new Map((before.manualShopping||[]).filter(isOrder).map(row=>[row.key,row]));
  for(const row of ours.manualShopping||[]){
   const old=previous.get(row.key),purchased=paid.get(row.key);
-  if(!old||!purchased||row.shoppingWeek<=old.shoppingWeek||purchased>=row.shoppingWeek||
+  if(!old||!isOrder(row)||row.shoppingWeek<=old.shoppingWeek||
      localPaid.has(row.key)||!equal(withoutWeek(row),withoutWeek(old)))continue;
-  pending.set(row.key,{from:old.shoppingWeek,to:row.shoppingWeek});
+  if(purchased&&purchased<row.shoppingWeek)pending.set(row.key,{from:old.shoppingWeek,to:row.shoppingWeek});
+  else if(!purchased)carried.set(row.key,{from:old.shoppingWeek,to:row.shoppingWeek});
  }
  const sameAwardInputs=equal(ours.plans,before.plans)&&equal(ours.feedback,before.feedback)&&equal(ours.recipes,before.recipes);
  for(const change of delta){
@@ -48,6 +50,12 @@ export function mergeRemote(base,local,remote){
    const order=(local.get(change.key)||base.get(change.key))?.value;
    const move=order&&pending.get(order.key);
    const other=remote.get(change.key)?.value;
+   const carry=carried.get(order?.key);
+   if(carry&&change.deleted&&order.shoppingWeek===carry.from&&equal(order,other)){
+    // Removing an old week entry during carry-over can race with a position-only
+    // change caused by adding or removing unrelated purchases on another device.
+    mergeBase.set(change.key,remote.get(change.key));
+   }
    ignore=Boolean(move&&[move.from,move.to].includes(order.shoppingWeek))||
     Boolean(isOrder(order)&&other&&equal(local.get(change.key)?.value,other));
   }else if(field==='automaticRestock'){
@@ -63,5 +71,5 @@ export function mergeRemote(base,local,remote){
   }
   if(ignore){if(base.has(change.key))restored.set(change.key,base.get(change.key));else restored.delete(change.key);}
  }
- return {...merge(base,restored,remote),recovered:delta.some(c=>!equal(restored.get(c.key),local.get(c.key)))};
+ return {...merge(mergeBase,restored,remote),recovered:delta.some(c=>!equal(restored.get(c.key),local.get(c.key)))};
 }

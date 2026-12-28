@@ -76,3 +76,33 @@ test('deux validations concurrentes du même achat restent protégées même ent
  assert.ok(merged.conflicts.length);
  assert.deepEqual(inflate(merged.cells),remote);
 });
+
+test('le report conserve les achats et leurs coches quand la liste partagée a été réindexée',()=>{
+ const keys=['one-off-1','automatic-restock:p:1'];
+ const other=order('one-off-removed');
+ const replaced=Object.fromEntries(keys.map(key=>[identity(key),true]));
+ const pending=Object.fromEntries(keys.map(key=>[identity(key),{applied:false}]));
+ const base={manualShopping:[other,...keys.map(order)],shoppingCaddie:{[old]:replaced},
+  shoppingStockReceipts:{[old]:pending},inventory:{items:[{id:'stock',quantity:1}]}};
+ const local={...structuredClone(base),manualShopping:[other,...keys.map(key=>({...order(key),shoppingWeek:moved}))],
+  shoppingCaddie:{[old]:{},[moved]:replaced},shoppingStockReceipts:{[old]:{},[moved]:pending}};
+ const remote=structuredClone(base);
+ remote.manualShopping.shift();
+ remote.inventory.items[0].quantity=5;
+
+ const phone=new CloudEngine({storage:storage(),storageKey:'phone',remote:{}});
+ phone.initialize(rows(base,1));
+ phone.edit(phone.view(),local);
+ phone.receive(rows(remote,2));
+
+ assert.deepEqual(phone.state.conflicts,[]);
+ assert.deepEqual(phone.view().manualShopping,keys.map(key=>({...order(key),shoppingWeek:moved})));
+ assert.deepEqual(phone.view().shoppingCaddie[moved],replaced);
+ assert.deepEqual(phone.view().shoppingStockReceipts[moved],pending);
+ assert.equal(phone.view().inventory.items[0].quantity,5);
+
+ remote.manualShopping[0].text='Modifié dans la version partagée';
+ const realConflict=mergeRemote(flatten(base),flatten(local),flatten(remote));
+ assert.ok(realConflict.conflicts.length);
+ assert.deepEqual(inflate(realConflict.cells),remote);
+});

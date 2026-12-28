@@ -1,5 +1,5 @@
 import {flatten,inflate,merge,changes,equal,LOCAL_KEYS} from './records.mjs?v=synchronisation-comparaison-1';
-import {mergeRemote} from "./synchronised-purchases.mjs";
+import {mergeRemote} from "./synchronised-purchases.mjs?v=report-position";
 const clone=v=>structuredClone(v), key=p=>JSON.stringify(p);
 const cells=rows=>new Map(rows.filter(r=>!r.deleted).map(r=>[key(r.path),clone(r.payload)]));
 const array=map=>[...map];
