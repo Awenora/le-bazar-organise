@@ -16,6 +16,24 @@ try{
   const open=async(password,mobile=false)=>{
     const context=await browser.newContext(mobile?{isMobile:true,hasTouch:true,viewport:{width:390,height:844},deviceScaleFactor:1}:{viewport:{width:1440,height:950}});
     await context.route('**/*',route=>route.request().url().startsWith(site)?route.continue():route.abort());
+    // The real sandbox bridge runs against a fake API, so no YouTube content is downloaded.
+    await context.route('https://www.youtube.com/iframe_api',route=>route.fulfill({
+      contentType:'text/javascript',body:`
+        window.YT={Player:function(id,{events}){
+          let state=-1,position=0;
+          this.getPlayerState=()=>state;
+          this.getCurrentTime=()=>position;
+          this.getDuration=()=>96;
+          this.setVolume=()=>{};
+          this.seekTo=value=>{position=value;};
+          this.playVideo=()=>{state=1;events.onStateChange();};
+          this.pauseVideo=()=>{state=2;events.onStateChange();};
+          document.addEventListener('simulate-block',()=>{state=-1;events.onAutoplayBlocked();});
+          setTimeout(()=>events.onReady(),0);
+        }};
+        window.onYouTubeIframeAPIReady();
+      `
+    }));
     const page=await context.newPage(),errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     await page.goto(site);
@@ -27,6 +45,7 @@ try{
     return {context,page,errors};
   };
   const {context,page:p,errors}=await open('preview-owner');
+  const editSelected=()=>p.locator('.music-album-card:has(.music-album[aria-pressed=true]) [data-m=edit]');
   async function checkTabAppearance(page,mobile=false){
     await page.mouse.move(0,0); // Compare equal pointer states.
     const placement=mobile?'#globalNav > #budgetNavButton + #musicNavigation':'#musicNav + [data-user-profile="GG"]';
@@ -110,7 +129,7 @@ try{
     return Math.abs(left.bottom-music.bottom)<2;
   }));
 
-  await p.getByRole('button',{name:title,exact:false}).waitFor();
+  await p.locator('.music-album').filter({hasText:title}).waitFor();
   await p.waitForFunction(()=>document.querySelector('.music-album img')?.naturalWidth>0);
   assert.equal(await p.locator('.music-tracks li').count(),(await readdir(source)).filter(f=>f.endsWith('.mp3')).length);
   assert.ok((await p.locator('.music-album').first().innerText()).includes(title));
@@ -187,17 +206,19 @@ try{
   await p.locator('[data-track-edit]').nth(1).waitFor();
   await p.locator('[data-field=lyrics]').nth(0).fill('Paroles de la piste A\nDeuxième ligne\n\nCouplet suivant');
   await p.locator('[data-field=lyrics]').nth(1).fill('Paroles de la piste B');
+  await p.getByLabel('Lien du clip YouTube').nth(1).fill('https://youtu.be/fakeclip123?si=partage');
   await p.locator('.music-form button[type=submit]').click();
-  await p.getByRole('button',{name:/Essai navigateur/}).waitFor({timeout:15000});
+  await p.locator('.music-album').filter({hasText:'Essai navigateur'}).waitFor({timeout:15000});
   assert.match(await p.locator('.music-album').first().innerText(),/Essai navigateur/);
   await p.reload();
   await p.locator('#musicNavigation').click();
-  await p.getByRole('button',{name:/Essai navigateur/}).waitFor();
-  await p.getByRole('button',{name:'Modifier la création'}).click();
+  await p.locator('.music-album').filter({hasText:'Essai navigateur'}).waitFor();
+  await editSelected().click();
   assert.equal(await p.locator('.music-form').getByLabel('Artiste',{exact:true}).inputValue(),'audrey');
+  assert.equal(await p.getByLabel('Lien du clip YouTube').nth(1).inputValue(),'https://www.youtube.com/watch?v=fakeclip123');
   await p.locator('.music-form').getByLabel('Titre',{exact:true}).fill('Essai modifié');
   await p.locator('.music-form button[type=submit]').click();
-  await p.getByRole('button',{name:/Essai modifié/}).waitFor();
+  await p.locator('.music-album').filter({hasText:'Essai modifié'}).waitFor();
   assert.equal(await p.locator('.music-album').count(),2);
   assert.match(await p.locator('.music-album').first().innerText(),/Essai modifié/);
   assert.equal(await p.locator('.music-album').first().locator('.music-release').innerText(),'Audrey · 2026 · Single');
@@ -217,7 +238,25 @@ try{
   await p.locator('audio').evaluate(audio=>audio.dispatchEvent(new Event('ended')));
   await p.waitForFunction(()=>document.querySelector('.music-lyrics div')?.textContent==='Paroles de la piste B');
   assert.equal(await p.locator('.music-song-heading h3').innerText(),await p.locator('.music-now strong').innerText());
-  await p.getByRole('button',{name:'Modifier la création'}).click();
+  const clipFrame=p.locator('.music-stage .music-youtube iframe');
+  await clipFrame.waitFor();
+  await p.locator('.music-player [data-m=play][data-state=pause]').waitFor();
+  assert.equal(await p.locator('audio[src]').count(),0);
+  const frame=await (await clipFrame.elementHandle()).contentFrame();
+  await frame.evaluate(()=>document.dispatchEvent(new Event('simulate-block')));
+  await p.getByText('Touche Lecture dans la vidéo ou passe en Audio.',{exact:true}).waitFor();
+  await p.locator('.music-mode [data-m=audio]').click();
+  await clipFrame.waitFor({state:'detached'});
+  await p.waitForFunction(()=>document.querySelector('audio')?.currentTime>0);
+  await p.locator('.music-mode [data-m=clip]').click();
+  await p.locator('.music-player [data-m=play][data-state=pause]').waitFor();
+  await p.locator('#globalNav').getByRole('button',{name:'Courses',exact:true}).click();
+  await clipFrame.waitFor({state:'detached'});
+  assert.equal(await p.locator('audio[src]').count(),0);
+  await p.locator('#musicNavigation').click();
+  await p.locator('.music-song-heading').waitFor();
+  await p.locator('.music-tracks button').first().click();
+  await editSelected().click();
   await p.locator('[data-file=video]').first().setInputFiles(clip);
   await p.getByRole('button',{name:'Retirer le clip'}).waitFor();
   await p.locator('.music-form button[type=submit]').click();
@@ -237,7 +276,7 @@ try{
   await p.locator('.music-mode [data-m=audio]').click();
   await p.waitForFunction(()=>[...document.querySelectorAll('audio')].some(media=>!media.paused));
   assert.equal(await p.evaluate(()=>[...document.querySelectorAll('video')].every(media=>media.paused)),true);
-  await p.getByRole('button',{name:'Modifier la création'}).click();
+  await editSelected().click();
   await p.getByRole('button',{name:'Retirer le clip'}).click();
   await p.locator('.music-form button[type=submit]').click();
   await p.locator('.music-mode [data-m=clip]').waitFor({state:'detached'});
@@ -246,10 +285,16 @@ try{
   await checkSavePlacement(mobile.page);
   await mobile.page.getByRole('button',{name:'Abandonner le brouillon',exact:true}).click();
   await mobile.page.getByRole('button',{name:'Confirmer l’abandon',exact:true}).click();
-  await mobile.page.getByRole('button',{name:title,exact:false}).waitFor();
+  await mobile.page.locator('.music-album').filter({hasText:title}).waitFor();
   await checkTabAppearance(mobile.page,true);
   await checkMusicFonts(mobile.page);
+  await mobile.page.locator('.music-album').filter({hasText:'Essai modifié'}).click();
+  await mobile.page.locator('.music-tracks button').nth(1).click();
+  await mobile.page.locator('.music-stage .music-youtube iframe').waitFor();
+  await mobile.page.locator('.music-player [data-m=play][data-state=pause]').waitFor();
+  assert.equal(await mobile.page.locator('audio[src]').count(),0);
   await mobile.page.locator('.music-tracks button').first().click();
+  assert.equal(await mobile.page.locator('.music-stage .music-youtube iframe').count(),0);
   await mobile.page.getByRole('button',{name:'Arrêter et masquer le lecteur'}).click();
   assert.equal(await mobile.page.locator('.music-player').isVisible(),false);
   await mobile.page.locator('.music-tracks button').first().click();
@@ -267,35 +312,35 @@ try{
   const unauthorized=await open('preview-guest',true);
   await unauthorized.page.getByText('Aucun album accessible.').waitFor();
   assert.equal(await unauthorized.page.locator('.music-album').count(),0);
-  await p.getByRole('button',{name:'Modifier la création'}).click();
+  await editSelected().click();
   await p.locator('.music-form').getByLabel('Titre',{exact:true}).fill('Mise à jour entre appareils');
   await p.locator('.music-form').getByLabel('Autre membre').check();
   await p.locator('.music-form button[type=submit]').click();
-  await p.getByRole('button',{name:/Mise à jour entre appareils/}).waitFor();
-  await mobile.page.getByRole('button',{name:/Mise à jour entre appareils/}).waitFor({timeout:15000});
-  await unauthorized.page.getByRole('button',{name:/Mise à jour entre appareils/}).waitFor({timeout:15000});
+  await p.locator('.music-album').filter({hasText:'Mise à jour entre appareils'}).waitFor();
+  await mobile.page.locator('.music-album').filter({hasText:'Mise à jour entre appareils'}).waitFor({timeout:15000});
+  await unauthorized.page.locator('.music-album').filter({hasText:'Mise à jour entre appareils'}).waitFor({timeout:15000});
   const guest=unauthorized.page;
   await guest.locator('.music-tracks button').first().click();
   await guest.waitForFunction(()=>[...document.querySelectorAll('audio')].some(media=>media.currentTime>0));
   const file=await guest.evaluate(()=>document.querySelector('audio[src]').getAttribute('src'));
-  await p.getByRole('button',{name:'Modifier la création'}).click();
+  await editSelected().click();
   await p.locator('.music-form').getByLabel('Autre membre').uncheck();
   await p.locator('.music-form button[type=submit]').click();
   await guest.getByText('Aucun album accessible.').waitFor({timeout:15000});
   assert.equal(await guest.locator('audio[src]').count(),0);
   assert.equal(await guest.evaluate(async file=>(await fetch(file)).status,file),404);
-  await p.getByRole('button',{name:'Modifier la création'}).click();
+  await editSelected().click();
   const editorForm=p.locator('.music-form');
   assert.ok(await editorForm.evaluate(form=>
     form.querySelector('.music-editor-actions').getBoundingClientRect().bottom<form.querySelector('[data-field=title]').getBoundingClientRect().top));
   await editorForm.getByLabel('Titre',{exact:true}).fill('Brouillon à ignorer');
   await editorForm.getByRole('button',{name:'Supprimer la création'}).click();
   await editorForm.getByRole('button',{name:'Confirmer la suppression'}).click();
-  await p.getByText('Créations supprimées',{exact:true}).waitFor();
-  assert.equal(await p.getByRole('button',{name:/Mise à jour entre appareils/}).count(),0);
-  await p.getByText('Créations supprimées',{exact:true}).click();
+  await p.getByText(/Création supprimée\./).waitFor();
+  assert.equal(await p.locator('.music-album').filter({hasText:'Mise à jour entre appareils'}).count(),0);
+  await p.getByRole('button',{name:'Créations supprimées',exact:true}).click();
   await p.getByRole('button',{name:'Restaurer Mise à jour entre appareils',exact:true}).click();
-  await p.getByRole('button',{name:/Mise à jour entre appareils/}).waitFor();
+  await p.locator('.music-album').filter({hasText:'Mise à jour entre appareils'}).waitFor();
   assert.equal(await p.getByText('Brouillon à ignorer',{exact:true}).count(),0);
   assert.deepEqual([...errors,...mobile.errors,...unauthorized.errors],[]);
   console.log('Album privé, lecture persistante, navigation, import/édition, rechargement et mobile validés.');

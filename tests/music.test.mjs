@@ -166,3 +166,24 @@ test('PhilD réutilise le jeton du Bazar et refuse une session absente avant tou
   assert.equal((await service.list()).sharedHousehold,true);
   assert.deepEqual(calls,[{url:'https://zzqjjvynglowmxzfqsje.supabase.co/functions/v1/phild-famille',authorization:'Bearer session-du-bazar-fictive',action:'library'}]);
 });
+
+test('les liens YouTube sont ramenes a un identifiant video et les autres origines sont refusees',async()=>{
+ const {youtubeId,youtubeLink}=await import('../music/youtube.mjs');
+ const id='fakeclip123';
+ for(const url of [
+  'https://www.youtube.com/watch?v='+id+'&t=15',
+  'https://youtu.be/'+id+'?si=partage',
+  'https://m.youtube.com/shorts/'+id+'?share=1',
+  'https://www.youtube.com/live/'+id,
+  'https://www.youtube-nocookie.com/embed/'+id
+ ])assert.equal(youtubeId(url),id);
+ for(const url of [
+  'https://www.youtube.com.evil.example/watch?v='+id,
+  'https://www.youtube.com@evil.example/watch?v='+id,
+  'https://www.youtube.com/playlist?list='+id,
+  'https://youtu.be/'+id+'/extra',
+  'javascript:alert(1)'
+ ])assert.equal(youtubeId(url),null);
+ assert.equal(youtubeLink(id),'https://www.youtube.com/watch?v='+id);
+ assert.equal(youtubeLink(null),'');
+});
