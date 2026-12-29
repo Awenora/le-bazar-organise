@@ -11,7 +11,7 @@
       stylesheet.href='music/music.css?v=24';
       document.head.append(stylesheet);
     }
-    loading??=Promise.all([import('./music/page.mjs?v=27'),import('./music/cloud.mjs?v=5')])
+    loading??=Promise.all([import('./music/page.mjs?v=28'),import('./music/cloud.mjs?v=5')])
       .then(([{createMusic},{connectPhilD}])=>{
         const {service}=window.__BAZAR_MUSIC_PREVIEW__
           ?{service:window.__BAZAR_MUSIC_PREVIEW__}
