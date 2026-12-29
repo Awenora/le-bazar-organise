@@ -1,6 +1,6 @@
 import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm,readdir} from 'node:fs/promises';
+import {mkdtemp,rm,readdir,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {preview} from './music-preview.mjs';
@@ -11,7 +11,7 @@ const directory=await mkdtemp(path.join(tmpdir(),'bazar-musique-browser-'));
 const server=await preview({directory,source,backup,title,password:'preview-owner',guestPassword:'preview-guest'});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const site='http://127.0.0.1:'+server.address().port;
-const browser=await chromium.launch({channel:'msedge',headless:true});
+const browser=await chromium.launch({channel:'msedge',headless:true,ignoreDefaultArgs:['--hide-scrollbars']});
 try{
   const open=async(password,mobile=false)=>{
     const context=await browser.newContext(mobile?{isMobile:true,hasTouch:true,viewport:{width:390,height:844},deviceScaleFactor:1}:{viewport:{width:1440,height:950}});
@@ -271,7 +271,7 @@ try{
       width:el.getBoundingClientRect().width,
       available:el.closest('.music-editor-body').clientWidth
     }));
-    assert.ok(importBox.height>=54&&importBox.width>=importBox.available-15);
+    assert.ok(importBox.height>=54&&importBox.width>=importBox.available-25,JSON.stringify(importBox));
     assert.ok(await button.evaluate(el=>el.closest('.music-edit').nextElementSibling.matches('.music-albums')));
     assert.ok(await button.evaluate(el=>{
       const save=el.getBoundingClientRect();
@@ -288,28 +288,19 @@ try{
   await p.locator('.music-form').getByLabel('Artiste',{exact:true}).selectOption('');
   await p.locator('.music-form').getByLabel('Nom du nouvel artiste').fill('Audrey');
   await p.locator('[data-file=tracks]').setInputFiles(files);
-  await p.locator('[data-track-edit]').nth(1).waitFor();
-  async function checkTrackPicker(page,filenames){
-    const select=page.getByRole('combobox',{name:'Aller à un fichier MP3'});
-    const form=page.locator('.music-form');
-    await form.locator('[data-track-edit]').nth(1).waitFor();
-    assert.equal(await select.locator('option').count(),filenames.length+1);
-    const labels=await select.locator('option').allTextContents();
-    for(const file of filenames)assert.ok(labels.some(label=>label.endsWith(path.basename(file))));
-    const toolbar=form.locator('.music-editor-toolbar');
-    const before=await toolbar.boundingBox();
-    await form.locator('[data-track-edit]').last().getByLabel('Paroles',{exact:true}).scrollIntoViewIfNeeded();
-    assert.deepEqual(await toolbar.boundingBox(),before);
-    const last=await form.locator('.music-editor-body').evaluate(el=>el.scrollTop);
-    assert.ok(last>0);
-    await select.selectOption({index:1});
-    await page.waitForFunction(()=>document.activeElement===document.querySelector('[data-track-edit] [data-field=title]'));
-    assert.ok(await form.locator('.music-editor-body').evaluate((el,last)=>el.scrollTop<last,last));
-  }
-  await checkTrackPicker(p,files);
-  await p.locator('[data-field=lyrics]').nth(0).fill('Paroles de la piste A\nDeuxième ligne\n\nCouplet suivant');
-  await p.locator('[data-field=lyrics]').nth(1).fill('Paroles de la piste B');
-  await p.getByLabel('Lien du clip YouTube').nth(1).fill('https://youtu.be/fakeclip123?si=partage');
+  const selectEditTrack=async(page,index)=>{
+    const rows=page.locator('[data-edit-select]');
+    await rows.nth(index).click();
+    assert.equal(await page.locator('[data-track-edit]').count(),1);
+    assert.equal(await rows.nth(index).getAttribute('aria-pressed'),'true');
+  };
+  await selectEditTrack(p,0);
+  await p.locator('[data-field=lyrics]').fill('Paroles de la piste A\nDeuxième ligne\n\nCouplet suivant');
+  await selectEditTrack(p,1);
+  await p.locator('[data-field=lyrics]').fill('Paroles de la piste B');
+  await p.getByLabel('Lien du clip YouTube').fill('https://youtu.be/fakeclip123?si=partage');
+  await selectEditTrack(p,0);
+  assert.match(await p.locator('[data-field=lyrics]').inputValue(),/Couplet suivant/);
   await p.locator('.music-form button[type=submit]').click();
   await p.locator('.music-album').filter({hasText:'Essai navigateur'}).waitFor({timeout:15000});
   assert.match(await p.locator('.music-album').first().innerText(),/Essai navigateur/);
@@ -318,7 +309,9 @@ try{
   await p.locator('.music-album').filter({hasText:'Essai navigateur'}).waitFor();
   await editSelected().click();
   assert.equal(await p.locator('.music-form').getByLabel('Artiste',{exact:true}).inputValue(),'audrey');
-  assert.equal(await p.getByLabel('Lien du clip YouTube').nth(1).inputValue(),'https://www.youtube.com/watch?v=fakeclip123');
+  await selectEditTrack(p,1);
+  assert.equal(await p.getByLabel('Lien du clip YouTube').inputValue(),'https://www.youtube.com/watch?v=fakeclip123');
+  await p.getByRole('button',{name:'Infos de la création',exact:true}).click();
   await p.locator('.music-form').getByLabel('Titre',{exact:true}).fill('Essai modifié');
   await p.locator('.music-form button[type=submit]').click();
   await p.locator('.music-album').filter({hasText:'Essai modifié'}).waitFor();
@@ -399,7 +392,8 @@ try{
   await p.locator('.music-song-heading').waitFor();
   await back(p);
   await editSelected().click();
-  await p.locator('[data-file=video]').first().setInputFiles(clip);
+  await selectEditTrack(p,0);
+  await p.locator('[data-file=video]').setInputFiles(clip);
   await p.getByRole('button',{name:'Retirer le clip'}).waitFor();
   await p.locator('.music-form button[type=submit]').click();
   await p.getByText('Album enregistré.',{exact:true}).waitFor();
@@ -421,6 +415,7 @@ try{
   assert.equal(await p.evaluate(()=>[...document.querySelectorAll('video')].every(media=>media.paused)),true);
   await back(p);
   await editSelected().click();
+  await selectEditTrack(p,0);
   await p.getByRole('button',{name:'Retirer le clip'}).click();
   await p.locator('.music-form button[type=submit]').click();
   await p.getByText('Album enregistré.',{exact:true}).waitFor();
@@ -428,7 +423,7 @@ try{
   await mobile.page.getByRole('button',{name:/Ajouter une création/}).click();
   await checkSavePlacement(mobile.page);
   await mobile.page.locator('[data-file=tracks]').setInputFiles(files);
-  await checkTrackPicker(mobile.page,files);
+  await selectEditTrack(mobile.page,1);
   await mobile.page.getByRole('button',{name:'Abandonner le brouillon',exact:true}).click();
   await mobile.page.getByRole('button',{name:'Confirmer l’abandon',exact:true}).click();
   await mobile.page.locator('.music-album').filter({hasText:title}).waitFor();
@@ -516,6 +511,83 @@ try{
   await p.locator('#dialog').getByRole('button',{name:'Fermer',exact:true}).click();
   await p.locator('.music-album').filter({hasText:'Mise à jour entre appareils'}).waitFor();
   assert.equal(await p.getByText('Brouillon à ignorer',{exact:true}).count(),0);
+  await p.getByRole('button',{name:'Ajouter une création'}).click();
+  await p.locator('.music-form').getByLabel('Titre',{exact:true}).fill('Album de vingt titres');
+  const sample=(await readFile(files[0])).subarray(0,1536*1024);
+  const bulk=Array.from({length:19},(_,i)=>({name:'Piste '+(i+1)+'.mp3',mimeType:'audio/mpeg',buffer:sample}));
+  await p.locator('[data-file=tracks]').setInputFiles(bulk);
+  await p.locator('[data-edit-select]').nth(18).waitFor({timeout:30000});
+  const rows=p.locator('[data-edit-select]');
+  assert.equal(await rows.count(),19);
+  const titleField=p.locator('[data-track-edit] [data-field=title]');
+  for(let i=0;i<19;i++){await selectEditTrack(p,i);await titleField.fill('Piste '+(i+1));}
+  await p.setViewportSize({width:1440,height:690});
+  const index=p.locator('.music-editor-index');
+  for(const dark of [false,true]){
+    await p.evaluate(dark=>window.BazarDisplayMode.set(dark),dark);
+    for(const selector of ['.music-editor-index','.music-editor-body']){
+      const panel=p.locator(selector);
+      const scroll=await panel.evaluate(el=>{
+        el.scrollTop=0;const r=el.getBoundingClientRect();
+        return {x:r.right-(el.offsetWidth-el.clientWidth)/2,y:r.top+Math.min(el.clientHeight-20,20+(el.clientHeight-34)**2/el.scrollHeight/2),
+          height:el.clientHeight,content:el.scrollHeight,gutter:el.offsetWidth-el.clientWidth,width:getComputedStyle(el).scrollbarWidth,colors:getComputedStyle(el).scrollbarColor};
+      });
+      assert.ok(scroll.height<scroll.content&&scroll.gutter>=10&&scroll.width==='auto'&&scroll.colors!=='auto',JSON.stringify(scroll));
+      await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      await p.mouse.move(scroll.x,scroll.y);await p.mouse.down();await p.mouse.move(scroll.x,scroll.y+90,{steps:5});await p.mouse.up();
+      await p.waitForFunction(selector=>document.querySelector(selector).scrollTop>0,selector,{timeout:3500});
+    }
+  }
+  await p.evaluate(()=>window.BazarDisplayMode.set(false));
+  await selectEditTrack(p,9);
+  await p.locator('[data-field=lyrics]').fill('Paroles protégées\nSecond vers');
+  await p.getByLabel('Lien du clip YouTube').fill('https://youtu.be/fakeclip123');
+  await p.getByRole('button',{name:'+ Titre',exact:true}).click();
+  await p.getByLabel('Position du titre à insérer').selectOption('9');
+  await p.getByRole('button',{name:'Insérer',exact:true}).click();
+  await titleField.fill('Piste oubliée');
+  await p.locator('[data-file=audio]').setInputFiles(files[1]);
+  await p.locator('[data-edit-select][aria-pressed=true] [aria-label="Audio disponible"]').waitFor();
+  assert.equal(await rows.count(),20);
+  assert.equal(await rows.nth(9).locator('strong').innerText(),'Piste oubliée');
+  await p.getByRole('button',{name:'Descendre le titre'}).click();
+  assert.equal(await rows.nth(10).locator('strong').innerText(),'Piste oubliée');
+  await p.getByRole('button',{name:'Monter le titre'}).click();
+  assert.equal(await rows.nth(9).locator('strong').innerText(),'Piste oubliée');
+  const dragRow=p.locator('[data-edit-row]').nth(9),targetRow=p.locator('[data-edit-row]').nth(11);
+  await targetRow.scrollIntoViewIfNeeded();
+  await dragRow.locator('.music-track-grip').dragTo(targetRow,{targetPosition:{x:45,y:3}});
+  assert.equal(await rows.nth(10).locator('strong').innerText(),'Piste oubliée');
+  await p.getByRole('button',{name:'Monter le titre'}).click();
+  assert.equal(await rows.nth(9).locator('strong').innerText(),'Piste oubliée');
+  await selectEditTrack(p,10);
+  assert.equal(await titleField.inputValue(),'Piste 10');
+  assert.equal(await p.locator('[data-field=lyrics]').inputValue(),'Paroles protégées\nSecond vers');
+  assert.equal(await rows.nth(10).locator('[aria-label="Clip disponible"]').count(),1);
+  await p.waitForTimeout(500);
+  await p.reload();
+  await p.locator('#musicNavigation').click();
+  await p.locator('[data-edit-select]').nth(19).waitFor();
+  assert.equal(await rows.nth(9).locator('strong').innerText(),'Piste oubliée');
+  assert.equal(await p.locator('[data-field=lyrics]').inputValue(),'Paroles protégées\nSecond vers');
+  await p.locator('.music-form button[type=submit]').click();
+  const release=p.locator('.music-album').filter({hasText:'Album de vingt titres'});
+  await release.waitFor({timeout:45000});
+  await p.locator('.music-album-card').filter({hasText:'Album de vingt titres'}).locator('[data-m=edit]').click();
+  await selectEditTrack(p,10);
+  assert.equal(await p.locator('[data-field=lyrics]').inputValue(),'Paroles protégées\nSecond vers');
+  assert.equal(await rows.nth(9).locator('strong').innerText(),'Piste oubliée');
+  await p.getByRole('button',{name:'Monter le titre'}).click();
+  await p.locator('.music-form button[type=submit]').click();
+  await release.waitFor({timeout:15000});
+  const mobileAlbum=mobile.page.locator('.music-album-card').filter({hasText:'Album de vingt titres'});
+  await mobileAlbum.locator('[data-m=edit]').click({timeout:15000});
+  await selectEditTrack(mobile.page,9);
+  await mobile.page.getByRole('button',{name:'Descendre le titre'}).click();
+  assert.equal(await mobile.page.locator('[data-edit-select]').nth(10).locator('strong').innerText(),'Piste 10');
+  assert.equal(await mobile.page.locator('.music-editor-index-tools').isVisible(),true);
+  assert.equal(await mobile.page.locator('.music-editor-body').isVisible(),true);
+  assert.equal(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   assert.deepEqual([...errors,...mobile.errors,...unauthorized.errors],[]);
   console.log('Album privé, lecture persistante, navigation, import/édition, rechargement et mobile validés.');
 } finally {

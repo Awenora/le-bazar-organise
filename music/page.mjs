@@ -44,6 +44,7 @@ export function createMusic(service){
   const knownCovers=new Map(),previews=new Map();
   let library,loadPromise,activeId,trackId,editor,editorKey,busy=false,cinema=false,visible=false,renderedTrack,viewedSong,viewedAlbum,draggingProgress=false,saveTimer,coverObserver,observedTrack,sessionVersion=0,connected=true;
   let playerClosed=false,listening=false,albumScroll=0;
+  let draftWrites=Promise.resolve(),draftRevision=0,savedDraftRevision=0,draggedTrack=null;
   function stopPreviews(except){
     for(const media of element.querySelectorAll('.music-form audio'))if(media!==except)media.pause();
   }
@@ -310,7 +311,7 @@ export function createMusic(service){
             if(saved&&generation===sessionVersion&&connected&&!editor){
               const albums=[...library.albums,...(library.archived||[])];
               if(!saved.album.revision||albums.some(album=>album.id===saved.album.id&&album.editable)){
-                editor=saved;drawEditor();
+                editor=saved;savedDraftRevision=draftRevision;drawEditor();
               }else await draftAccess(editorKey,'delete');
             }
           }catch{message('La reprise des brouillons est indisponible sur cet appareil.');}
@@ -329,13 +330,45 @@ export function createMusic(service){
     });
     return loadPromise;
   }
-  async function persist(){
-    if(!editorKey||!editor)return;
-    try{await draftAccess(editorKey,'put',editor);}
-    catch{message('Le brouillon ne peut pas être conservé sur cet appareil. Garde cette page ouverte pour reprendre.');}
+  function guardUnsavedDraft(event){
+    event.preventDefault();
+    event.returnValue='';
   }
-  function later(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>void persist(),250);}
-  function stage(file,kind){
+  function updateDraftGuard(){
+    if(editor&&(busy||draftRevision!==savedDraftRevision))window.addEventListener('beforeunload',guardUnsavedDraft);
+    else window.removeEventListener('beforeunload',guardUnsavedDraft);
+  }
+  function setEditorBusy(value){
+    busy=value;
+    updateDraftGuard();
+  }
+  function persist(){
+    if(!editorKey||!editor)return Promise.resolve();
+    clearTimeout(saveTimer);
+    const draft=editor,key=editorKey,version=draftRevision,snapshot=structuredClone(draft);
+    draftWrites=draftWrites.then(async()=>{
+      try{
+        await draftAccess(key,'put',snapshot);
+        if(editor===draft){
+          savedDraftRevision=version;
+          updateDraftGuard();
+        }
+      }catch{
+        const warning='Brouillon non sauvegardé sur cet appareil. Garde cette page ouverte et réessaie d’enregistrer.';
+        const status=query('.music-upload');
+        if(editor===draft&&status)status.textContent=warning;
+      }
+    });
+    return draftWrites;
+  }
+  function later(){
+    draftRevision++;
+    updateDraftGuard();
+    clearTimeout(saveTimer);
+    saveTimer=setTimeout(()=>void persist(),250);
+  }
+  function stage(file,kind,draft){
+    if(editor!==draft)throw Error('Édition interrompue.');
     const type=mimeFor(file,kind);
     const url=URL.createObjectURL(file),ext={ 'image/jpeg':'jpg','image/png':'png','image/webp':'webp','audio/mpeg':'mp3','video/mp4':'mp4'}[type];
     const path=library.household+'/'+editor.album.id+'/'+library.user+'/'+crypto.randomUUID()+'.'+ext;
@@ -358,26 +391,67 @@ export function createMusic(service){
       media.onerror=()=>end(null);media.preload='metadata';media.src=url;
     });}finally{media.removeAttribute('src');media.load();URL.revokeObjectURL(url);}
   }
-  async function addTracks(files){
-    const items=await Promise.all(files.map(async file=>{
+  async function addTracks(files,draft){
+    const read=async file=>{
       try{
         mimeFor(file,'audio');
         const duration=await durationOf(file);
         if(!duration)throw new Error('MP3 illisible.');
         const guessed=audioTitle(file.name),tags=id3(await file.slice(0,1024*1024).arrayBuffer());
-        return {id:crypto.randomUUID(),title:tags.title||'',order:tags.order??guessed.order,audio:stage(file,'audio'),duration,lyrics:'',video:null};
-      }catch(error){message(file.name+' : '+error.message);return null;}
-    }));
-    items.filter(Boolean).sort((a,b)=>(a.order??Infinity)-(b.order??Infinity)).forEach(item=>editor.album.tracks.push(item));
+        return {id:crypto.randomUUID(),title:(tags.title||guessed.suggestion||file.name.replace(/\.mp3$/i,'')).slice(0,160),order:tags.order??guessed.order,audio:stage(file,'audio',draft),duration,lyrics:'',video:null};
+      }catch(error){return {error:file.name+' · '+error.message};}
+    };
+    const items=[];
+    for(let i=0;i<files.length&&editor===draft;i+=4)items.push(...await Promise.all(files.slice(i,i+4).map(read)));
+    if(editor!==draft)return;
+    const rejected=items.filter(item=>item.error);
+    if(rejected.length)query('.music-upload').textContent=rejected.map(item=>item.error).join(' · ');
+    const accepted=items.filter(item=>!item.error).sort((a,b)=>(a.order??Infinity)-(b.order??Infinity));
+    editor.album.tracks.push(...accepted);
+    if(accepted.length)editor.selectedTrack=accepted[0].id;
   }
-  function editorTrackLabel(track,index){
-    return (index+1)+' · '+(editor.files[track.audio]?.name||track.title||'Titre sans nom');
+  function trackStatus(track){
+    const indicator=(symbol,label,present)=>'<span class="music-track-indicator" role="img" data-present="'+Boolean(present)+'" title="'+label+(present?' disponible':' manquant')+'" aria-label="'+label+(present?' disponible':' manquant')+'">'+symbol+'</span>';
+    return indicator('♫','Audio',track.audio)+indicator('≡','Paroles',track.lyrics?.trim())+
+      indicator(modeIcon('clip'),'Clip',track.video||youtubeId(track.youtubeUrl)||track.youtubeUrl===undefined&&track.youtubeId);
   }
-  function drawEditor(){
+  function trackIndex(tracks){
+    return tracks.map((track,index)=>'<li data-edit-row="'+esc(track.id)+'">'+
+      '<span class="music-track-grip" draggable="true" aria-hidden="true" title="Glisser pour déplacer">⋮⋮</span>'+
+      '<button type="button" data-edit-select="'+esc(track.id)+'" aria-pressed="'+(track.id===editor.selectedTrack)+'">'+
+      '<span class="music-track-position">'+(index+1)+'.</span><strong>'+esc(track.title||'Titre sans nom')+'</strong>'+
+      '<span class="music-track-time">'+(track.duration?time(track.duration):'—')+'</span>'+
+      '<span class="music-track-indicators">'+trackStatus(track)+'</span></button></li>').join('');
+  }
+  function chooseTrack(id,focus=true){
+    editor.selectedTrack=id;
+    editor.insertionOpen=false;
+    drawEditor({resetBody:true});
+    if(id&&focus)query('[data-edit-select="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});
+    if(!id&&focus)query('[data-m=edit-album]')?.focus({preventScroll:true});
+    later();
+  }
+  function moveEditorTrack(id,to,control){
+    const tracks=editor.album.tracks,from=tracks.findIndex(track=>track.id===id);
+    if(from<0||to<0||to>=tracks.length||from===to)return;
+    const [track]=tracks.splice(from,1);tracks.splice(to,0,track);
+    drawEditor();
+    const row=query('[data-edit-select="'+CSS.escape(id)+'"]');
+    row?.scrollIntoView({block:'nearest'});
+    (control&&query('[data-m="'+control+'"]:not(:disabled)')||row)?.focus({preventScroll:true});
+    later();
+  }
+  function clearTrackDrag(){
+    query('.music-editor-index [data-drop-side]')?.removeAttribute('data-drop-side');
+    draggedTrack=null;
+  }
+  function drawEditor({resetBody=false}={}){
     const area=query('.music-edit');if(!area)return;
     area.hidden=!editor;
     if(!editor){area.innerHTML='';return;}
-    const scroll=area.querySelector('.music-editor-body')?.scrollTop||0;
+    const scroll=resetBody?0:area.querySelector('.music-editor-body')?.scrollTop||0;
+    const listScroll=area.querySelector('.music-editor-index')?.scrollTop||0;
+    const warning=area.querySelector('.music-upload')?.textContent||'';
     const {album,files}=editor;
     if(album.revision===0){
       const albums=query('.music-albums');
@@ -394,18 +468,28 @@ export function createMusic(service){
     const trackEdit=(entry,index)=>'<fieldset data-track-edit="'+esc(entry.id)+'"><legend>Titre '+(index+1)+'</legend><div class="music-fields">'+
       '<label>Nom du titre<input data-field="title" value="'+esc(entry.title)+'" maxlength="160" required></label>'+
       '<button type="button" data-m="up" '+(!index?'disabled':'')+' aria-label="Monter le titre">↑</button><button type="button" data-m="down" '+(index===album.tracks.length-1?'disabled':'')+' aria-label="Descendre le titre">↓</button><button type="button" data-m="remove-track">Retirer</button></div>'+
-      '<div class="music-fields"><label>Remplacer le MP3<input type="file" data-file="audio" accept=".mp3,audio/mpeg"></label><span>'+fileName(entry.audio)+' · '+time(entry.duration)+'</span>'+
+      '<div class="music-fields"><label>'+(entry.audio?'Remplacer le MP3':'Ajouter un MP3')+'<input type="file" data-file="audio" accept=".mp3,audio/mpeg"></label><span>'+fileName(entry.audio)+' · '+time(entry.duration)+'</span>'+
       (files[entry.audio]?'<audio controls preload="none" src="'+esc(localPreview(entry.audio))+'"></audio>':'')+'</div>'+
       '<div class="music-fields"><label>'+(entry.video?'Remplacer le clip':'Ajouter un clip')+'<input type="file" data-file="video" accept=".mp4,video/mp4"></label>'+
       (entry.video?'<span>'+fileName(entry.video)+'</span><button type="button" data-m="remove-video">Retirer le clip</button>':'')+'</div>'+
       '<label>Lien du clip YouTube<input data-field="youtubeUrl" type="url" inputmode="url" value="'+esc(entry.youtubeUrl??youtubeLink(entry.youtubeId))+'" placeholder="https://youtu.be/…" maxlength="500"></label>'+
       '<label>Paroles<textarea data-field="lyrics" rows="3">'+esc(entry.lyrics)+'</textarea></label><label>Importer les paroles (texte UTF-8)<input type="file" data-file="lyrics" accept=".txt,text/plain"></label></fieldset>';
-    const trackPicker=album.tracks.length?'<div class="music-editor-trackbar"><label>Fichiers MP3 ('+album.tracks.length+')<select data-track-jump aria-label="Aller à un fichier MP3"><option value="">Choisir un titre…</option>'+
-      album.tracks.map((track,index)=>'<option value="'+esc(track.id)+'">'+esc(editorTrackLabel(track,index))+'</option>').join('')+'</select></label></div>':'';
-    area.innerHTML='<form class="music-form"><div class="music-editor-toolbar"><h3>'+(album.revision?'Modifier la création':'Ajouter une création')+'</h3>'+
+    const selected=album.tracks.find(track=>track.id===editor.selectedTrack);
+    const positions=album.tracks.map((track,index)=>'<option value="'+index+'" '+(track.id===selected?.id?'selected':'')+'>Avant '+(index+1)+' · '+esc(track.title||'Titre sans nom')+'</option>').join('');
+    const insertion=editor.insertionOpen?'<div class="music-insert-controls">'+
+      '<select aria-label="Position du titre à insérer" data-insert-position>'+positions+
+      '<option value="'+album.tracks.length+'" '+(!selected?'selected':'')+'>À la fin</option></select>'+
+      '<button type="button" data-m="insert-track">Insérer</button></div>':'';
+    const indexPanel='<aside class="music-editor-sidebar" aria-label="Titres de la création">'+
+      '<div class="music-editor-index-tools"><button type="button" data-m="edit-album" aria-pressed="'+!selected+'">Infos de la création</button>'+
+      '<button type="button" data-m="toggle-insert" aria-expanded="'+Boolean(editor.insertionOpen)+'">+ Titre</button></div>'+insertion+
+      '<ol class="music-editor-index" aria-label="Liste des titres">'+trackIndex(album.tracks)+'</ol></aside>';
+    area.innerHTML='<form class="music-form" novalidate><div class="music-editor-toolbar"><h3>'+(album.revision?'Modifier la création':'Ajouter une création')+'</h3>'+
       '<div class="music-fields music-editor-actions"><button type="button" data-m="discard">Abandonner le brouillon</button>'+
       (album.revision?'<button type="button" data-m="archive">Supprimer la création</button>':'')+
-      '<button class="primary" type="submit">Enregistrer</button></div>'+trackPicker+'<p role="status" class="music-upload"></p></div><div class="music-editor-body"><div class="music-fields">'+
+      '<button class="primary" type="submit">Enregistrer</button></div><p role="status" class="music-upload"></p></div>'+
+      '<div class="music-editor-workspace">'+indexPanel+'<div class="music-editor-body" role="region" aria-label="Fiche à modifier" tabindex="0">'+(selected?
+        trackEdit(selected,album.tracks.indexOf(selected)):'<div class="music-fields">'+
       '<label>Titre<input data-field="title" value="'+esc(album.title)+'" maxlength="160" required></label>'+
       '<label>Date de sortie<input type="date" data-field="release" value="'+esc(album.release)+'"></label>'+
       '<label>Type de sortie<select data-field="format"><option value="album" '+(releaseFormat(album)==='album'?'selected':'')+'>Album</option><option value="single" '+(releaseFormat(album)==='single'?'selected':'')+'>Single</option></select></label>'+
@@ -415,22 +499,26 @@ export function createMusic(service){
       '<label>Pochette<input type="file" data-file="cover" accept=".jpg,.jpeg,.png,.webp"></label>'+
       (files[album.cover]?'<img class="music-editor-cover" src="'+esc(localPreview(album.cover))+'" alt="Aperçu de la pochette">':'')+'</div>'+
       (album.private&&!library.sharedHousehold?'<fieldset><legend>Comptes autorisés</legend>'+library.members.filter(member=>member.id!==library.user).map(member=>'<label class="music-account"><input type="checkbox" data-member="'+esc(member.id)+'" '+(album.access.includes(member.id)?'checked':'')+'> '+esc(member.label)+'</label>').join('')+'</fieldset>':'')+
-      '<label class="music-import-mp3">Importer des MP3<input type="file" data-file="tracks" multiple accept=".mp3,audio/mpeg"></label>'+
-      album.tracks.map(trackEdit).join('')+'</div></form>';
+      '<label class="music-import-mp3">Importer des MP3<input type="file" data-file="tracks" multiple accept=".mp3,audio/mpeg"></label>')+'</div></div></form>';
     query('.music-form').inert=busy;
     query('.music-editor-body').scrollTop=scroll;
+    query('.music-editor-index').scrollTop=listScroll;
+    query('.music-upload').textContent=warning;
   }
   async function startEditor(album){
     if(editor){query('.music-edit')?.scrollIntoView();return;}
     editor={album:album?{...structuredClone(album),mutation:crypto.randomUUID()}:{id:crypto.randomUUID(),mutation:crypto.randomUUID(),revision:0,title:'',release:'',format:'album',artist:artists().get(selectedArtist)||'PhilD',private:true,access:[],tracks:[],cover:null,archived:false},files:{}};
+    savedDraftRevision=draftRevision;
     drawEditor();
     element.closest('#main').scrollTop=0;
     await persist();
   }
   async function discard(){
     clearTimeout(saveTimer);
-    editor=null;for(const url of previews.values())URL.revokeObjectURL(url);previews.clear();
-    await draftAccess(editorKey,'delete').catch(()=>{});
+    const key=editorKey;
+    editor=null;updateDraftGuard();clearTrackDrag();for(const url of previews.values())URL.revokeObjectURL(url);previews.clear();
+    await draftWrites;
+    await draftAccess(key,'delete').catch(()=>{});
     drawEditor();
   }
   function download(value,name){
@@ -450,7 +538,7 @@ export function createMusic(service){
       upload.textContent='Cette création n’est plus disponible.';
       return;
     }
-    busy=true;query('.music-form').inert=true;
+    setEditorBusy(true);query('.music-form').inert=true;
     const name=(source.artist??'PhilD').normalize('NFC').trim().replace(/\s+/g,' ');
     // A recoverable deletion must keep the saved media and metadata, even if the draft has changed.
     const album=archive?{...source,revision:editor.album.revision,mutation:editor.archiveMutation??=crypto.randomUUID(),archived:true}:
@@ -458,19 +546,24 @@ export function createMusic(service){
     if(!archive){
       const invalid=album.tracks.find(track=>track.youtubeUrl?.trim()&&!youtubeId(track.youtubeUrl));
       if(invalid){
-        upload.textContent='Vérifie le lien YouTube de « '+invalid.title+' ».';
-        busy=false;query('.music-form').inert=false;return;
+        setEditorBusy(false);chooseTrack(invalid.id,false);
+        query('.music-upload').textContent='Vérifie le lien YouTube de « '+invalid.title+' ».';
+        query('[data-field=youtubeUrl]')?.focus();return;
       }
       album.tracks=album.tracks.map(({youtubeUrl,...track})=>({...track,
         youtubeId:youtubeUrl===undefined?track.youtubeId??null:youtubeId(youtubeUrl)}));
     }
     if(!album.artist){
-      upload.textContent='Renseigne le nom de l’artiste.';
-      busy=false;query('.music-form').inert=false;return;
+      setEditorBusy(false);chooseTrack(null,false);
+      query('.music-upload').textContent='Renseigne le nom de l’artiste.';
+      query('[data-field=artist]')?.focus();return;
     }
-    if(!album.title||(!archive&&(!album.tracks.length||album.tracks.some(item=>!item.title.trim()||!item.audio)))){
-      upload.textContent='Renseigne le titre de l’album et un nom et un MP3 pour chaque chanson.';
-      busy=false;query('.music-form').inert=false;return;
+    const incomplete=album.tracks.find(item=>!item.title.trim()||!item.audio);
+    if(!album.title||(!archive&&(!album.tracks.length||incomplete))){
+      setEditorBusy(false);chooseTrack(album.title?incomplete?.id??null:null,false);
+      query('.music-upload').textContent=!album.title?'Renseigne le titre de la création.':incomplete?
+        'Renseigne un nom et un MP3 pour cette chanson.':'Ajoute au moins une chanson.';
+      query('[data-field=title]')?.focus();return;
     }
     try{
       await persist();
@@ -502,7 +595,7 @@ export function createMusic(service){
       }
       message(archive?'Création supprimée. Tu peux la restaurer depuis les paramètres.':'Album enregistré.');
     }catch(error){if(upload.isConnected)upload.textContent=error.message;else message(error.message);}
-    finally{busy=false;const form=query('.music-form');if(form)form.inert=false;}
+    finally{setEditorBusy(false);const form=query('.music-form');if(form)form.inert=false;}
   }
   element.addEventListener('input',event=>{
     const input=event.target;
@@ -510,9 +603,10 @@ export function createMusic(service){
     const row=editor.album.tracks.find(item=>item.id===input.closest('[data-track-edit]')?.dataset.trackEdit)||editor.album;
     const field=input.dataset.field,member=input.dataset.member;
     if(field)row[field]=field==='private'?input.value==='yes':input.value;
-    if(field==='title'&&row!==editor.album){
-      const option=query('[data-track-jump] option[value="'+CSS.escape(row.id)+'"]');
-      if(option)option.textContent=editorTrackLabel(row,editor.album.tracks.indexOf(row));
+    if(row!==editor.album){
+      const selected=query('[data-edit-select="'+CSS.escape(row.id)+'"]');
+      if(selected&&field==='title')selected.querySelector('strong').textContent=row.title||'Titre sans nom';
+      if(selected&&(field==='lyrics'||field==='youtubeUrl'))selected.querySelector('.music-track-indicators').innerHTML=trackStatus(row);
     }
     if(member)editor.album.access=input.checked?[...new Set([...editor.album.access,member])]:editor.album.access.filter(id=>id!==member);
     if(field||member)later();
@@ -520,15 +614,6 @@ export function createMusic(service){
   });
   element.addEventListener('change',async event=>{
     const input=event.target,kind=input.dataset.file;
-    if(editor&&input.hasAttribute('data-track-jump')&&input.value){
-      const row=query('[data-track-edit="'+CSS.escape(input.value)+'"]');
-      input.value='';
-      if(row){
-        row.scrollIntoView({block:'start'});
-        row.querySelector('[data-field=title]')?.focus({preventScroll:true});
-      }
-      return;
-    }
     if(editor&&input.hasAttribute('data-artist-choice')){
       const choice=input.selectedOptions[0];
       editor.newArtist=!choice.value;
@@ -538,10 +623,11 @@ export function createMusic(service){
       later();return;
     }
     if(!editor||!kind||!input.files.length||busy)return;
+    const draft=editor;
     const files=[...input.files],item=editor.album.tracks.find(row=>row.id===input.closest('[data-track-edit]')?.dataset.trackEdit);
-    busy=true;query('.music-form').inert=true;
+    setEditorBusy(true);query('.music-form').inert=true;
     try{
-      if(kind==='tracks')await addTracks(files);
+      if(kind==='tracks')await addTracks(files,draft);
       else if(kind==='lyrics'){
         if(files[0].size>256*1024)throw new Error('Le fichier de paroles dépasse 256 ko.');
         item.lyrics=new TextDecoder('utf-8',{fatal:true}).decode(await files[0].arrayBuffer());
@@ -551,7 +637,7 @@ export function createMusic(service){
         if(kind==='audio'){
           const duration=await durationOf(files[0]);
           if(!duration)throw new Error('MP3 illisible.');
-          owner[kind]=stage(files[0],kind);owner.duration=duration;
+          owner[kind]=stage(files[0],kind,draft);owner.duration=duration;
         }else {
           mimeFor(files[0],kind);
           if(kind==='video'&&!await durationOf(files[0],'video'))throw new Error('Clip MP4 illisible.');
@@ -560,22 +646,58 @@ export function createMusic(service){
             if(!bitmap)throw new Error('Pochette illisible.');
             bitmap.close();
           }
-          owner[kind]=stage(files[0],kind);
-          if(kind==='cover')editor.files[owner[kind]].thumbnail=await makeCoverThumbnail(files[0]).catch(()=>null);
+          owner[kind]=stage(files[0],kind,draft);
+          if(kind==='cover')draft.files[owner[kind]].thumbnail=await makeCoverThumbnail(files[0]).catch(()=>null);
         }
         dropPreview(old);
       }
-      await persist();
-    }catch(error){message(error.message);}
-    finally{busy=false;drawEditor();}
+      if(editor===draft){draftRevision++;await persist();}
+    }catch(error){const status=query('.music-upload');if(status)status.textContent=error.message;}
+    finally{setEditorBusy(false);if(editor===draft){drawEditor({resetBody:kind==='tracks'});if(kind==='tracks')query('[data-edit-select][aria-pressed=true]')?.scrollIntoView({block:'nearest'});}}
+
   });
+  element.addEventListener('dragstart',event=>{
+    const row=event.target.closest('.music-track-grip')?.closest('[data-edit-row]');
+    if(!row||!editor||busy)return;
+    draggedTrack=row.dataset.editRow;
+    event.dataTransfer.effectAllowed='move';
+    event.dataTransfer.setData('text/plain',draggedTrack);
+  });
+  element.addEventListener('dragover',event=>{
+    const list=event.target.closest('.music-editor-index');
+    if(!list||!draggedTrack||busy)return;
+    const row=event.target.closest('[data-edit-row]')||list.lastElementChild;
+    if(!row)return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect='move';
+    const previous=list.querySelector('[data-drop-side]');
+    if(previous&&previous!==row)previous.removeAttribute('data-drop-side');
+    const rect=row.getBoundingClientRect();
+    row.dataset.dropSide=event.clientY<rect.top+rect.height/2?'before':'after';
+  });
+  element.addEventListener('drop',event=>{
+    const list=event.target.closest('.music-editor-index'),row=list?.querySelector('[data-drop-side]');
+    if(!row||!draggedTrack||!editor||busy)return;
+    event.preventDefault();
+    const tracks=editor.album.tracks,id=draggedTrack;
+    const from=tracks.findIndex(track=>track.id===id);
+    const target=tracks.findIndex(track=>track.id===row.dataset.editRow)+(row.dataset.dropSide==='after'?1:0);
+    clearTrackDrag();
+    moveEditorTrack(id,target-(from<target?1:0));
+  });
+  element.addEventListener('dragend',clearTrackDrag);
   element.addEventListener('submit',event=>{
     if(event.target.matches('.music-form')){event.preventDefault();void save();}
   });
   element.addEventListener('click',async event=>{
     const button=event.target.closest('button');
     if(!button)return;
-    const {album,track:song,m:action,download:media,artistFilter,actionAlbum}=button.dataset;
+    const {album,track:song,m:action,download:media,artistFilter,actionAlbum,editSelect}=button.dataset;
+    if(editSelect&&editor&&!busy){
+      chooseTrack(editSelect,event.detail!==0);
+      if(event.detail===0)query('[data-track-edit] [data-field=title]')?.focus();
+      return;
+    }
     if(artistFilter!==undefined){
       selectedArtist=artistFilter;
       if(!active()||!matchesArtist(active())){
@@ -634,10 +756,22 @@ export function createMusic(service){
       const picked=library?.albums.find(entry=>entry.id===actionAlbum);
       if(picked)download(service.export(picked),'album-phild.json');
     }
-    else if(action==='up'||action==='down'){
-      const tracks=editor.album.tracks,to=index+(action==='up'?-1:1);
-      if(to>=0&&to<tracks.length){[tracks[index],tracks[to]]=[tracks[to],tracks[index]];drawEditor();later();}
-    }else if(action==='remove-track'&&row){editor.album.tracks.splice(index,1);dropPreview(row.audio);dropPreview(row.video);drawEditor();later();}
+    else if(action==='edit-album'&&editor)chooseTrack(null);
+    else if(action==='toggle-insert'&&editor){
+      editor.insertionOpen=!editor.insertionOpen;
+      drawEditor();query(editor.insertionOpen?'[data-insert-position]':'[data-m=toggle-insert]')?.focus({preventScroll:true});
+    }else if(action==='insert-track'&&editor){
+      const track={id:crypto.randomUUID(),title:'',duration:null,audio:null,lyrics:'',video:null};
+      editor.album.tracks.splice(Number(query('[data-insert-position]').value),0,track);
+      chooseTrack(track.id,false);
+      query('[data-edit-select][aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+      query('[data-track-edit] [data-field=title]')?.focus();
+    }else if((action==='up'||action==='down')&&row)moveEditorTrack(row.id,index+(action==='up'?-1:1),action);
+    else if(action==='remove-track'&&row){
+      const tracks=editor.album.tracks;
+      tracks.splice(index,1);dropPreview(row.audio);dropPreview(row.video);
+      chooseTrack((tracks[index]||tracks[index-1])?.id??null);
+    }
     else if(action==='remove-video'&&row){const old=row.video;row.video=null;dropPreview(old);drawEditor();later();}
     else if(action==='archive'||action==='discard'){
       const confirmation=document.createElement('button');confirmation.type='button';confirmation.textContent=action==='archive'?'Confirmer la suppression':'Confirmer l’abandon';
@@ -686,7 +820,7 @@ export function createMusic(service){
       panel.append(restore);
     }
   }
-  window.addEventListener('pagehide',()=>{if(editor)void persist();});
+  window.addEventListener('pagehide',()=>{if(editor&&draftRevision!==savedDraftRevision)void persist();});
   for(const name of ['focus','online'])window.addEventListener(name,()=>void monitor?.check());
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)void monitor?.check();});
   return {
@@ -705,6 +839,6 @@ export function createMusic(service){
     },
     leave(){visible=false;cinema=false;playback.setPageVisible(false);moveVideo();},
     signIn(){if(!connected){connected=true;if(visible){draw();monitor?.start();void load();}}},
-    signOut(){if(!connected)return;sessionVersion++;connected=false;listening=false;monitor?.stop();clearTimeout(saveTimer);library=null;editor=null;editorKey=null;thumbnails.configure(null);knownCovers.clear();for(const url of previews.values())URL.revokeObjectURL(url);previews.clear();playback.select(null,null);element.textContent=visible?'Reconnecte-toi au Bazar pour ouvrir Musique.':'';}
+    signOut(){if(!connected)return;sessionVersion++;connected=false;listening=false;monitor?.stop();if(editor&&draftRevision!==savedDraftRevision)void persist();clearTimeout(saveTimer);library=null;editor=null;editorKey=null;updateDraftGuard();thumbnails.configure(null);knownCovers.clear();for(const url of previews.values())URL.revokeObjectURL(url);previews.clear();playback.select(null,null);element.textContent=visible?'Reconnecte-toi au Bazar pour ouvrir Musique.':'';}
   };
 }
