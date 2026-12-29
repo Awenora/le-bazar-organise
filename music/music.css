@@ -39,7 +39,8 @@
 .music-listen-heading{display:flex;align-items:center;gap:14px;min-width:0;margin-bottom:12px}
 .music-listen-heading h2{margin:0;font:700 clamp(1.15rem,2vw,1.65rem)/1.2 Georgia,serif;overflow-wrap:anywhere}
 #main .music-page .music-back{background:transparent!important;border:0;box-shadow:none;padding:6px 0;color:var(--music-active);white-space:nowrap;flex:none}
-.music-back span{font-size:1.35em;vertical-align:-.05em}
+#main .music-listen-heading>.music-back{display:grid;place-items:center;min-inline-size:44px;min-block-size:44px;padding:0}
+.music-listen-heading>.music-back span{font-size:1.7rem;line-height:1}
 .music-detail.music-single{grid-template-columns:minmax(0,62fr) minmax(0,38fr)}
 .music-detail{display:grid;grid-template-columns:minmax(0,24fr) minmax(0,48fr) minmax(0,28fr);gap:16px;border-top:1px solid #ad8b66;padding-top:12px}
 .music-tracks{list-style:none;padding:0 10px 0 0;margin:0;border-right:1px solid #ad8b6666}

@@ -209,7 +209,7 @@ export function createMusic(service){
       '<p class="music-status" role="status"></p><div class="music-albums" aria-label="Créations musicales du foyer">'+filteredAlbums().map(albumTile).join('')+'</div>';
   }
   function listeningView(album,song){
-    const header='<div class="music-listen-heading"><button type="button" class="music-back" data-m="library" aria-label="Revenir à Notre musique"><span aria-hidden="true">‹</span> Notre musique</button>'+
+    const header='<div class="music-listen-heading"><button type="button" class="music-back" data-m="library" aria-label="Revenir à Notre musique" title="Revenir à Notre musique"><span aria-hidden="true">‹</span></button>'+
       (album.title!==song?.title?'<h2>'+esc(album.title)+'</h2>':'')+'</div><p class="music-status" role="status"></p>';
     if(!song)return header+'<p>Aucun titre dans cet album.</p>';
     const single=releaseFormat(album)==='single';
