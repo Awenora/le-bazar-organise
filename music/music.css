@@ -48,7 +48,7 @@
 .music-track-name{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px;align-items:baseline}
 .music-tracks button:has(>.music-track-clip){grid-template-columns:minmax(0,1fr) 1.25rem max-content}
 @media(min-width:851px){
-  .music-tracks button:has(>.music-track-clip){grid-template-columns:minmax(0,1fr) 1.25rem minmax(0,1fr)}
+  .music-tracks button:has(>.music-track-clip){column-gap:24px}
 }
 @media(max-width:850px){.music-track-name{gap:4px}}
 .music-tracks strong{font-weight:400;overflow-wrap:anywhere}

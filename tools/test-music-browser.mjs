@@ -364,10 +364,11 @@ try{
         const row=icon.closest('button');
         const rect=icon.getBoundingClientRect(),bounds=row.getBoundingClientRect();
         const duration=row.querySelector('.music-track-duration').getBoundingClientRect();
-        return {offset:Math.abs(rect.x+rect.width/2-bounds.x-bounds.width/2),gap:duration.right-rect.right};
+        return {offset:rect.x+rect.width/2-bounds.x-bounds.width/2,gap:duration.left-rect.right,
+          vertical:Math.abs(rect.y+rect.height/2-duration.y-duration.height/2)};
       });
-      assert.ok(position.gap>10);
-      if(!mobile)assert.ok(position.offset<2);
+      assert.ok(position.gap>0&&position.vertical<2);
+      if(!mobile)assert.ok(position.offset>0&&position.gap>=24&&position.gap<28);
     }
     const layout=await clip.evaluate(button=>{
       const background=getComputedStyle(button.closest('.music-page')).getPropertyValue('--music-active').trim();
