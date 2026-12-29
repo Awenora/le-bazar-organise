@@ -465,7 +465,7 @@ export function createMusic(service){
     if(!editor.newArtist&&!options.has(currentKey))options.set(currentKey,currentArtist);
     const artistChoices=[...options].map(([key,name])=>'<option value="'+esc(key)+'" '+(!editor.newArtist&&key===currentKey?'selected':'')+'>'+esc(name)+'</option>').join('');
     const fileName=path=>files[path]?esc(files[path].name):'';
-    const trackEdit=(entry,index)=>'<fieldset data-track-edit="'+esc(entry.id)+'"><legend>Titre '+(index+1)+'</legend><div class="music-fields">'+
+    const trackEdit=(entry,index)=>'<fieldset data-track-edit="'+esc(entry.id)+'"><legend>Titre '+(index+1)+'</legend><div class="music-track-form-columns"><div class="music-track-info"><div class="music-fields">'+
       '<label>Nom du titre<input data-field="title" value="'+esc(entry.title)+'" maxlength="160" required></label>'+
       '<button type="button" data-m="up" '+(!index?'disabled':'')+' aria-label="Monter le titre">↑</button><button type="button" data-m="down" '+(index===album.tracks.length-1?'disabled':'')+' aria-label="Descendre le titre">↓</button><button type="button" data-m="remove-track">Retirer</button></div>'+
       '<div class="music-fields"><label>'+(entry.audio?'Remplacer le MP3':'Ajouter un MP3')+'<input type="file" data-file="audio" accept=".mp3,audio/mpeg"></label><span>'+fileName(entry.audio)+' · '+time(entry.duration)+'</span>'+
@@ -473,7 +473,7 @@ export function createMusic(service){
       '<div class="music-fields"><label>'+(entry.video?'Remplacer le clip':'Ajouter un clip')+'<input type="file" data-file="video" accept=".mp4,video/mp4"></label>'+
       (entry.video?'<span>'+fileName(entry.video)+'</span><button type="button" data-m="remove-video">Retirer le clip</button>':'')+'</div>'+
       '<label>Lien du clip YouTube<input data-field="youtubeUrl" type="url" inputmode="url" value="'+esc(entry.youtubeUrl??youtubeLink(entry.youtubeId))+'" placeholder="https://youtu.be/…" maxlength="500"></label>'+
-      '<label>Paroles<textarea data-field="lyrics" rows="3">'+esc(entry.lyrics)+'</textarea></label><label>Importer les paroles (texte UTF-8)<input type="file" data-file="lyrics" accept=".txt,text/plain"></label></fieldset>';
+      '</div><div class="music-track-lyrics-edit"><label>Paroles<textarea data-field="lyrics" rows="3">'+esc(entry.lyrics)+'</textarea></label><label>Importer les paroles (texte UTF-8)<input type="file" data-file="lyrics" accept=".txt,text/plain"></label></div></div></fieldset>';
     const selected=album.tracks.find(track=>track.id===editor.selectedTrack);
     const positions=album.tracks.map((track,index)=>'<option value="'+index+'" '+(track.id===selected?.id?'selected':'')+'>Avant '+(index+1)+' · '+esc(track.title||'Titre sans nom')+'</option>').join('');
     const insertion=editor.insertionOpen?'<div class="music-insert-controls">'+
