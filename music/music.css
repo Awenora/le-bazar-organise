@@ -220,3 +220,39 @@
 .music-stage-play{position:absolute;z-index:1;align-self:center;justify-self:center;min-width:50px;min-height:50px;border-radius:50%!important;font-size:1.35rem!important;background:#241912b8!important;color:#fff4df!important}
 .music-stage-play[aria-label=Pause]{opacity:.25}
 .music-stage:hover .music-stage-play,.music-stage:focus-within .music-stage-play{opacity:1}
+
+/* Inherit the Bazar theme while keeping media and album artwork untouched. */
+html.bazar-dark :is(.music-page,.music-player){
+ --music-active:var(--theme-selected);
+ --music-active-ink:var(--ink);
+ color:var(--ink);
+ border-color:var(--line);
+}
+html.bazar-dark :is(.music-heading h2,.music-detail,.music-tracks,.music-tracks li,.music-lyrics,.music-form,.music-form fieldset,.music-export,.music-editor-toolbar){
+ border-color:var(--line);
+}
+html.bazar-dark :is(.music-cover,.music-stage,.music-clip-status){
+ background:var(--bazar-bar);
+ color:var(--ink);
+}
+html.bazar-dark .music-cover-mark{color:var(--muted)}
+html.bazar-dark .music-page .music-album[aria-pressed=true] .music-cover{outline-color:var(--theme-focus)}
+html.bazar-dark .music-page .music-album[aria-pressed=true] :is(strong,.music-release){color:var(--green)!important}
+html.bazar-dark #main .music-page :is(.music-mode button,.music-track-clip){color:var(--green)!important}
+html.bazar-dark #main .music-page .music-mode button[aria-pressed=true]{color:var(--music-active-ink)!important}
+html.bazar-dark #main .music-page :is(.music-icon-button,.music-back){color:var(--muted)!important}
+html.bazar-dark #main .music-page .music-heading-actions button.music-icon-button:hover{background:var(--theme-hover)!important}
+html.bazar-dark #main .music-page .music-editor-actions button[type=submit]{
+ background:var(--theme-selected)!important;
+ color:var(--ink)!important;
+}
+html.bazar-dark .music-player .music-transport button:is([data-m=play],[aria-pressed=true]){
+ background:var(--theme-selected)!important;
+ color:var(--ink);
+}
+html.bazar-dark .music-player :is(.music-transport button,.music-player-actions button):hover{background:var(--theme-hover)!important}
+html.bazar-dark .music-player input[type=range]::-webkit-slider-runnable-track{background:var(--muted)}
+html.bazar-dark .music-player input[type=range]::-moz-range-track{background:var(--muted)}
+html.bazar-dark .music-player input[type=range]::-webkit-slider-thumb{background:var(--green)}
+html.bazar-dark .music-player input[type=range]::-moz-range-thumb{background:var(--green)}
+html.bazar-dark :is(.music-page,.music-player) :focus-visible{outline-color:var(--theme-focus)}
