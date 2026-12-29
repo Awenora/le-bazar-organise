@@ -209,10 +209,10 @@ export function createMusic(service){
       '<p class="music-status" role="status"></p><div class="music-albums" aria-label="Créations musicales du foyer">'+filteredAlbums().map(albumTile).join('')+'</div>';
   }
   function listeningView(album,song){
-    const header='<div class="music-listen-heading"><button type="button" class="music-back" data-m="library" aria-label="Revenir à Notre musique" title="Revenir à Notre musique"><span aria-hidden="true">‹</span></button>'+
-      (album.title!==song?.title?'<h2>'+esc(album.title)+'</h2>':'')+'</div><p class="music-status" role="status"></p>';
-    if(!song)return header+'<p>Aucun titre dans cet album.</p>';
     const single=releaseFormat(album)==='single';
+    const header='<div class="music-listen-heading"><button type="button" class="music-back" data-m="library" aria-label="Revenir à Notre musique" title="Revenir à Notre musique"><span aria-hidden="true">‹</span></button>'+
+      (!single||album.title!==song?.title?'<h2>'+esc(album.title)+'</h2>':'')+'</div><p class="music-status" role="status"></p>';
+    if(!song)return header+'<p>Aucun titre dans cet album.</p>';
     const tracks=single?'':'<ol class="music-tracks" aria-label="Chansons" tabindex="0">'+album.tracks.map((entry,i)=>
       '<li><button type="button" data-track="'+esc(entry.id)+'" aria-pressed="'+(entry.id===trackId)+'"><span class="music-track-name"><span>'+(i+1)+'.</span><strong>'+esc(entry.title)+'</strong></span>'+
       ((entry.video||entry.youtubeId)?'<span class="music-track-clip" role="img" aria-label="Clip disponible" title="Clip disponible">'+modeIcon('clip')+'</span>':'')+
