@@ -172,3 +172,27 @@ html.bazar-dark body #main #calendar :is(.calendar-event-tags button,.dayhead>b)
  color:var(--ink)!important;
  -webkit-text-fill-color:currentColor!important;
 }
+
+/* Personalized commands keep their saved colors in the light theme. */
+html.bazar-dark #side.catalog-side :is(.side-compact-item[data-side-compact-item=search],.recipe-compact-search,.search){
+ --personal-control-surface:var(--field);
+ --personal-control-ink:var(--ink);
+ background-color:var(--field)!important;
+ color:var(--ink)!important;
+ border-color:var(--line)!important;
+}
+html.bazar-dark #side.catalog-side .search:focus-visible{outline-color:var(--theme-focus)!important}
+html.bazar-dark #side.catalog-side .recipe-category-tabs button{
+ --personal-control-surface:var(--theme-control);
+ --personal-control-ink:var(--ink);
+}
+html.bazar-dark #side.catalog-side .recipe-category-tabs button:is(:hover,:focus-visible){
+ --personal-control-surface:var(--theme-hover);
+}
+html.bazar-dark #side.catalog-side .recipe-category-tabs button:is(.active,[aria-pressed=true]){
+ --personal-control-surface:var(--theme-selected);
+}
+html.bazar-dark #budgetPeriod{
+ --personal-control-surface:var(--bazar-bar);
+ --personal-control-ink:var(--ink);
+}
