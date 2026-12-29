@@ -302,16 +302,17 @@ try{
   await p.getByLabel('Lien du clip YouTube').fill('https://youtu.be/fakeclip123?si=partage');
   await selectEditTrack(p,0);
   assert.match(await p.locator('[data-field=lyrics]').inputValue(),/Couplet suivant/);
-  await p.getByRole('button',{name:'Retour à la liste',exact:true}).click();
-  const resume=p.getByRole('button',{name:'Reprendre le brouillon',exact:true});
-  await resume.waitFor();
-  assert.equal(await p.locator('.music-form').count(),0);
-  await openRelease(p,title);
-  await back(p);
-  await p.reload();
-  await p.locator('#musicNavigation').click();
-  await resume.click();
-  assert.match(await p.locator('[data-field=lyrics]').inputValue(),/Couplet suivant/);
+  async function checkReturnToTracks(page,index,lyrics){
+    const returnButton=page.getByRole('button',{name:'‹ Retour aux titres',exact:true});
+    assert.equal(await returnButton.count(),0);
+    await page.getByRole('button',{name:'Infos de la création',exact:true}).click();
+    assert.equal(await page.locator('[data-track-edit]').count(),0);
+    await returnButton.click();
+    assert.equal(await page.locator('[data-edit-select]').nth(index).getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('[data-field=lyrics]').inputValue(),lyrics);
+    assert.equal(await page.locator('.music-albums').isVisible(),false);
+  }
+  await checkReturnToTracks(p,0,'Paroles de la piste A\nDeuxième ligne\n\nCouplet suivant');
   assert.equal(await p.locator('[data-edit-select]').count(),2);
   assert.equal(await p.locator('.music-form audio').count(),1);
   await p.locator('.music-form button[type=submit]').click();
@@ -356,8 +357,18 @@ try{
     const clip=modes.getByRole('button',{name:'Clip vidéo',exact:true});
     assert.equal(await audio.getAttribute('title'),'Audio');
     assert.equal(await clip.getAttribute('title'),'Clip vidéo');
-    const badge=page.locator('.music-track-duration').getByRole('img',{name:'Clip disponible'});
-    if(await badge.count())assert.equal(await badge.first().locator('svg').innerHTML(),await clip.locator('svg').innerHTML());
+    const badge=page.locator('.music-tracks').getByRole('img',{name:'Clip disponible'});
+    if(await badge.count()){
+      assert.equal(await badge.first().locator('svg').innerHTML(),await clip.locator('svg').innerHTML());
+      const position=await badge.first().evaluate(icon=>{
+        const row=icon.closest('button');
+        const rect=icon.getBoundingClientRect(),bounds=row.getBoundingClientRect();
+        const duration=row.querySelector('.music-track-duration').getBoundingClientRect();
+        return {offset:Math.abs(rect.x+rect.width/2-bounds.x-bounds.width/2),gap:duration.right-rect.right};
+      });
+      assert.ok(position.gap>10);
+      if(!mobile)assert.ok(position.offset<2);
+    }
     const layout=await clip.evaluate(button=>{
       const background=getComputedStyle(button.closest('.music-page')).getPropertyValue('--music-active').trim();
       const heading=button.closest('.music-song-heading');
@@ -438,9 +449,7 @@ try{
   await mobile.page.locator('[data-file=tracks]').setInputFiles(files);
   await selectEditTrack(mobile.page,1);
   await mobile.page.locator('[data-field=lyrics]').fill('Brouillon mobile');
-  await mobile.page.getByRole('button',{name:'Retour à la liste',exact:true}).click();
-  await mobile.page.getByRole('button',{name:'Reprendre le brouillon',exact:true}).click();
-  assert.equal(await mobile.page.locator('[data-field=lyrics]').inputValue(),'Brouillon mobile');
+  await checkReturnToTracks(mobile.page,1,'Brouillon mobile');
   await mobile.page.getByRole('button',{name:'Abandonner le brouillon',exact:true}).click();
   await mobile.page.getByRole('button',{name:'Confirmer l’abandon',exact:true}).click();
   await mobile.page.locator('.music-album').filter({hasText:title}).waitFor();

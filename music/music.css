@@ -44,7 +44,13 @@
 .music-detail{display:grid;grid-template-columns:minmax(0,24fr) minmax(0,48fr) minmax(0,28fr);gap:16px;border-top:1px solid #ad8b66;padding-top:12px}
 .music-tracks{list-style:none;padding:0 10px 0 0;margin:0;border-right:1px solid #ad8b6666}
 .music-tracks li{border-bottom:1px solid #ad8b6655;padding:4px 0}
-.music-tracks button{width:100%;display:grid;gap:10px;grid-template-columns:max-content minmax(0,1fr) max-content;text-align:left;background:transparent;border:0;padding:12px}
+.music-tracks button{width:100%;display:grid;align-items:center;gap:10px;grid-template-columns:minmax(0,1fr) max-content;text-align:left;background:transparent;border:0;padding:12px}
+.music-track-name{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px;align-items:baseline}
+.music-tracks button:has(>.music-track-clip){grid-template-columns:minmax(0,1fr) 1.25rem max-content}
+@media(min-width:851px){
+  .music-tracks button:has(>.music-track-clip){grid-template-columns:minmax(0,1fr) 1.25rem minmax(0,1fr)}
+}
+@media(max-width:850px){.music-track-name{gap:4px}}
 .music-tracks strong{font-weight:400;overflow-wrap:anywhere}
 .music-tracks button[aria-pressed=true] strong{font-weight:700}
 .music-page .music-detail .music-tracks button{background:transparent!important}
@@ -61,8 +67,8 @@
 }
 .music-mode-icon{display:block;width:21px;height:21px;flex:none;pointer-events:none}
 .music-track-duration{display:inline-flex;align-items:center;justify-content:flex-end;gap:5px;white-space:nowrap}
-.music-track-clip{color:var(--music-active)}
-.music-track-clip .music-mode-icon{width:15px;height:15px}
+.music-track-clip{display:grid;justify-self:center;place-items:center;color:var(--music-active)}
+.music-track-clip .music-mode-icon{width:18px;height:18px}
 .music-stage{position:relative;display:grid;place-items:center;aspect-ratio:16/9;background:#94734d44;border-radius:8px;overflow:hidden}
 .music-stage[data-mode=audio] img{object-fit:contain}
 .music-cover-mark{font-size:3.5rem;color:#754a2c}
@@ -329,6 +335,3 @@ html.bazar-dark .music-editor-index li[data-drop-side]::after{border-color:var(-
   .music-editor-body:has([data-track-edit]){container-type:size}
   .music-track-lyrics-edit textarea{min-block-size:clamp(190px,calc(100cqh - 179px),620px)}
 }
-
-.music-heading-actions:has([data-m=resume-draft]){align-items:center;flex-wrap:wrap}
-.music-heading-actions [data-m=resume-draft]{font-size:.875rem}
