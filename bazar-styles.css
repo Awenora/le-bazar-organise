@@ -1944,7 +1944,6 @@ html.bazar-dark{
  --theme-warning-ink:#ffdfbd;
  --theme-negative:#ffb6a8;
 }
-html.bazar-dark body{background-blend-mode:normal!important}
 html.bazar-dark body :is(#main,#side,#dialog,header,footer,#visualEditorPanel) button.bazar-light-button{
  color:var(--ink)!important;
  -webkit-text-fill-color:currentColor!important;
