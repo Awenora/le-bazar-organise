@@ -266,12 +266,13 @@ try{
         background:getComputedStyle(el).backgroundColor};
     });
     assert.ok(layout.right<2&&layout.visible);
-    const importBox=await page.locator('[data-file=tracks]').evaluate(el=>({
-      height:el.getBoundingClientRect().height,
-      width:el.getBoundingClientRect().width,
-      available:el.closest('.music-editor-body').clientWidth
-    }));
-    assert.ok(importBox.height>=54&&importBox.width>=importBox.available-25,JSON.stringify(importBox));
+    const uploadSizes=await page.locator('.music-form').evaluate(form=>{
+      return ['tracks','cover'].map(kind=>{
+        const {height,width}=form.querySelector('[data-file='+kind+']').getBoundingClientRect();
+        return [height,width];
+      });
+    });
+    assert.deepEqual(uploadSizes[0],uploadSizes[1]);
     assert.ok(await button.evaluate(el=>el.closest('.music-edit').nextElementSibling.matches('.music-albums')));
     assert.ok(await button.evaluate(el=>{
       const save=el.getBoundingClientRect();
@@ -301,6 +302,18 @@ try{
   await p.getByLabel('Lien du clip YouTube').fill('https://youtu.be/fakeclip123?si=partage');
   await selectEditTrack(p,0);
   assert.match(await p.locator('[data-field=lyrics]').inputValue(),/Couplet suivant/);
+  await p.getByRole('button',{name:'Retour à la liste',exact:true}).click();
+  const resume=p.getByRole('button',{name:'Reprendre le brouillon',exact:true});
+  await resume.waitFor();
+  assert.equal(await p.locator('.music-form').count(),0);
+  await openRelease(p,title);
+  await back(p);
+  await p.reload();
+  await p.locator('#musicNavigation').click();
+  await resume.click();
+  assert.match(await p.locator('[data-field=lyrics]').inputValue(),/Couplet suivant/);
+  assert.equal(await p.locator('[data-edit-select]').count(),2);
+  assert.equal(await p.locator('.music-form audio').count(),1);
   await p.locator('.music-form button[type=submit]').click();
   await p.locator('.music-album').filter({hasText:'Essai navigateur'}).waitFor({timeout:15000});
   assert.match(await p.locator('.music-album').first().innerText(),/Essai navigateur/);
@@ -424,6 +437,10 @@ try{
   await checkSavePlacement(mobile.page);
   await mobile.page.locator('[data-file=tracks]').setInputFiles(files);
   await selectEditTrack(mobile.page,1);
+  await mobile.page.locator('[data-field=lyrics]').fill('Brouillon mobile');
+  await mobile.page.getByRole('button',{name:'Retour à la liste',exact:true}).click();
+  await mobile.page.getByRole('button',{name:'Reprendre le brouillon',exact:true}).click();
+  assert.equal(await mobile.page.locator('[data-field=lyrics]').inputValue(),'Brouillon mobile');
   await mobile.page.getByRole('button',{name:'Abandonner le brouillon',exact:true}).click();
   await mobile.page.getByRole('button',{name:'Confirmer l’abandon',exact:true}).click();
   await mobile.page.locator('.music-album').filter({hasText:title}).waitFor();

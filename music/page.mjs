@@ -205,7 +205,9 @@ export function createMusic(service){
     const filters=library?'<div class="music-artists" role="group" aria-label="Filtrer par artiste">'+
       [['','Tous'],...artists()].map(([key,name])=>'<button type="button" data-artist-filter="'+esc(key)+'" aria-pressed="'+(key===selectedArtist)+'">'+esc(name)+'</button>').join('')+'</div>':'';
     return '<div class="music-heading"><h2>Notre musique</h2>'+filters+
-      (library?.manage?'<div class="music-heading-actions">'+iconButton('add','Ajouter une création')+'</div>':'')+'</div>'+
+      (library?.manage?'<div class="music-heading-actions">'+
+        (editor?.paused?'<button type="button" data-m="resume-draft">Reprendre le brouillon</button>':'')+
+        iconButton('add','Ajouter une création')+'</div>':'')+'</div>'+
       '<p class="music-status" role="status"></p><div class="music-albums" aria-label="Créations musicales du foyer">'+filteredAlbums().map(albumTile).join('')+'</div>';
   }
   function listeningView(album,song){
@@ -311,7 +313,8 @@ export function createMusic(service){
             if(saved&&generation===sessionVersion&&connected&&!editor){
               const albums=[...library.albums,...(library.archived||[])];
               if(!saved.album.revision||albums.some(album=>album.id===saved.album.id&&album.editable)){
-                editor=saved;savedDraftRevision=draftRevision;drawEditor();
+                editor=saved;savedDraftRevision=draftRevision;
+                if(editor.paused)draw();else drawEditor();
               }else await draftAccess(editorKey,'delete');
             }
           }catch{message('La reprise des brouillons est indisponible sur cet appareil.');}
@@ -343,7 +346,7 @@ export function createMusic(service){
     updateDraftGuard();
   }
   function persist(){
-    if(!editorKey||!editor)return Promise.resolve();
+    if(!editorKey||!editor)return Promise.resolve(false);
     clearTimeout(saveTimer);
     const draft=editor,key=editorKey,version=draftRevision,snapshot=structuredClone(draft);
     draftWrites=draftWrites.then(async()=>{
@@ -353,10 +356,12 @@ export function createMusic(service){
           savedDraftRevision=version;
           updateDraftGuard();
         }
+        return true;
       }catch{
         const warning='Brouillon non sauvegardé sur cet appareil. Garde cette page ouverte et réessaie d’enregistrer.';
         const status=query('.music-upload');
         if(editor===draft&&status)status.textContent=warning;
+        return false;
       }
     });
     return draftWrites;
@@ -447,8 +452,8 @@ export function createMusic(service){
   }
   function drawEditor({resetBody=false}={}){
     const area=query('.music-edit');if(!area)return;
-    area.hidden=!editor;
-    if(!editor){area.innerHTML='';return;}
+    area.hidden=!editor||Boolean(editor.paused);
+    if(area.hidden){area.innerHTML='';return;}
     const scroll=resetBody?0:area.querySelector('.music-editor-body')?.scrollTop||0;
     const listScroll=area.querySelector('.music-editor-index')?.scrollTop||0;
     const warning=area.querySelector('.music-upload')?.textContent||'';
@@ -485,7 +490,8 @@ export function createMusic(service){
       '<button type="button" data-m="toggle-insert" aria-expanded="'+Boolean(editor.insertionOpen)+'">+ Titre</button></div>'+insertion+
       '<ol class="music-editor-index" aria-label="Liste des titres">'+trackIndex(album.tracks)+'</ol></aside>';
     area.innerHTML='<form class="music-form" novalidate><div class="music-editor-toolbar"><h3>'+(album.revision?'Modifier la création':'Ajouter une création')+'</h3>'+
-      '<div class="music-fields music-editor-actions"><button type="button" data-m="discard">Abandonner le brouillon</button>'+
+      '<div class="music-fields music-editor-actions"><button type="button" data-m="pause-draft">Retour à la liste</button>'+
+      '<button type="button" data-m="discard">Abandonner le brouillon</button>'+
       (album.revision?'<button type="button" data-m="archive">Supprimer la création</button>':'')+
       '<button class="primary" type="submit">Enregistrer</button></div><p role="status" class="music-upload"></p></div>'+
       '<div class="music-editor-workspace">'+indexPanel+'<div class="music-editor-body" role="region" aria-label="Fiche à modifier" tabindex="0">'+(selected?
@@ -499,19 +505,56 @@ export function createMusic(service){
       '<label>Pochette<input type="file" data-file="cover" accept=".jpg,.jpeg,.png,.webp"></label>'+
       (files[album.cover]?'<img class="music-editor-cover" src="'+esc(localPreview(album.cover))+'" alt="Aperçu de la pochette">':'')+'</div>'+
       (album.private&&!library.sharedHousehold?'<fieldset><legend>Comptes autorisés</legend>'+library.members.filter(member=>member.id!==library.user).map(member=>'<label class="music-account"><input type="checkbox" data-member="'+esc(member.id)+'" '+(album.access.includes(member.id)?'checked':'')+'> '+esc(member.label)+'</label>').join('')+'</fieldset>':'')+
-      '<label class="music-import-mp3">Importer des MP3<input type="file" data-file="tracks" multiple accept=".mp3,audio/mpeg"></label>')+'</div></div></form>';
+      '<div class="music-fields"><label>Importer des MP3<input type="file" data-file="tracks" multiple accept=".mp3,audio/mpeg"></label></div>')+'</div></div></form>';
     query('.music-form').inert=busy;
     query('.music-editor-body').scrollTop=scroll;
     query('.music-editor-index').scrollTop=listScroll;
     query('.music-upload').textContent=warning;
   }
   async function startEditor(album){
-    if(editor){query('.music-edit')?.scrollIntoView();return;}
+    if(busy)return;
+    if(editor){
+      if(editor.paused){
+        if(album?.id===editor.album.id||!album&&!editor.album.revision)resumeDraft();
+        else{
+          message('Un brouillon est en attente. Reprends-le avant de modifier une autre création.');
+          query('[data-m=resume-draft]')?.focus();
+        }
+      }else query('.music-edit')?.scrollIntoView();
+      return;
+    }
     editor={album:album?{...structuredClone(album),mutation:crypto.randomUUID()}:{id:crypto.randomUUID(),mutation:crypto.randomUUID(),revision:0,title:'',release:'',format:'album',artist:artists().get(selectedArtist)||'PhilD',private:true,access:[],tracks:[],cover:null,archived:false},files:{}};
     savedDraftRevision=draftRevision;
     drawEditor();
     element.closest('#main').scrollTop=0;
     await persist();
+  }
+  async function pauseDraft(){
+    if(!editor||editor.paused||busy)return;
+    const draft=editor,form=query('.music-form');
+    setEditorBusy(true);form.inert=true;
+    draft.paused=true;draftRevision++;
+    const saved=await persist();
+    if(editor!==draft){setEditorBusy(false);return;}
+    if(!saved){
+      draft.paused=false;
+      setEditorBusy(false);form.inert=false;
+      query('[data-m=pause-draft]')?.focus();
+      return;
+    }
+    setEditorBusy(false);
+    clearTrackDrag();
+    draw();
+    query('[data-m=resume-draft]')?.focus({preventScroll:true});
+  }
+  function resumeDraft(){
+    if(!editor?.paused||busy)return;
+    editor.paused=false;
+    draw();
+    const selected=query('[data-edit-select][aria-pressed=true]');
+    selected?.scrollIntoView({block:'nearest'});
+    query('.music-form [data-field=title]')?.focus({preventScroll:true});
+    later();
   }
   async function discard(){
     clearTimeout(saveTimer);
@@ -715,7 +758,7 @@ export function createMusic(service){
       return;
     }
     if(album){
-      if(editor||busy)return;
+      if(busy||editor&&!editor.paused)return;
       const playing=playback.state();
       activeId=album;trackId=active().tracks[0]?.id;cinema=false;listening=true;
       playback.setPageVisible(true);
@@ -746,6 +789,8 @@ export function createMusic(service){
       const picked=library?.albums.find(entry=>entry.id===actionAlbum&&entry.editable);
       if(action==='add'||picked)void startEditor(picked);
     }
+    else if(action==='pause-draft')void pauseDraft();
+    else if(action==='resume-draft')resumeDraft();
     else if(action==='reload')void load();
     else if(action==='export'){
       const picked=library?.albums.find(entry=>entry.id===actionAlbum);
@@ -832,7 +877,7 @@ export function createMusic(service){
       playback.setPageVisible(listening);
       main.replaceChildren(element);
       if(!connected){element.textContent='Reconnecte-toi au Bazar pour ouvrir Musique.';return;}
-      if(!element.hasChildNodes()||listening&&viewedSong!==track()?.id)draw();else {renderedTrack=null;updateStage();}
+      if(!element.hasChildNodes()||listening&&viewedSong!==track()?.id||editor?.paused&&!listening&&!query('[data-m=resume-draft]'))draw();else {renderedTrack=null;updateStage();}
       monitor?.start();
       if(!library)void load();
       else if(returning)void monitor?.check();

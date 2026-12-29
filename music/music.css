@@ -165,9 +165,6 @@
 .music-page:has(>.music-edit:not([hidden]))>:is(.music-albums,.music-export){display:none}
 .music-editor-toolbar{position:sticky;top:0;z-index:2;background:var(--paper-solid,#fff0d9);padding:4px 0 8px}
 .music-editor-actions{margin-block:10px}
-.music-form .music-import-mp3{margin-block:14px}
-.music-form .music-import-mp3 input{width:100%;min-height:54px;padding:8px 10px}
-.music-import-mp3 input::file-selector-button{min-height:34px;margin-inline-end:10px}
 @media(min-height:480px){
   .music-page:has(>.music-edit:not([hidden])){
     display:flex;flex-direction:column;height:calc(100% - 24px);min-height:0;
@@ -190,6 +187,7 @@
 .music-form label{display:grid;gap:4px;margin:5px 0;min-width:0}
 .music-form textarea{width:100%;resize:vertical}
 .music-form input[type=file]{max-width:100%}
+.music-form :is([data-file=cover],[data-file=tracks]){width:20rem}
 .music-account{display:inline-flex!important;align-items:center;margin-right:12px!important}
 .music-editor-cover{width:64px;height:64px;object-fit:cover}
 .music-export button{margin:4px}
@@ -331,3 +329,6 @@ html.bazar-dark .music-editor-index li[data-drop-side]::after{border-color:var(-
   .music-editor-body:has([data-track-edit]){container-type:size}
   .music-track-lyrics-edit textarea{min-block-size:clamp(190px,calc(100cqh - 179px),620px)}
 }
+
+.music-heading-actions:has([data-m=resume-draft]){align-items:center;flex-wrap:wrap}
+.music-heading-actions [data-m=resume-draft]{font-size:.875rem}
