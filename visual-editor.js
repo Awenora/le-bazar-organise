@@ -19,8 +19,39 @@ function visualTarget(key){return document.querySelector(visualSelector(key))}
 function visualValues(key){const type=key==='search'?'search':'stock',r=visualPilotRegistry[type],target=visualTarget(key),p=visualEditSession.draft.elements[key]||{};return {width:p.width??Math.round(target?.offsetWidth||(type==='search'?320:290)),alpha:p.alpha??r.alpha,spacing:p.spacing??r.spacing}}
 function selectVisualTarget(key){if(!visualEditSession||!visualTarget(key))return;visualEditSession.key=key;applyVisualPreferences();renderVisualEditor()}
 function startVisualEditor(){if(phoneAppearanceLocked||visualEditSession)return;$('#dialog').close();const baseline=cleanVisualPreferences(data.visualPreferences);visualEditSession={baseline,draft:structuredClone(baseline),key:null};document.body.classList.add('visual-editing');if(!['Recettes','Réserves'].includes(page)){page='Recettes';render()}applyVisualPreferences();renderVisualEditor()}
-function closeVisualEditor(){visualEditSession=null;document.body.classList.remove('visual-editing');document.querySelector('#visualEditorPanel')?.remove();applyVisualPreferences()}
-function saveVisualEditor(){if(phoneAppearanceLocked||!visualEditSession)return false;const previous=data.visualPreferences;data.visualPreferences=cleanVisualPreferences(visualEditSession.draft);if(!save()){if(previous===undefined)delete data.visualPreferences;else data.visualPreferences=previous;return false}closeVisualEditor();return true}
+function closeVisualEditor(){
+ const seasonal=visualEditSession?.seasonalMonth;
+ if(seasonal){
+  $('#main').inert=false;
+  document.querySelector('body>header').inert=false;
+ }
+ visualEditSession=null;
+ document.body.classList.remove('visual-editing','seasonal-sizing');
+ $('#visualEditorPanel')?.remove();
+ applyVisualPreferences();
+ if(seasonal)$('#settings').focus();
+}
+function saveVisualEditor(){
+ if(!visualEditSession||(phoneAppearanceLocked&&!visualEditSession.seasonalMonth))return false;
+ const previous=data.visualPreferences,draft=cleanVisualPreferences(visualEditSession.draft);
+ const {seasonalMonth,seasonalMode}=visualEditSession;
+ if(seasonalMonth){
+  const edited=draft.seasonalDecorations?.[seasonalMonth]?.[seasonalMode];
+  const baseline=visualEditSession.baseline.seasonalDecorations?.[seasonalMonth]?.[seasonalMode];
+  if(JSON.stringify(edited)===JSON.stringify(baseline)){closeVisualEditor();return true;}
+  const months=previous?.seasonalDecorations;
+  data.visualPreferences={...previous,seasonalDecorations:{...months,
+   [seasonalMonth]:{...months?.[seasonalMonth],[seasonalMode]:edited}
+  }};
+ }else data.visualPreferences=draft;
+ if(!save()){
+  if(previous===undefined)delete data.visualPreferences;
+  else data.visualPreferences=previous;
+  return false;
+ }
+ closeVisualEditor();
+ return true;
+}
 function cancelVisualChanges(){if(!visualEditSession)return;visualEditSession.draft=structuredClone(visualEditSession.baseline);applyVisualPreferences();renderVisualEditor()}
 function resetVisualElement(){if(!visualEditSession?.key)return;delete visualEditSession.draft.elements[visualEditSession.key];applyVisualPreferences();renderVisualEditor()}
 function updateVisualProperty(name,value){if(!visualEditSession?.key||!['width','alpha','spacing'].includes(name))return;const key=visualEditSession.key;visualEditSession.draft.elements[key]??={};visualEditSession.draft.elements[key][name]=Number(value);visualEditSession.draft=cleanVisualPreferences(visualEditSession.draft);applyVisualPreferences()}

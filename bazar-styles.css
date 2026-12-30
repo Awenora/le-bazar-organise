@@ -2185,3 +2185,10 @@ html.bazar-dark .catalogue-paper,html.bazar-dark #bazar-catalogue th{background:
 .catalogue-suggestions [role=option]{padding:7px 10px;cursor:pointer;line-height:1.3}
 .catalogue-suggestions [role=option]:hover,.catalogue-suggestions [aria-selected=true]{background:var(--accent-soft,#dfba8c55)}
 .catalogue-suggestions small{display:block;color:var(--muted);font-size:.82em}
+
+body.seasonal-sizing #visualEditorPanel{top:auto;bottom:12px;right:12px;max-height:calc(100dvh - 26px);resize:none;scrollbar-width:thin!important}
+body.seasonal-sizing #visualEditorPanel> :not(h2,#juneDecorationSettings,#visualReset,.visual-editor-actions){display:none!important}
+#juneDecorationSettings .seasonal-size-field{display:flex;align-items:end;gap:8px;margin-block:6px}
+#juneDecorationSettings .seasonal-size-field .visual-field{flex:1;min-width:0;margin:0}
+#juneDecorationSettings .seasonal-size-field input[type=range]{width:45%;margin:0 0 7px;accent-color:var(--theme-selected,var(--accent))}
+@media(max-width:700px){body.seasonal-sizing #visualEditorPanel{max-height:60dvh;right:8px;bottom:8px}}
