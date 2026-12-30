@@ -638,6 +638,9 @@ button:not(.active):not(.selected):not(.primary),input:not([type=checkbox]):not(
 header .brand{pointer-events:none}
 
 /* settings-sections.css */
+.seasonal-illustration-preview{display:block;width:100%;height:min(240px,30dvh);object-fit:contain;background:var(--bazar-bar);border-radius:8px}
+.seasonal-illustration-preview[hidden],[data-illustration-status]:empty{display:none}
+
 /* Menu existant, compact, avec défilement interne seulement si nécessaire. */
 #dialog:has(.settings-sections){width:min(620px,calc(100vw - 32px));max-height:85dvh;overflow:auto}
 #dialog>.settings-sections{display:grid;gap:14px;margin-top:12px}

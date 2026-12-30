@@ -31,3 +31,6 @@
 .planning-view #calendar .day.bazar-public-holiday>.calendar-event-tags{top:15px!important}
 #calendar .day.bazar-public-holiday:has(>.calendar-event-tags) .dayhead{padding-top:30px}
 #calendar .day.bazar-public-holiday:has(>.calendar-event-tags>button+button) .dayhead{padding-top:43px}
+
+.seasonal-illustration-preview{display:block;width:100%;height:min(240px,30dvh);object-fit:contain;background:var(--bazar-bar);border-radius:8px}
+.seasonal-illustration-preview[hidden],[data-illustration-status]:empty{display:none}

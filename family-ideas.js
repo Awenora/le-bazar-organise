@@ -5,7 +5,7 @@ function familyAvatarMarkup(id){const src=familyImage(id);return src?'<img class
 window.BazarFamilyAvatars={markup:familyAvatarMarkup};
 function chooseFamilyProfile(id){if(!people.some(p=>p[0]===id))return;const old=data.profile;data.profile=id;if(!save()){data.profile=old;return}render()}
 function renderFamilyProfiles(){const bar=$('#familyProfiles');if(!bar)return;bar.innerHTML=orderedFamilyPeople().map(([id])=>'<button type="button" class="family-profile-button '+(data.profile===id?'selected':'')+'" data-user-profile="'+esc(id)+'" aria-pressed="'+(data.profile===id)+'" aria-label="Choisir le profil '+esc(displayName(id))+'" title="'+esc(displayName(id))+'"><span class="family-profile-face">'+familyAvatarMarkup(id)+'</span><small>'+esc(displayName(id))+'</small></button>').join('');bar.querySelectorAll('[data-user-profile]').forEach(b=>b.onclick=()=>chooseFamilyProfile(b.dataset.userProfile))}
-async function readFamilyPhoto(file,{maxSide=160,square=true,asBlob=false}={}){
+async function readFamilyPhoto(file,{maxSide=160,square=true,asBlob=false,preserveAlpha=false}={}){
  const formats=['image/png','image/jpeg','image/webp','image/gif'];
  if(asBlob)formats.push('image/avif','image/heic','image/heif');
  if(!file||!formats.includes(file.type))throw Error('Choisis une image PNG, JPEG ou WebP.');
@@ -30,6 +30,7 @@ async function readFamilyPhoto(file,{maxSide=160,square=true,asBlob=false}={}){
   const encode=type=>new Promise(resolve=>canvas.toBlob(resolve,type,.85));
   const webp=await encode('image/webp');
   if(webp?.type==='image/webp')return webp;
+  if(preserveAlpha){const png=await encode('image/png');if(png?.type==='image/png')return png;}
   const jpeg=await encode('image/jpeg');
   if(jpeg?.type==='image/jpeg')return jpeg;
   throw Error('Cette image ne peut pas être optimisée.');

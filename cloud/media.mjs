@@ -56,16 +56,20 @@ export class PrivateMedia {
   }
   async url(original){
     const item=this.sources.get(original);if(!item)return original;
-    if(this.urls.has(item.sha256))return this.urls.get(item.sha256);
-    if(!this.inflight.has(item.sha256))this.inflight.set(item.sha256,(async()=>{
-      const cache=await caches.open('bazar-private-media-v1');const cacheKey=new URL('./cached/'+item.sha256,location.href).href;
-      let response=await cache.match(cacheKey),blob=response?await response.blob():await this.backend.download(item.object_path);
+    return this.objectUrl(item.object_path,item.sha256,Number(item.byte_size),item.mime_type);
+  }
+  async objectUrl(path,hash,byteSize,mime){
+    if(this.urls.has(hash))return this.urls.get(hash);
+    if(!this.inflight.has(hash))this.inflight.set(hash,(async()=>{
+      const cache=await caches.open('bazar-private-media-v1').catch(()=>null);
+      const cacheKey=new URL('./cached/'+hash,location.href).href;
+      const response=await cache?.match(cacheKey).catch(()=>null),blob=response?await response.blob():await this.backend.download(path);
       const bytes=await blob.arrayBuffer(),digest=await mediaDigest(bytes);
-      if(digest!==item.sha256||bytes.byteLength!==Number(item.byte_size))throw Error('Image privée différente : affichage bloqué.');
-      if(!response)await cache.put(cacheKey,new Response(blob,{headers:{'Content-Type':item.mime_type}}));
-      const result=URL.createObjectURL(blob);this.urls.set(item.sha256,result);return result;
-    })().finally(()=>this.inflight.delete(item.sha256)));
-    return this.inflight.get(item.sha256);
+      if(digest!==hash||byteSize!==undefined&&bytes.byteLength!==byteSize)throw Error('Image privée différente : affichage bloqué.');
+      if(cache&&!response)await cache.put(cacheKey,new Response(blob,{headers:{'Content-Type':mime||blob.type}})).catch(()=>{});
+      const result=URL.createObjectURL(blob);this.urls.set(hash,result);return result;
+    })().finally(()=>this.inflight.delete(hash)));
+    return this.inflight.get(hash);
   }
   start(){
     const apply=(node,deep=true)=>{

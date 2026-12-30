@@ -32,7 +32,7 @@ document.addEventListener('keydown',event=>{if(visualEditSession&&event.key==='E
 const renderBeforeVisualPreferences=render;
 render=function(){renderBeforeVisualPreferences();applyVisualPreferences();if(visualEditSession)renderVisualEditor()};
 const settingsBeforeVisualEditor=$('#settings').onclick;
-$('#settings').onclick=function(){if(visualEditSession)closeVisualEditor();settingsBeforeVisualEditor();if(phoneAppearanceLocked){$('.settings-coming')?.closest('.settings-section')?.remove();return;}const row=[...document.querySelectorAll('.settings-coming')].find(e=>e.querySelector('span')?.textContent==='Personnaliser le site');if(row){const button=document.createElement('button');button.type='button';button.className='settings-personalize';button.textContent='Personnaliser le site';button.onclick=startVisualEditor;row.replaceWith(button)}};
+$('#settings').onclick=function(){if(visualEditSession)closeVisualEditor();settingsBeforeVisualEditor();const row=[...document.querySelectorAll('.settings-coming')].find(e=>e.querySelector('span')?.textContent==='Personnaliser le site');if(phoneAppearanceLocked){row?.remove();return;}if(row){const button=document.createElement('button');button.type='button';button.className='settings-personalize';button.textContent='Personnaliser le site';button.onclick=startVisualEditor;row.replaceWith(button)}};
 applyVisualPreferences();
 /* Les poignées de largeur existantes continuent de fonctionner avec un réglage enregistré. */
 const attachResizeBeforeVisual=attachMenuResize;

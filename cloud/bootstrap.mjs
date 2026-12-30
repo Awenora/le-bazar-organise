@@ -2,7 +2,7 @@ import {config} from './config.mjs';
 import {CloudEngine} from './engine.mjs?v=sync-batches';
 import {equal} from './records.mjs?v=synchronisation-comparaison-1';
 import {createBackend} from './backend.mjs?v=sync-batches';
-import {PrivateMedia,pendingMedia} from './media.mjs?v=planning-sync';
+import {PrivateMedia,pendingMedia} from './media.mjs?v=illustrations-mensuelles';
 import {encodeCache,decodeCache} from './cache-codec.mjs?v=perf-cache';
 import {encodeFamilyCache,decodeFamilyCache,createStockCacheEncoder} from './family-cache.mjs?v=stock-sauvegarde-ciblee';
 import {openCacheOverflow} from './cache-overflow.mjs';

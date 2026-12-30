@@ -7,7 +7,12 @@ $('#settings').onclick=function(){
   const body=document.createElement('div');body.className='settings-sections';
   function section(title){const node=document.createElement('section');node.className='settings-section';const h=document.createElement('h3');h.textContent=title;node.appendChild(h);body.appendChild(node);return node}
   const personal=section('PERSONNALISATION');
-  for(const label of ['Personnaliser le site','Gérer les fonds saisonniers']){const row=document.createElement('div');row.className='settings-coming';const name=document.createElement('span');name.textContent=label;const status=document.createElement('small');status.textContent='À venir';row.append(name,status);personal.appendChild(row)}
+  const siteChoice=document.createElement('div');siteChoice.className='settings-coming';
+  const siteName=document.createElement('span');siteName.textContent='Personnaliser le site';
+  const status=document.createElement('small');status.textContent='À venir';siteChoice.append(siteName,status);
+  const illustrations=document.createElement('button');illustrations.type='button';illustrations.textContent='Gérer les fonds saisonniers';
+  illustrations.onclick=()=>openSeasonalIllustrations();
+  personal.append(siteChoice,illustrations);
   const family=section('FAMILLE ET ORGANISATION');
   const actions=document.createElement('div');actions.className='settings-action-grid';family.appendChild(actions);
   for(const label of ['Avatars de la famille','Organiser mes courses','Historique du planning','Événements du calendrier']){const button=existing.find(e=>e.tagName==='BUTTON'&&e.textContent.trim()===label);if(button)actions.appendChild(button)}
