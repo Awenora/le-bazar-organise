@@ -8,7 +8,7 @@
     if(!stylesheet){
       stylesheet=document.createElement('link');
       stylesheet.rel='stylesheet';
-      stylesheet.href='music/music.css?v=26';
+      stylesheet.href='music/music.css?v=27';
       document.head.append(stylesheet);
     }
     loading??=Promise.all([import('./music/page.mjs?v=29'),import('./music/cloud.mjs?v=5')])

@@ -235,9 +235,10 @@ html.bazar-dark :is(.music-cover,.music-stage,.music-clip-status){
  color:var(--ink);
 }
 html.bazar-dark .music-cover-mark{color:var(--muted)}
-html.bazar-dark .music-page .music-album[aria-pressed=true] .music-cover{outline-color:var(--theme-focus)}
-html.bazar-dark .music-page .music-album[aria-pressed=true] :is(strong,.music-release){color:var(--green)!important}
-html.bazar-dark #main .music-page :is(.music-mode button,.music-track-clip){color:var(--green)!important}
+html.bazar-dark #main .music-page button.music-album{background:transparent!important}
+html.bazar-dark .music-page .music-album[aria-pressed=true] .music-cover{outline-color:var(--theme-selected)}
+html.bazar-dark #main .music-page .music-tracks button[aria-pressed=true]{background-color:var(--theme-selected)!important}
+html.bazar-dark #main .music-page :is(.music-mode button,.music-track-clip){color:var(--theme-focus)!important}
 html.bazar-dark #main .music-page .music-mode button[aria-pressed=true]{color:var(--music-active-ink)!important}
 html.bazar-dark #main .music-page :is(.music-icon-button,.music-back){color:var(--muted)!important}
 html.bazar-dark #main .music-page .music-heading-actions button.music-icon-button:hover{background:var(--theme-hover)!important}
@@ -252,8 +253,8 @@ html.bazar-dark .music-player .music-transport button:is([data-m=play],[aria-pre
 html.bazar-dark .music-player :is(.music-transport button,.music-player-actions button):hover{background:var(--theme-hover)!important}
 html.bazar-dark .music-player input[type=range]::-webkit-slider-runnable-track{background:var(--muted)}
 html.bazar-dark .music-player input[type=range]::-moz-range-track{background:var(--muted)}
-html.bazar-dark .music-player input[type=range]::-webkit-slider-thumb{background:var(--green)}
-html.bazar-dark .music-player input[type=range]::-moz-range-thumb{background:var(--green)}
+html.bazar-dark .music-player input[type=range]::-webkit-slider-thumb{background:var(--theme-selected)}
+html.bazar-dark .music-player input[type=range]::-moz-range-thumb{background:var(--theme-selected)}
 html.bazar-dark :is(.music-page,.music-player) :focus-visible{outline-color:var(--theme-focus)}
 
 .music-editor-workspace{

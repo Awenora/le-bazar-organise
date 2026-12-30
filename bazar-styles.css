@@ -1905,22 +1905,22 @@ html.bazar-dark body :is(#main,#side,#dialog,header,footer,#visualEditorPanel,#w
 }
 html.bazar-dark body :is(#main,#side,#dialog,header,footer,#visualEditorPanel,#weeklyRecipeAward,.bazar-action-menu) :is(button,input,select,textarea){
  color:var(--ink)!important;-webkit-text-fill-color:var(--ink)!important;
- border-color:var(--line)!important;accent-color:#b7cdae;
+ border-color:var(--line)!important;accent-color:var(--theme-selected);
 }
 html.bazar-dark body :is(#main,#side,#dialog,header,footer,#visualEditorPanel,#weeklyRecipeAward,.bazar-action-menu) :is(input,select,textarea){background-color:#202326!important}
 html.bazar-dark body :is(#main,#side,#dialog,header,footer,#visualEditorPanel,#weeklyRecipeAward,.bazar-action-menu) :is(button,.import){background-color:#34383c!important}
 html.bazar-dark body :is(#main,#side,#dialog,header,footer,#visualEditorPanel,#weeklyRecipeAward,.bazar-action-menu) button:hover{background-color:#454a4e!important}
-html.bazar-dark body :is(#main,#side,#dialog,header,footer,#visualEditorPanel,#weeklyRecipeAward,.bazar-action-menu) :is(button.active,button[aria-pressed=true],button.primary){background-color:#465844!important}
+html.bazar-dark body :is(#main,#side,#dialog,header,footer,#visualEditorPanel,#weeklyRecipeAward,.bazar-action-menu) :is(button.active,button[aria-pressed=true],button.primary){background-color:var(--theme-selected)!important}
 html.bazar-dark body :is(#main,#side,#dialog,header,footer,#visualEditorPanel,#weeklyRecipeAward,.bazar-action-menu) button:disabled{opacity:.55}
 html.bazar-dark :is(body>header,dialog,#visualEditorPanel,#weeklyRecipeAward,.bazar-action-menu){background:#24272bf5!important}
 html.bazar-dark dialog::backdrop{background:#000a}
 html.bazar-dark body :is(.panel,.month-panel,.side-panel,.card,.notebook-cover,.notebook-removable,.open-notebook,.shop-store,.courses-table,.sr-table,.budget-panel,.winner,.weekly-award,.notice,.settings-coming){background-color:#292d31!important}
-html.bazar-dark body :is(.weekday,.day,.dayhead,.day-number,.evening,.weekrow,.weekmeal,.date,.tabs,.side-tabs,.courses-table-heading,.courses-primary-category>summary,.courses-arrow-nav,.courses-remaining,.cart-undo,.courses-list-empty,.courses-list-error,.course-column-labels,.sr-header,.sr-page thead,.budget-panel-title,.budget-balance,.budget-category-total,.budget-month-anchor){background-color:#32363a!important}
+html.bazar-dark body :is(.weekday,.day,.dayhead,.day-number,.evening,.weekrow,.weekmeal,.date,.tabs,.side-tabs,.courses-table-heading,.courses-primary-category>summary,.courses-arrow-nav,.courses-remaining,.cart-undo,.courses-list-empty,.courses-list-error,.course-column-labels,.sr-header,.sr-page thead,.budget-panel-title,.budget-balance,.budget-category-total){background-color:#32363a!important}
 html.bazar-dark body :is(.calendar,.day-meals,.courses-board,.courses-workspace,.sr-page){background-color:transparent!important}
 html.bazar-dark body :is(.courses-line,.sr-page tbody tr,.budget-scroll tbody tr){background-color:#292d31!important}
 html.bazar-dark body :is(.courses-line:nth-child(even),.sr-page tbody tr:nth-child(even),.budget-scroll tbody tr:nth-child(even)){background-color:#303438!important}
-html.bazar-dark body .courses-line.is-in-cart{background-color:#353c36!important}
-html.bazar-dark body .courses-line.is-in-cart .courses-product{color:#b8c0b6!important}
+html.bazar-dark body .courses-line.is-in-cart{background-color:color-mix(in srgb,var(--theme-selected) 55%,var(--paper))!important}
+html.bazar-dark body .courses-line.is-in-cart .courses-product{color:var(--muted)!important}
 html.bazar-dark body :is(.calendar .meal,.calendar .meal-content){background-color:#292d31!important}
 html.bazar-dark body .day.current{outline-color:#c8aa7d!important}
 html.bazar-dark body :is(a,a *){color:#c5d9f4!important}
@@ -1928,7 +1928,6 @@ html.bazar-dark body :is(input,textarea)::placeholder{color:#b4b0ab!important;op
 html.bazar-dark body :is(button,a,input,select,textarea):focus-visible{outline-color:#d7bc8e!important}
 
 html.bazar-dark body :is(.weeknav,.calendar .dayhead>b,.calendar .dayhead b,.calendar .holiday-name){background-color:#34383c!important;color:var(--ink)!important}
-
 
 /* Shared surfaces and states for components added after the original theme. */
 html.bazar-dark{
@@ -1938,8 +1937,10 @@ html.bazar-dark{
  --bazar-card:var(--paper);
  --theme-control:#34383c;
  --theme-hover:#454a4e;
- --theme-selected:#465844;
- --theme-focus:#a8c5a6;
+ --theme-selected:#6C6047;
+ --theme-focus:#c5b189;
+ --theme-calendar-marker:#465844;
+ --theme-menu-line:#504a40;
  --theme-warning-bg:#5e3b2b;
  --theme-warning-ink:#ffdfbd;
  --theme-negative:#ffb6a8;
@@ -1956,16 +1957,16 @@ html.bazar-dark body #dialog .rs-repeat-warning{
  background:var(--theme-warning-bg)!important;
  color:var(--theme-warning-ink)!important;
 }
-html.bazar-dark body :is(.catalogue-suggestions,.budget-panel-menu,.unsaved-changes){
+html.bazar-dark body :is(.catalogue-suggestions,.unsaved-changes){
  background:var(--cream)!important;
  color:var(--ink)!important;
  border-color:var(--line)!important;
 }
-html.bazar-dark body :is(.catalogue-suggestions,.budget-panel-menu) button{
+html.bazar-dark body .catalogue-suggestions button{
  color:var(--ink)!important;
  background:var(--theme-control);
 }
-html.bazar-dark body :is(.catalogue-suggestions,.budget-panel-menu) button:is(:hover,:focus-visible,[aria-selected=true]){
+html.bazar-dark body .catalogue-suggestions button:is(:hover,:focus-visible,[aria-selected=true]){
  background:var(--theme-selected)!important;
 }
 html.bazar-dark body :is(#main,#side) :is(.meal-period,.bazar-holiday-label,.week-add-evening,.date,.date>b){
@@ -1973,7 +1974,7 @@ html.bazar-dark body :is(#main,#side) :is(.meal-period,.bazar-holiday-label,.wee
  color:var(--ink)!important;
 }
 html.bazar-dark body :is(#main,#side) .bazar-holiday-label{
- background:var(--theme-selected)!important;
+ background:var(--theme-calendar-marker)!important;
 }
 html.bazar-dark body #main :is(.filters,.recipe-filters,.side-quick-filters) button:is(.active,[aria-pressed=true]){
  background:var(--theme-selected)!important;
@@ -2011,7 +2012,8 @@ html.bazar-dark body #main .sr-page .sr-tag-low{
  background:var(--theme-warning-bg);
  color:var(--theme-warning-ink)!important;
 }
-html.bazar-dark body #budgetPage :is(.budget-month-anchor,#budgetCommands,#budgetPeriod){
+html.bazar-dark body #budgetPage :is(.budget-month-anchor,#budgetCommands){background:transparent!important}
+html.bazar-dark body #budgetPage #budgetPeriod{
  background-color:var(--bazar-bar)!important;
 }
 html.bazar-dark body #main #budgetPage .budget-panel{
@@ -2030,7 +2032,6 @@ html.bazar-dark body :is(#budgetPage,#dialog) :is(.budget-expense,.budget-error)
 html.bazar-dark body #main #budgetPage button:not(.budget-segment):hover{
  background-color:var(--theme-hover)!important;
 }
-
 
 html.bazar-dark body #main #catalog .recipe-layout-item{
  --recipe-control-surface:var(--theme-control);
@@ -2060,11 +2061,10 @@ html.bazar-dark body #side.weekly-side .weekrow.week-current>.date .week-add-eve
  background:var(--theme-control)!important;
 }
 html.bazar-dark body #main #calendar :is(.calendar-event-tags button,.dayhead>b){
- background:var(--theme-selected)!important;
+ background:var(--theme-calendar-marker)!important;
  color:var(--ink)!important;
  -webkit-text-fill-color:currentColor!important;
 }
-
 
 /* Personalized commands keep their saved colors in the light theme. */
 html.bazar-dark #side.catalog-side :is(.side-compact-item[data-side-compact-item=search],.recipe-compact-search,.search){
@@ -2089,6 +2089,29 @@ html.bazar-dark #budgetPeriod{
  --personal-control-surface:var(--bazar-bar);
  --personal-control-ink:var(--ink);
 }
+
+/* A popover can live outside the current panel and still use the same menu palette. */
+html.bazar-dark body :is(#courseDestinationChoice,.course-stock-actions,.bazar-action-menu,.side-notebook-menu,.budget-panel-menu,#dialog .rs-secondary-menu>div){
+ background:var(--cream)!important;
+ color:var(--ink)!important;
+ border-color:var(--theme-menu-line)!important;
+}
+html.bazar-dark body :is(#courseDestinationChoice,.course-stock-actions,.bazar-action-menu,.side-notebook-menu,.budget-panel-menu,#dialog .rs-secondary-menu>div)
+ :is(button,a,[role=menuitem],.courses-cart-check){
+ background-color:transparent!important;
+ color:var(--ink)!important;
+ -webkit-text-fill-color:currentColor!important;
+}
+html.bazar-dark body :is(#courseDestinationChoice,.course-stock-actions,.bazar-action-menu,.side-notebook-menu,.budget-panel-menu,#dialog .rs-secondary-menu>div)
+ :is(button,a,[role=menuitem],.courses-cart-check):is(:hover,:focus-visible){
+ background-color:var(--theme-hover)!important;
+}
+html.bazar-dark body :is(#courseDestinationChoice,.course-stock-actions,.bazar-action-menu,.side-notebook-menu,.budget-panel-menu,#dialog .rs-secondary-menu>div)
+ :is(button,a,[role=menuitem]):is(.active,[aria-selected=true],[aria-checked=true],[aria-pressed=true]){
+ background-color:var(--theme-selected)!important;
+}
+html.bazar-dark :is(input[type=checkbox],input[type=radio]){accent-color:var(--theme-selected)!important}
+html.bazar-dark #musicNavigation.active{background-color:var(--theme-selected)!important;color:var(--ink)!important}
 
 /* catalogue-page.css */
 #bazar-catalogue{padding:12px clamp(10px,2vw,26px) 18px;max-width:1760px;margin:auto;color:var(--ink)}
