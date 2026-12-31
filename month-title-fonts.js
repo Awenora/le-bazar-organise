@@ -110,7 +110,9 @@ function clearMonthTitleFonts(edit){
 /* Extend the real font weights with optical steps for single-weight faces. */
 let monthTitleContour;
 function applyMonthTitleWeight(element,settings){
- const effective=settings.weight+(settings.bold?150:0);
+ // The bold option should still allow a fine stroke at the bottom of the scale.
+ const boldBoost=settings.bold?20+Math.min(130,(settings.weight-100)*.29):0;
+ const effective=settings.weight+boldBoost;
  const maxNative=settings.font==='dancing-script'?700:400;
  const native=Math.min(maxNative,Math.max(400,effective));
  const stroke=(effective-native)/100*settings.fontSize*.010;
@@ -119,20 +121,28 @@ function applyMonthTitleWeight(element,settings){
  element.style.webkitTextStrokeColor='currentColor';
  if(effective>=400){element.style.filter='';return;}
 
- // Narrow the alpha contour, then mask the original colour with it.
+ // Narrow the outline relative to coverage nearby. A lower threshold at sparse
+ // points retains the hairlines without layering a second, transparent outline.
  if(!monthTitleContour){
   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
   svg.setAttribute('width','0');svg.setAttribute('height','0');svg.setAttribute('aria-hidden','true');
   svg.style.position='absolute';
   svg.innerHTML='<filter id="month-title-thinner" color-interpolation-filters="sRGB">'+
    '<feGaussianBlur in="SourceAlpha" result="edge"></feGaussianBlur>'+
-   '<feComponentTransfer in="edge" result="contour"><feFuncA type="linear" slope="12"></feFuncA></feComponentTransfer>'+
+   '<feMorphology in="edge" operator="dilate" radius="1" result="local-coverage"></feMorphology>'+
+   '<feComponentTransfer in="local-coverage" result="local-threshold"><feFuncA type="gamma" exponent="1.2"></feFuncA></feComponentTransfer>'+
+   '<feComposite in="edge" in2="local-threshold" operator="arithmetic" k2="1" result="trimmed-edge"></feComposite>'+
+   '<feComponentTransfer in="trimmed-edge" result="contour"><feFuncA type="linear" slope="48" intercept="-.06"></feFuncA></feComponentTransfer>'+
    '<feComposite in="SourceGraphic" in2="contour" operator="in"></feComposite></filter>';
   element.parentElement.append(svg);
-  monthTitleContour={edge:svg.querySelector('feGaussianBlur'),alpha:svg.querySelector('feFuncA')};
+  monthTitleContour={
+   edge:svg.querySelector('feGaussianBlur'),
+   threshold:svg.querySelector('feComposite[operator=arithmetic]')
+  };
  }
- const threshold=.37+(400-effective)*.00085;
- monthTitleContour.edge.setAttribute('stdDeviation',String(Math.max(.45,settings.fontSize*.015)));
- monthTitleContour.alpha.setAttribute('intercept',String(.5-12*threshold));
+ const strength=(400-effective)/300;
+ const blur=Math.max(.45,settings.fontSize*.022);
+ monthTitleContour.edge.setAttribute('stdDeviation',String(blur));
+ monthTitleContour.threshold.setAttribute('k3',String(-(.48+.42*strength)));
  element.style.filter='url(#month-title-thinner)';
 }
