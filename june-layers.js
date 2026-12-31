@@ -89,7 +89,22 @@ seasonalLayers.innerHTML='<div id="seasonalArtwork" aria-hidden="true"></div><sp
 document.body.prepend(seasonalLayers);
 const seasonalArtwork=$('#seasonalArtwork'),seasonalTitle=$('#seasonalMonthTitle');
 let seasonalDecorationBounds=null,seasonalTextureSize='',seasonalArtworkPaint='';
+function applySeasonalTexture(){
+ const texture='assets/Fond texturé Beige.png',optimized=seasonalAsset(texture,innerWidth,innerHeight);
+ if(seasonalTextureSize!==optimized||!document.body.style.backgroundImage){
+  seasonalTextureSize=optimized;
+  const options='image-set(url('+JSON.stringify(optimized)+') type("image/webp"), url('+JSON.stringify(texture)+') type("image/png"))';
+  Object.assign(document.body.style,{backgroundImage:optimized!==texture&&CSS.supports('background-image',options)?options:'url('+JSON.stringify(texture)+')',
+   backgroundSize:'100vw 100dvh',backgroundPosition:'center',backgroundRepeat:'no-repeat',backgroundAttachment:'fixed'});
+ }
+}
 function applyJuneDecoration(){
+ applySeasonalTexture();
+ if(window.BAZAR_PHONE&&!visualEditSession?.seasonalMonth){
+  seasonalArtwork.hidden=seasonalTitle.hidden=true;
+  seasonalDecorationBounds=null;seasonalArtworkPaint='';
+  return;
+ }
  const n=seasonalDisplayMonth(),originalUrl=originalSeasonalIllustration(n);if(!originalUrl)return;
  const p=juneDecorationSettings(),staged=visualEditSession?.seasonalImages?.get(n);
  const object=staged?'':seasonalIllustrationObject(n);
@@ -117,13 +132,6 @@ function applyJuneDecoration(){
   seasonalArtwork.hidden=p.hidden;
   Object.assign(seasonalArtwork.style,{backgroundImage:p.hidden?'none':'url('+JSON.stringify(source)+')',
    width:width+'px',height:height+'px',left:p.x+'px',top:top+'px',opacity:p.alpha/100});
- }
- const texture='assets/Fond texturé Beige.png',optimized=seasonalAsset(texture,innerWidth,innerHeight);
- if(seasonalTextureSize!==optimized||document.body.style.backgroundImage.includes(originalUrl)||!document.body.style.backgroundImage){
-  seasonalTextureSize=optimized;
-  const options='image-set(url('+JSON.stringify(optimized)+') type("image/webp"), url('+JSON.stringify(texture)+') type("image/png"))';
-  Object.assign(document.body.style,{backgroundImage:optimized!==texture&&CSS.supports('background-image',options)?options:'url('+JSON.stringify(texture)+')',
-   backgroundSize:'100vw 100dvh',backgroundPosition:'center',backgroundRepeat:'no-repeat',backgroundAttachment:'fixed'});
  }
  const text=seasonalSettings('title');
  const name=seasonalMonthName(n);

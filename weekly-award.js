@@ -100,20 +100,21 @@ function refreshWeeklyAward(){
  const side=document.querySelector('.planning-view .side-panel'),list=side?.querySelector('.week-list');
  const catalog=side?.querySelector('#side.catalog-side');
  const inCatalog=!!catalog;
- const belowPhonePanel=phoneAppearanceLocked&&!!catalog;
+ const phoneTools=phoneAppearanceLocked&&document.querySelector('.phone-planning > #plannerTools');
+ const belowPhonePanel=!!phoneTools;
  weeklyAwardBox.classList.toggle('wa-below-phone-panel',belowPhonePanel);
  if(belowPhonePanel){
-  if(side.nextElementSibling!==weeklyAwardBox)side.after(weeklyAwardBox);
+  if(phoneTools.nextElementSibling!==weeklyAwardBox)phoneTools.after(weeklyAwardBox);
  }else if(weeklyAwardBox.parentElement!==document.body)document.body.append(weeklyAwardBox);
- if(!side?.getClientRects().length||(!list&&!catalog)){weeklyAwardBox.hidden=true;return;}
+ if(!belowPhonePanel&&(!side?.getClientRects().length||(!list&&!catalog))){weeklyAwardBox.hidden=true;return;}
  scheduleWeeklyAwardArchive();
- const prefs=weeklyAwardPreferences(),lastRow=list?.querySelector('.weekrow:last-of-type')?.getBoundingClientRect();
- if(prefs.hidden||(!inCatalog&&!lastRow)){side.style.removeProperty('--catalog-panel-height');weeklyAwardBox.hidden=true;return;}
+ const prefs=weeklyAwardPreferences(),lastRow=!belowPhonePanel&&list?.querySelector('.weekrow:last-of-type')?.getBoundingClientRect();
+ if(prefs.hidden||(!belowPhonePanel&&!inCatalog&&!lastRow)){side?.style.removeProperty('--catalog-panel-height');weeklyAwardBox.hidden=true;return;}
  if(inCatalog&&!belowPhonePanel){
   const panelTop=side.getBoundingClientRect().top;
   side.style.setProperty('--catalog-panel-height',Math.max(0,innerHeight-panelTop-60)+'px');
  }
- const panel=side.getBoundingClientRect(),insideTop=lastRow?lastRow.bottom+8:0;
+ const panel=(belowPhonePanel?phoneTools:side).getBoundingClientRect(),insideTop=lastRow?lastRow.bottom+8:0;
  const insideSpace=Math.min(panel.bottom-10,innerHeight-8)-insideTop,outsideTop=panel.bottom+8,outsideSpace=innerHeight-8-outsideTop;
  const outside=inCatalog||(insideSpace<90&&outsideSpace>insideSpace);
  const top=outside?outsideTop:insideTop,maxBottom=outside?innerHeight-8:Math.min(panel.bottom-10,innerHeight-8);
@@ -121,7 +122,7 @@ function refreshWeeklyAward(){
  if(available<44||maxWidth<140){weeklyAwardBox.hidden=true;return;}
  const width=belowPhonePanel?'100%':maxWidth+'px',height=Math.min(prefs.height,available),left=panel.left,y=Math.min(prefs.y,Math.max(0,available-height));
  const rgb=[1,3,5].map(i=>parseInt(prefs.background.slice(i,i+2),16));Object.assign(weeklyAwardBox.style,{left:left+'px',top:(top+y)+'px',width,height:height+'px',padding:prefs.spacing+'px',fontFamily:prefs.fontFamily,fontSize:prefs.fontSize+'px',color:prefs.color,background:'rgba('+rgb.join(',')+','+prefs.alpha/100+')',borderRadius:prefs.radius+'px'});
- const result=weeklyAwardResult(week),ties=result.winners.length>1;weeklyAwardBox.style.setProperty('--wa-columns','2');weeklyAwardBox.style.setProperty('--wa-rows',String(Math.ceil(result.winners.length/2)));weeklyAwardBox.classList.toggle('wa-tied',ties);weeklyAwardBox.classList.toggle('wa-small',height<110);weeklyAwardBox.hidden=false;
+ const result=weeklyAwardResult(week),ties=result.winners.length>1;weeklyAwardBox.style.setProperty('--wa-columns','2');weeklyAwardBox.style.setProperty('--wa-rows',String(Math.ceil(result.winners.length/2)));weeklyAwardBox.classList.toggle('wa-mobile-empty',belowPhonePanel&&!result.winners.length);weeklyAwardBox.classList.toggle('wa-tied',ties);weeklyAwardBox.classList.toggle('wa-small',height<110);weeklyAwardBox.hidden=false;
  const html=result.winners.length?(ties?'<p class="wa-tie">'+esc(prefs.title)+' · Ex æquo</p>':'')+'<div class="wa-list">'+result.winners.map(w=>{const r=recipe(w.recipeId),photo=w.photo||r?.photo||'',cooks=w.cooks||[];return '<button type="button" class="wa-recipe" data-award-recipe="'+esc(w.recipeId)+'" aria-label="Voir '+esc(w.name)+'"><span class="wa-photo">'+(photo?'<img src="'+esc(photo)+'" alt="">':'')+'</span><span class="wa-copy"><strong class="wa-award-title">'+esc(prefs.title)+'</strong><span class="wa-name">'+esc(w.name)+'</span>'+(cooks.length?'<span class="wa-proposer">'+cooks.map(person=>'<span class="wa-person"><span class="wa-faces wa-royal-avatar">'+avatar(person)+'<span class="wa-crown" aria-hidden="true">'+weeklyAwardCrown()+'</span></span><span class="wa-person-name">'+esc(displayName(person))+'</span></span>').join('')+'</span>':'')+'</span></button>';}).join('')+'</div>':'<div class="wa-wait"><strong>'+esc(prefs.title)+'</strong><span>Aucun vote pour le moment</span></div>';
  if(weeklyAwardMarkup!==html){weeklyAwardMarkup=html;weeklyAwardBox.innerHTML=html;weeklyAwardBox.querySelectorAll('[data-award-recipe]').forEach(b=>b.onclick=()=>{if(!visualEditSession&&recipe(b.dataset.awardRecipe))openRecipe(b.dataset.awardRecipe);});}
 }
@@ -131,7 +132,7 @@ const weeklyAwardRenderBefore=render;render=function(){weeklyAwardRenderBefore()
 const weeklyAwardWeekBefore=weekly;weekly=function(){weeklyAwardWeekBefore();scheduleWeeklyAward();};
 const weeklyAwardLikesBefore=refreshWeekMealLikes;refreshWeekMealLikes=function(){weeklyAwardLikesBefore();scheduleWeeklyAward();};
 const weeklyAwardApplyBefore=applyVisualPreferences;applyVisualPreferences=function(){weeklyAwardApplyBefore();scheduleWeeklyAward();};
-addEventListener('resize',scheduleWeeklyAward);addEventListener('scroll',scheduleWeeklyAward,true);addEventListener('focus',scheduleWeeklyAward);
+addEventListener('resize',scheduleWeeklyAward);addEventListener('scroll',()=>{if(!phoneAppearanceLocked)scheduleWeeklyAward();},true);addEventListener('focus',scheduleWeeklyAward);
 let weeklyAwardTimer=setInterval(()=>{if(page==='À table !'&&document.visibilityState==='visible')scheduleWeeklyAward();},60000);
 const weeklyAwardCandidatesBefore=allVisualCandidates;
 allVisualCandidates=function(){const list=weeklyAwardCandidatesBefore();if(document.querySelector('#side .week-list'))list.push({key:'weekly-recipe-award',el:weeklyAwardBox,label:'Semainier · Recette de la semaine',min:140,max:800});return list;};

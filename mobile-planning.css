@@ -88,3 +88,63 @@ body.planning-view .phone-planning-month #calendar .day .meal-slot .meal-title {
 .phone-planning-month #calendar :is(.photo-cook,.meal-period,.meal-remove,.drop-prompt) {
  display: none !important;
 }
+
+/* Use the width freed by removing the decorative column on phones. */
+html.phone-appearance-locked body.image-month{--month-edge:0px}
+html.phone-appearance-locked body.image-month #main{
+ box-sizing:border-box;
+ width:100%;
+ margin-inline:0!important;
+ padding-inline:8px;
+}
+html.phone-appearance-locked #globalNav{justify-content:center}
+html.phone-appearance-locked .phone-planning > #plannerTools{
+ position:relative;
+ display:block;
+ min-width:0;
+ width:100%;
+}
+html.phone-appearance-locked .phone-planning #plannerTools #parkingZone{
+ box-sizing:border-box;
+ width:100%!important;
+ height:auto;
+ margin-inline:0!important;
+ padding:8px;
+ display:block;
+}
+html.phone-appearance-locked .phone-planning #plannerTools #parkingZone > strong{
+ display:block!important;
+ max-width:none;
+ min-height:28px;
+ margin:0 105px 3px 0!important;
+ line-height:28px!important;
+}
+html.phone-appearance-locked .phone-planning #plannerTools:not(.parking-empty) #parkingZone .parking-cards{
+ display:grid!important;
+ grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));
+ height:auto!important;
+ overflow:visible!important;
+}
+html.phone-appearance-locked .phone-planning #parkingZone .parking-cards :is(.parking-removable,.parking-card){
+ width:100%!important;
+ min-width:0!important;
+ max-width:none!important;
+}
+html.phone-appearance-locked .phone-planning #plannerTools #trashZone{
+ position:absolute;
+ inset:3px 4px auto auto;
+ width:auto;
+ height:34px!important;
+ min-height:34px!important;
+ max-height:34px!important;
+ max-width:100%;
+}
+html.phone-appearance-locked .phone-planning #plannerTools #trashZone .trash-contents{
+ width:min(300px,calc(100vw - 30px));
+ left:auto;
+ right:0;
+ top:calc(100% + 5px);
+ bottom:auto;
+}
+html.phone-appearance-locked .phone-planning .phone-parking-empty{display:block;color:var(--muted,inherit)}
+html.phone-appearance-locked .phone-planning #weeklyRecipeAward.wa-mobile-empty{height:auto!important;min-height:44px}
