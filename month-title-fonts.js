@@ -9,8 +9,9 @@ const monthTitleCalligraphy={
  'great-vibes':'Great Vibes',allura:'Allura','alex-brush':'Alex Brush',
  'pinyon-script':'Pinyon Script',parisienne:'Parisienne','dancing-script':'Dancing Script',
  playball:'Playball','berkshire-swash':'Berkshire Swash',
- 'mrs-saint-delafield':'Mrs Saint Delafield'
+ 'mrs-saint-delafield':'Mrs Saint Delafield','mea-culpa':'Mea Culpa',tangerine:'Tangerine'
 };
+const monthTitleNaturalFineFonts=new Set(['mrs-saint-delafield','mea-culpa','tangerine']);
 const monthTitleLoadedFonts=new Map();
 const monthTitleFontJobs=new Map();
 function isCustomMonthTitleFont(id){return typeof id==='string'&&/^custom-[a-f0-9]{64}$/.test(id);}
@@ -116,7 +117,7 @@ function applyMonthTitleWeight(element,settings){
  const effective=settings.weight+boldBoost;
  const maxNative=settings.font==='dancing-script'?700:400;
  const native=Math.min(maxNative,Math.max(400,effective));
- const naturalFine=settings.font==='mrs-saint-delafield';
+ const naturalFine=monthTitleNaturalFineFonts.has(settings.font);
  // A naturally fine face can stay on its original vector outline at the low end.
  const stroke=(naturalFine?Math.min(effective,400)*.0025+Math.max(0,effective-400)*.010:
   (effective-native)*.010)*settings.fontSize/100;
