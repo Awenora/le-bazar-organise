@@ -8,7 +8,8 @@ const monthTitleBaseFonts={
 const monthTitleCalligraphy={
  'great-vibes':'Great Vibes',allura:'Allura','alex-brush':'Alex Brush',
  'pinyon-script':'Pinyon Script',parisienne:'Parisienne','dancing-script':'Dancing Script',
- playball:'Playball','berkshire-swash':'Berkshire Swash'
+ playball:'Playball','berkshire-swash':'Berkshire Swash',
+ 'mrs-saint-delafield':'Mrs Saint Delafield'
 };
 const monthTitleLoadedFonts=new Map();
 const monthTitleFontJobs=new Map();
@@ -115,11 +116,14 @@ function applyMonthTitleWeight(element,settings){
  const effective=settings.weight+boldBoost;
  const maxNative=settings.font==='dancing-script'?700:400;
  const native=Math.min(maxNative,Math.max(400,effective));
- const stroke=(effective-native)/100*settings.fontSize*.010;
+ const naturalFine=settings.font==='mrs-saint-delafield';
+ // A naturally fine face can stay on its original vector outline at the low end.
+ const stroke=(naturalFine?Math.min(effective,400)*.0025+Math.max(0,effective-400)*.010:
+  (effective-native)*.010)*settings.fontSize/100;
  element.style.fontWeight=native;
  element.style.webkitTextStrokeWidth=Math.max(0,stroke)+'px';
  element.style.webkitTextStrokeColor='currentColor';
- if(effective>=400){element.style.filter='';return;}
+ if(naturalFine||effective>=400){element.style.filter='';return;}
 
  // Narrow the outline relative to coverage nearby. A lower threshold at sparse
  // points retains the hairlines without layering a second, transparent outline.
