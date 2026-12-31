@@ -131,9 +131,10 @@ function applyJuneDecoration(){
  seasonalTitle.hidden=!text.visible;
  if(!text.visible)return;
  Object.assign(seasonalTitle.style,{left:text.x+'%',top:text.y+'%',fontFamily:monthTitleFontFamily(text.font),fontSize:text.fontSize+'px',
-  fontWeight:text.bold?Math.max(700,text.weight):text.weight,fontStyle:text.italic?'italic':'normal',color:text.color||'',
+  fontStyle:text.italic?'italic':'normal',color:text.color||'',
   letterSpacing:text.spacing+'px',writingMode:monthTitleDirections[text.orientation],textOrientation:text.orientation==='empile'?'upright':'mixed',
   transform:'translate(-50%,-50%) rotate('+text.angle+'deg)'+(text.reverse?' rotate(180deg)':'')});
+ applyMonthTitleWeight(seasonalTitle,text);
 }
 const juneSeasonBefore=applySeasonalBackground;
 applySeasonalBackground=function(image,key){
@@ -236,10 +237,10 @@ resetVisualElement=function(){
  applyJuneDecoration();renderVisualEditor();
 };
 function seasonalNumber(key,label,value,[min,max],slider=false){
- const step=key==='weight'?100:1;
+ const step=key==='weight'?50:1;
  return '<div class="seasonal-size-field"><label class="visual-field">'+label+
   '<input type="number" data-seasonal-setting="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"></label>'+
-  (slider?'<input type="range" aria-label="'+label+', curseur" data-seasonal-setting="'+key+'" min="'+min+'" max="'+max+'" value="'+value+'">':'')+'</div>';
+  (slider?'<input type="range" aria-label="'+label+', curseur" data-seasonal-setting="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'">':'')+'</div>';
 }
 function seasonalCheck(key,label,checked){
  return '<label class="seasonal-check"><input type="checkbox" data-seasonal-setting="'+key+'" '+(checked?'checked':'')+'> '+label+'</label>';
@@ -268,7 +269,7 @@ renderVisualEditor=function(){
  const ranges=seasonalProperties[kind];
  const properties=kind==='illustration'?
   {width:'Largeur (%)',height:'Hauteur (%)',alpha:'Opacité (%)',x:'Position horizontale (px)',y:'Position verticale (px)'}:
-  {x:'Position horizontale (%)',y:'Position verticale (%)',fontSize:'Taille (px)',weight:'Épaisseur',spacing:'Espacement des lettres (px)',angle:'Rotation (°)'};
+  {x:'Position horizontale (%)',y:'Position verticale (%)',fontSize:'Taille (px)',weight:'Épaisseur du trait',spacing:'Espacement des lettres (px)',angle:'Rotation (°)'};
  if(kind==='illustration'){
   box.innerHTML+=seasonalCheck('locked','Conserver les proportions',p.locked)+
    seasonalCheck('hidden','Masquer l’illustration',p.hidden)+
@@ -284,7 +285,7 @@ renderVisualEditor=function(){
    seasonalSelect('orientation','Orientation',p.orientation,{horizontal:'Horizontale',vertical:'Verticale',empile:'Lettres empilées'})+
    seasonalSelect('reverse','Sens de lecture',String(p.reverse),{false:'Normal',true:'Inversé'});
  }
- box.innerHTML+=Object.entries(properties).map(([key,label])=>seasonalNumber(key,label,p[key],ranges[key],['width','height','alpha'].includes(key))).join('')+
+ box.innerHTML+=Object.entries(properties).map(([key,label])=>seasonalNumber(key,label,p[key],ranges[key],['width','height','alpha','weight'].includes(key))).join('')+
   '<p role="status" data-seasonal-status></p>';
  const reset=panel.querySelector('#visualReset');
  reset.textContent=kind==='title'?'Réinitialiser le nom du mois':'Réinitialiser l’illustration';

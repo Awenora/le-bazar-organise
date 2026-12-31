@@ -105,3 +105,33 @@ function clearMonthTitleFonts(edit){
  }
  edit.seasonalFonts.clear();
 }
+
+/* Extend the real font weights with optical steps for single-weight faces. */
+let monthTitleErosion;
+function applyMonthTitleWeight(element,settings){
+ const effective=settings.weight+(settings.bold?150:0);
+ const maxNative=settings.font==='dancing-script'?700:400;
+ const native=Math.min(maxNative,Math.max(400,effective));
+ const stroke=(effective-native)/100*settings.fontSize*.010;
+ element.style.fontWeight=native;
+ element.style.webkitTextStrokeWidth=Math.max(0,stroke)+'px';
+ element.style.webkitTextStrokeColor='currentColor';
+ if(effective>=400){element.style.filter='';return;}
+
+ // Blend the original glyph with a thinner version to retain thin strokes and accents.
+ if(!monthTitleErosion){
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('width','0');svg.setAttribute('height','0');svg.setAttribute('aria-hidden','true');
+  svg.style.position='absolute';
+  svg.innerHTML='<filter id="month-title-thinner" color-interpolation-filters="sRGB">'+
+   '<feMorphology in="SourceGraphic" operator="erode" result="thin"></feMorphology>'+
+   '<feComposite in="SourceGraphic" in2="thin" operator="arithmetic"></feComposite></filter>';
+  element.parentElement.append(svg);
+  monthTitleErosion={shape:svg.querySelector('feMorphology'),blend:svg.querySelector('feComposite')};
+ }
+ const mix=(400-effective)/500;
+ monthTitleErosion.shape.setAttribute('radius',String(Math.max(1,Math.round(settings.fontSize*.022))));
+ monthTitleErosion.blend.setAttribute('k2',String(1-mix));
+ monthTitleErosion.blend.setAttribute('k3',String(mix));
+ element.style.filter='url(#month-title-thinner)';
+}
