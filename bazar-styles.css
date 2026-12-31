@@ -2192,3 +2192,19 @@ body.seasonal-sizing #visualEditorPanel> :not(h2,#juneDecorationSettings,#visual
 #juneDecorationSettings .seasonal-size-field .visual-field{flex:1;min-width:0;margin:0}
 #juneDecorationSettings .seasonal-size-field input[type=range]{width:45%;margin:0 0 7px;accent-color:var(--theme-selected,var(--accent))}
 @media(max-width:700px){body.seasonal-sizing #visualEditorPanel{max-height:60dvh;right:8px;bottom:8px}}
+
+body.seasonal-site{isolation:isolate}
+#seasonalDecorLayers{position:fixed;inset:0;pointer-events:none;z-index:-1;overflow:hidden}
+#seasonalArtwork,#seasonalMonthTitle{position:absolute}
+#seasonalArtwork{background-size:100% 100%;background-repeat:no-repeat}
+#seasonalMonthTitle{color:#382719;white-space:nowrap;line-height:1;text-align:center;text-transform:capitalize;user-select:none}
+html.bazar-dark #seasonalArtwork{filter:brightness(.205)}
+html.bazar-dark #seasonalMonthTitle{color:var(--ink)}
+#seasonalDecorLayers [hidden]{display:none!important}
+#juneDecorationSettings .seasonal-editor-scope,#juneDecorationSettings .seasonal-switch{display:flex;gap:6px;align-items:center;margin-block:6px}
+#juneDecorationSettings .seasonal-editor-scope label{flex:1;min-width:0}
+#juneDecorationSettings .seasonal-check{display:block;margin-block:4px}
+#juneDecorationSettings input[type=number]{min-width:0;max-width:100%}
+#juneDecorationSettings p:empty{display:none}
+#juneDecorationSettings details{margin-block:8px}
+#juneDecorationSettings summary{cursor:pointer}

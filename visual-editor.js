@@ -36,13 +36,10 @@ function saveVisualEditor(){
  const previous=data.visualPreferences,draft=cleanVisualPreferences(visualEditSession.draft);
  const {seasonalMonth,seasonalMode}=visualEditSession;
  if(seasonalMonth){
-  const edited=draft.seasonalDecorations?.[seasonalMonth]?.[seasonalMode];
-  const baseline=visualEditSession.baseline.seasonalDecorations?.[seasonalMonth]?.[seasonalMode];
-  if(JSON.stringify(edited)===JSON.stringify(baseline)){closeVisualEditor();return true;}
-  const months=previous?.seasonalDecorations;
-  data.visualPreferences={...previous,seasonalDecorations:{...months,
-   [seasonalMonth]:{...months?.[seasonalMonth],[seasonalMode]:edited}
-  }};
+  data.visualPreferences={...previous};
+  for(const key of ['seasonalDecorations','seasonalMonthTitles','juneDecoration']){
+   if(JSON.stringify(draft[key])!==JSON.stringify(visualEditSession.baseline[key]))data.visualPreferences[key]=draft[key];
+  }
  }else data.visualPreferences=draft;
  if(!save()){
   if(previous===undefined)delete data.visualPreferences;

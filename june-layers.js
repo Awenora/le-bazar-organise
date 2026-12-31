@@ -20,115 +20,424 @@ function loadSeasonalIllustration(path){
 }
 const seasonalDecorationRatios={1:1024/1536,2:1024/1536,3:1024/1536,4:1145/1374,5:1024/1536,6:1199/1312,7:1024/1536,8:1310/1200,9:1024/1536,10:1024/1536,11:1024/1536,12:1024/1536};
 function juneDecorationMode(){return visualEditSession?.seasonalMode??(innerWidth<=700?'mobile':'desktop');}
-function seasonalDisplayMonth(){return visualEditSession?.seasonalMonth??month.getMonth()+1;}
+function seasonalDisplayMonth(){return visualEditSession?.seasonalPreviewMonth??visualEditSession?.seasonalMonth??month.getMonth()+1;}
 function seasonalDecorationKey(){return seasonalDisplayMonth()===6?'june-decoration':'seasonal-decoration';}
 function seasonalDecorationSelected(){return ['june-decoration','seasonal-decoration'].includes(visualEditSession?.key);}
-function juneDecorationSettings(){const prefs=visualEditSession?.draft||data.visualPreferences,n=seasonalDisplayMonth(),mode=juneDecorationMode(),p=prefs?.seasonalDecorations?.[n]?.[mode]||(n===6?prefs?.juneDecoration?.[mode]:null)||{};return {x:-89,y:0,hidden:false,locked:false,...p,width:p.width??p.scale??80,height:p.height??p.scale??87};}
-function cleanSeasonalDecorationModes(raw){const out={};for(const mode of ['desktop','mobile']){const p=raw?.[mode];if(!p)continue;const q={};for(const [k,min,max]of [['scale',20,150],['width',5,400],['height',5,400],['x',-3000,3000],['y',-3000,3000]])if(Number.isFinite(p[k]))q[k]=Math.max(min,Math.min(max,p[k]));for(const k of ['hidden','locked'])if(typeof p[k]==='boolean')q[k]=p[k];out[mode]=q;}return out;}
+const seasonalProperties={
+ illustration:{width:[5,400],height:[5,400],x:[-3000,3000],y:[-3000,3000],alpha:[0,100]},
+ title:{x:[0,100],y:[0,100],fontSize:[8,200],weight:[100,900],spacing:[-5,30],angle:[-180,180]}
+};
+const monthTitleFonts={classique:'Georgia, serif',interface:'"Segoe UI", sans-serif',livre:'"Times New Roman", serif',mono:'monospace'};
+const monthTitleDirections={horizontal:'horizontal-tb',vertical:'vertical-rl',empile:'vertical-rl'};
+const monthTitleKey='seasonal-month-title';
+function seasonalDefaults(kind,mode){
+ if(kind==='title')return {x:4,y:50,font:'classique',fontSize:mode==='mobile'?34:72,weight:400,
+  spacing:0,angle:0,orientation:'vertical',reverse:true,bold:false,italic:true,visible:false};
+ return {x:mode==='desktop'?-58:-89,y:0,width:mode==='desktop'?90:80,height:mode==='desktop'?102:87,
+  hidden:false,locked:false,alpha:100};
+}
+function seasonalGroup(kind){return kind==='title'?'seasonalMonthTitles':'seasonalDecorations';}
+function seasonalSettings(kind){
+ const prefs=visualEditSession?.draft||data.visualPreferences,n=seasonalDisplayMonth(),mode=juneDecorationMode();
+ const group=prefs?.[seasonalGroup(kind)];
+ const legacy=kind==='illustration'&&n===6?prefs?.juneDecoration?.[mode]:null;
+ const shared=group?.all?.[mode];
+ const patch=group?.[n]?.[mode]||legacy;
+ const inherited={...shared,...patch};
+ if(kind==='illustration'&&patch?.scale!==undefined){
+  if(patch.width===undefined)inherited.width=patch.scale;
+  if(patch.height===undefined)inherited.height=patch.scale;
+ }
+ return {...seasonalDefaults(kind,mode),...inherited};
+}
+function juneDecorationSettings(){return seasonalSettings('illustration');}
+function cleanSeasonalModes(raw,kind){
+ const out={};
+ for(const mode of ['desktop','mobile']){
+  const p=raw?.[mode];if(!p)continue;
+  const normalized={};
+  const ranges=kind==='illustration'?{...seasonalProperties.illustration,scale:[20,150]}:seasonalProperties.title;
+  for(const [name,[min,max]] of Object.entries(ranges))
+   if(Number.isFinite(p[name]))normalized[name]=Math.max(min,Math.min(max,p[name]));
+  for(const name of kind==='illustration'?['hidden','locked']:['bold','italic','visible','reverse'])
+   if(typeof p[name]==='boolean')normalized[name]=p[name];
+  if(kind==='title'){
+   if(Object.hasOwn(monthTitleFonts,p.font))normalized.font=p.font;
+   if(Object.hasOwn(monthTitleDirections,p.orientation))normalized.orientation=p.orientation;
+   if(p.color===null||/^#[0-9a-f]{6}$/i.test(p.color||''))normalized.color=p.color;
+  }
+  out[mode]=normalized;
+ }
+ return out;
+}
 const juneCleanBefore=cleanVisualPreferences;
-cleanVisualPreferences=function(raw){const out=juneCleanBefore(raw);if(raw?.juneDecoration)out.juneDecoration=cleanSeasonalDecorationModes(raw.juneDecoration);if(raw?.seasonalDecorations){out.seasonalDecorations={};for(let n=1;n<=12;n++)if(raw.seasonalDecorations[n])out.seasonalDecorations[n]=cleanSeasonalDecorationModes(raw.seasonalDecorations[n]);}return out;};
-let seasonalDecorationBounds=null;
+cleanVisualPreferences=function(raw){
+ const out=juneCleanBefore(raw);
+ if(raw?.juneDecoration)out.juneDecoration=cleanSeasonalModes(raw.juneDecoration,'illustration');
+ for(const kind of ['illustration','title']){
+  const key=seasonalGroup(kind);
+  if(!raw?.[key])continue;
+  out[key]={};
+  for(const n of ['all',...Array.from({length:12},(_,i)=>i+1)])
+   if(raw[key][n])out[key][n]=cleanSeasonalModes(raw[key][n],kind);
+ }
+ return out;
+};
+const seasonalLayers=document.createElement('div');
+seasonalLayers.id='seasonalDecorLayers';
+seasonalLayers.innerHTML='<div id="seasonalArtwork" aria-hidden="true"></div><span id="seasonalMonthTitle" hidden></span>';
+document.body.prepend(seasonalLayers);
+const seasonalArtwork=$('#seasonalArtwork'),seasonalTitle=$('#seasonalMonthTitle');
+let seasonalDecorationBounds=null,seasonalTextureSize='',seasonalArtworkPaint='';
 function applyJuneDecoration(){
  const n=seasonalDisplayMonth(),originalUrl=originalSeasonalIllustration(n);if(!originalUrl)return;
- const p=juneDecorationSettings(),object=seasonalIllustrationObject(n);
- const custom=seasonalIllustrationUrls.get(object),url=custom||originalUrl;
- if(object&&!custom&&!p.hidden&&!seasonalIllustrationLoads.has(object))
-  void loadSeasonalIllustration(object);
- const size=window.BAZAR_SEASONAL_MOBILE?.[url],image=seasonalDecorationImages.get(url);
- const ratio=custom&&image?.naturalHeight?image.naturalWidth/image.naturalHeight:size?size[0]/size[1]:seasonalDecorationRatios[n];
+ const p=juneDecorationSettings(),staged=visualEditSession?.seasonalImages?.get(n);
+ const object=staged?'':seasonalIllustrationObject(n);
+ const custom=staged?.url||seasonalIllustrationUrls.get(object),url=custom||originalUrl;
+ if(object&&!custom&&!p.hidden&&!seasonalIllustrationLoads.has(object))void loadSeasonalIllustration(object);
+ const spec=window.BAZAR_SEASONAL_MOBILE?.[url],image=seasonalDecorationImages.get(url);
+ const ratio=custom&&image?.naturalHeight?image.naturalWidth/image.naturalHeight:spec?spec[0]/spec[1]:seasonalDecorationRatios[n];
  const width=innerHeight*ratio*p.width/100,height=innerHeight*p.height/100;
- seasonalDecorationBounds=p.hidden?null:{left:p.x,right:p.x+width,top:(innerHeight-height)/2+p.y,bottom:(innerHeight+height)/2+p.y};
- const variant=seasonalAsset(url,width,innerHeight*p.height/100);
+ const top=(innerHeight-height)/2+p.y;
+ seasonalDecorationBounds=p.hidden?null:{left:p.x,right:p.x+width,top,bottom:top+height};
+ const variant=seasonalAsset(url,width,height);
  if(!p.hidden&&!seasonalDecorationImages.has(variant)){
   const image=new Image();seasonalDecorationImages.set(variant,image);
   image.onload=()=>{
-   if(!size&&!custom)seasonalDecorationRatios[n]=image.naturalWidth/image.naturalHeight;
-   if(!size&&seasonalDisplayMonth()===n)applyJuneDecoration();
+   if(!spec&&!custom)seasonalDecorationRatios[n]=image.naturalWidth/image.naturalHeight;
+   if(!spec&&seasonalDisplayMonth()===n)applyJuneDecoration();
   };
   if(variant!==url)image.onerror=()=>{image.onerror=null;image.src=url;if(seasonalDisplayMonth()===n)applyJuneDecoration();};
   image.src=variant;
  }
- const original='assets/Fond texturé Beige.png',optimized=seasonalAsset(original,innerWidth,innerHeight);
- const textureOptions='image-set(url('+JSON.stringify(optimized)+') type("image/webp"), url('+JSON.stringify(original)+') type("image/png"))';
- const texture=optimized!==original&&CSS.supports('background-image',textureOptions)?textureOptions:'url('+JSON.stringify(original)+')';
- const decor='url('+JSON.stringify(seasonalDecorationImages.get(variant)?.src||variant)+')';
- Object.assign(document.body.style,{backgroundImage:p.hidden?texture:decor+','+texture,backgroundSize:p.hidden?'100vw 100dvh':width+'px '+p.height+'dvh,100vw 100dvh',backgroundPosition:p.hidden?'center center':'calc(0% + '+p.x+'px) calc(50% + '+p.y+'px),center center',backgroundRepeat:'no-repeat',backgroundAttachment:'fixed'});
+ const source=seasonalDecorationImages.get(variant)?.src||variant;
+ const paint=[source,width,height,p.x,top,p.alpha,p.hidden].join('|');
+ if(seasonalArtworkPaint!==paint){
+  seasonalArtworkPaint=paint;
+  seasonalArtwork.hidden=p.hidden;
+  Object.assign(seasonalArtwork.style,{backgroundImage:p.hidden?'none':'url('+JSON.stringify(source)+')',
+   width:width+'px',height:height+'px',left:p.x+'px',top:top+'px',opacity:p.alpha/100});
+ }
+ const texture='assets/Fond texturé Beige.png',optimized=seasonalAsset(texture,innerWidth,innerHeight);
+ if(seasonalTextureSize!==optimized||document.body.style.backgroundImage.includes(originalUrl)||!document.body.style.backgroundImage){
+  seasonalTextureSize=optimized;
+  const options='image-set(url('+JSON.stringify(optimized)+') type("image/webp"), url('+JSON.stringify(texture)+') type("image/png"))';
+  Object.assign(document.body.style,{backgroundImage:optimized!==texture&&CSS.supports('background-image',options)?options:'url('+JSON.stringify(texture)+')',
+   backgroundSize:'100vw 100dvh',backgroundPosition:'center',backgroundRepeat:'no-repeat',backgroundAttachment:'fixed'});
+ }
+ const text=seasonalSettings('title');
+ const name=seasonalMonthName(n);
+ if(seasonalTitle.textContent!==name)seasonalTitle.textContent=name;
+ seasonalTitle.hidden=!text.visible;
+ if(!text.visible)return;
+ Object.assign(seasonalTitle.style,{left:text.x+'%',top:text.y+'%',fontFamily:monthTitleFonts[text.font],fontSize:text.fontSize+'px',
+  fontWeight:text.bold?Math.max(700,text.weight):text.weight,fontStyle:text.italic?'italic':'normal',color:text.color||'',
+  letterSpacing:text.spacing+'px',writingMode:monthTitleDirections[text.orientation],textOrientation:text.orientation==='empile'?'upright':'mixed',
+  transform:'translate(-50%,-50%) rotate('+text.angle+'deg)'+(text.reverse?' rotate(180deg)':'')});
 }
 const juneSeasonBefore=applySeasonalBackground;
-applySeasonalBackground=function(image,key){juneSeasonBefore(image,key);if(key===seasonalMonthKey(month))applyJuneDecoration();};
+applySeasonalBackground=function(image,key){
+ juneSeasonBefore(image,key);
+ if(key===seasonalMonthKey(month)){seasonalTextureSize='';applyJuneDecoration();}
+};
 const juneApplyBefore=applyVisualPreferences;
 applyVisualPreferences=function(){juneApplyBefore();applyJuneDecoration();};
 addEventListener('resize',applyJuneDecoration);
 const juneCandidatesBefore=allVisualCandidates;
-allVisualCandidates=function(){const list=juneCandidatesBefore();list.push({key:seasonalDecorationKey(),el:document.body,label:'Fond de '+seasonalMonthName(seasonalDisplayMonth())+' · illustration indépendante',min:20,max:200});return list;};
+allVisualCandidates=function(){
+ const list=juneCandidatesBefore();
+ list.push({key:seasonalDecorationKey(),el:seasonalArtwork,label:'Illustration saisonnière'},
+  {key:monthTitleKey,el:seasonalTitle,label:'Nom du mois'});
+ return list;
+};
 const juneSelectorBefore=visualSelector;
-visualSelector=function(key){return ['june-decoration','seasonal-decoration'].includes(key)?'body':juneSelectorBefore(key);};
+visualSelector=function(key){
+ if(['june-decoration','seasonal-decoration'].includes(key))return '#seasonalArtwork';
+ if(key===monthTitleKey)return '#seasonalMonthTitle';
+ return juneSelectorBefore(key);
+};
 const juneValuesBefore=visualValues;
-visualValues=function(key){return ['june-decoration','seasonal-decoration'].includes(key)?{}:juneValuesBefore(key);};
+visualValues=function(key){
+ return ['june-decoration','seasonal-decoration',monthTitleKey].includes(key)?{}:juneValuesBefore(key);
+};
 function seasonalMonthName(n){return new Date(2026,n-1,15).toLocaleDateString('fr-FR',{month:'long'});}
 function startSeasonalDecorationEditor(n=month.getMonth()+1){
  if(visualEditSession||!originalSeasonalIllustration(n))return;
  startVisualEditor(n);
 }
+function seasonalHit(event){
+ if(!(event.target instanceof Element)||!event.target.matches('body,#main,.layout,.calendar,.day.blank'))return '';
+ const {clientX:x,clientY:y}=event;
+ const inside=b=>b&&x>=b.left&&x<b.right&&y>=b.top&&y<b.bottom;
+ if(!seasonalTitle.hidden&&inside(seasonalTitle.getBoundingClientRect()))return monthTitleKey;
+ return inside(seasonalDecorationBounds)?seasonalDecorationKey():'';
+}
 document.addEventListener('click',event=>{
- if(visualEditSession?.seasonalMonth||document.querySelector('dialog[open]')||event.detail===0||!seasonalDecorationBounds||
-    !event.target.matches('body,#main,.layout,.calendar,.day.blank'))return;
- const {left,right,top,bottom}=seasonalDecorationBounds;
- if(event.clientX<left||event.clientX>=right||event.clientY<top||event.clientY>=bottom)return;
- if(visualEditSession)selectVisualTarget(seasonalDecorationKey());else startSeasonalDecorationEditor();
+ if(document.querySelector('dialog[open]')||event.detail===0)return;
+ if(performance.now()-lastSeasonalDrag<350)return;
+ const key=seasonalHit(event);if(!key)return;
+ if(!visualEditSession)startSeasonalDecorationEditor();
+ if(visualEditSession?.key!==key)selectVisualTarget(key);
 });
-function writeSeasonalDecoration(settings){
- const root=visualEditSession.draft.seasonalDecorations??={};
- (root[seasonalDisplayMonth()]??={})[juneDecorationMode()]=settings;
+let seasonalDrag=null,lastSeasonalDrag=-Infinity;
+document.addEventListener('pointerdown',event=>{
+ if(!visualEditSession||event.button!==0||visualEditSession.seasonalSaving)return;
+ const key=seasonalHit(event);if(!key||key!==visualEditSession.key)return;
+ const kind=key===monthTitleKey?'title':'illustration',p=seasonalSettings(kind);
+ seasonalDrag={id:event.pointerId,edit:visualEditSession,kind,startX:event.clientX,startY:event.clientY,x:p.x,y:p.y};
+});
+document.addEventListener('pointermove',event=>{
+ const drag=seasonalDrag;
+ if(!drag||drag.id!==event.pointerId||drag.edit!==visualEditSession)return;
+ const dx=event.clientX-drag.startX,dy=event.clientY-drag.startY;
+ if(!drag.moved&&Math.hypot(dx,dy)<5)return;
+ if(!drag.moved){drag.moved=true;document.body.setPointerCapture(event.pointerId);}
+ const positions={};
+ for(const [key,delta,extent] of [['x',dx,innerWidth],['y',dy,innerHeight]]){
+  const [min,max]=seasonalProperties[drag.kind][key];
+  positions[key]=Math.max(min,Math.min(max,Math.round(drag[key]+(drag.kind==='title'?100*delta/extent:delta))));
+ }
+ writeSeasonalSettings(drag.kind,positions);
+ for(const input of document.querySelectorAll('#juneDecorationSettings input[data-seasonal-setting=x],#juneDecorationSettings input[data-seasonal-setting=y]'))
+  input.value=positions[input.dataset.seasonalSetting];
+ applyJuneDecoration();
+});
+function endSeasonalDrag(event){
+ if(seasonalDrag?.id!==event.pointerId)return;
+ if(seasonalDrag.moved)lastSeasonalDrag=performance.now();
+ seasonalDrag=null;
+}
+document.addEventListener('pointerup',endSeasonalDrag);
+document.addEventListener('pointercancel',endSeasonalDrag);
+
+function writeSeasonalSettings(kind,patch,all=visualEditSession.seasonalScope==='all'){
+ const {draft}=visualEditSession,n=seasonalDisplayMonth(),mode=juneDecorationMode();
+ const group=draft[seasonalGroup(kind)]??={};
+ Object.assign((group[all?'all':n]??={})[mode]??={...(!all&&kind==='illustration'&&n===6?draft.juneDecoration?.[mode]:undefined)},patch);
+ if(!all)return;
+ for(const num of Object.keys(group)){
+  if(num==='all')continue;
+  for(const prop of Object.keys(patch))delete group[num]?.[mode]?.[prop];
+  if(kind==='illustration'&&('width' in patch||'height' in patch))delete group[num]?.[mode]?.scale;
+ }
+ if(kind==='illustration'){
+  const legacy=draft.juneDecoration?.[mode];
+  for(const prop of Object.keys(patch))delete legacy?.[prop];
+  if('width' in patch||'height' in patch)delete legacy?.scale;
+ }
 }
 const juneResetBefore=resetVisualElement;
 resetVisualElement=function(){
- if(!seasonalDecorationSelected())return juneResetBefore();
- const n=seasonalDisplayMonth();
- if(visualEditSession.seasonalMonth){
-  const desktop=juneDecorationMode()==='desktop';
-  writeSeasonalDecoration({width:desktop?90:80,height:desktop?102:87,x:desktop?-58:-89,y:0,hidden:false,locked:false});
- }
- else{
-  if(visualEditSession.draft.seasonalDecorations)delete visualEditSession.draft.seasonalDecorations[n];
-  if(n===6)delete visualEditSession.draft.juneDecoration;
- }
+ if(!seasonalDecorationSelected()&&visualEditSession?.key!==monthTitleKey)return juneResetBefore();
+ const kind=visualEditSession.key===monthTitleKey?'title':'illustration',mode=juneDecorationMode();
+ const reset=seasonalDefaults(kind,mode);
+ if(kind==='title')reset.color=null;
+ writeSeasonalSettings(kind,reset);
  applyJuneDecoration();renderVisualEditor();
 };
+function seasonalNumber(key,label,value,[min,max],slider=false){
+ const step=key==='weight'?100:1;
+ return '<div class="seasonal-size-field"><label class="visual-field">'+label+
+  '<input type="number" data-seasonal-setting="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"></label>'+
+  (slider?'<input type="range" aria-label="'+label+', curseur" data-seasonal-setting="'+key+'" min="'+min+'" max="'+max+'" value="'+value+'">':'')+'</div>';
+}
+function seasonalCheck(key,label,checked){
+ return '<label class="seasonal-check"><input type="checkbox" data-seasonal-setting="'+key+'" '+(checked?'checked':'')+'> '+label+'</label>';
+}
+function seasonalSelect(key,label,value,choices){
+ return '<label class="visual-field">'+label+'<select data-seasonal-setting="'+key+'">'+
+  Object.entries(choices).map(([v,text])=>'<option value="'+v+'" '+(v===value?'selected':'')+'>'+text+'</option>').join('')+'</select></label>';
+}
 const juneEditorBefore=renderVisualEditor;
 renderVisualEditor=function(){
- juneEditorBefore();if(!seasonalDecorationSelected())return;
- const panel=$('#visualEditorPanel'),p=juneDecorationSettings(),focused=!!visualEditSession.seasonalMonth;
- const box=document.createElement('fieldset');box.id='juneDecorationSettings';
- if(focused)panel.querySelector('h2').textContent='Illustration de '+seasonalMonthName(seasonalDisplayMonth());
- box.innerHTML='<legend>'+ (focused?'Dimensions · ':'Illustration de '+seasonalMonthName(seasonalDisplayMonth())+' · ')+(juneDecorationMode()==='mobile'?'Téléphone':'Ordinateur')+'</legend>'+
-  '<label><input type="checkbox" data-june-property="locked" '+(p.locked?'checked':'')+'> Conserver les proportions</label>'+
-  [['width','Largeur',5,400],['height','Hauteur',5,400],['x','Décalage horizontal',-3000,3000],['y','Décalage vertical',-3000,3000]].map(([key,label,min,max])=>{
-   const dimension=key==='width'||key==='height',unit=dimension?'%':'px';
-   return '<div class="seasonal-size-field"><label class="visual-field">'+label+' ('+unit+')<input type="number" data-june-property="'+key+'" min="'+min+'" max="'+max+'" step="1" value="'+p[key]+'"></label>'+
-    (dimension?'<input type="range" aria-label="'+label+' ('+unit+'), curseur" data-june-property="'+key+'" min="'+min+'" max="'+max+'" value="'+p[key]+'">':'')+'</div>';
-  }).join('')+'<label><input type="checkbox" data-june-property="hidden" '+(p.hidden?'checked':'')+'> Masquer l’illustration</label>';
+ juneEditorBefore();
+ const edit=visualEditSession;
+ if(!edit||(!seasonalDecorationSelected()&&edit.key!==monthTitleKey))return;
+ const panel=$('#visualEditorPanel'),kind=edit.key===monthTitleKey?'title':'illustration';
+ const p=seasonalSettings(kind),n=seasonalDisplayMonth();
+ const box=document.createElement('fieldset');
+ box.id='juneDecorationSettings';
+ if(edit.seasonalMonth)panel.querySelector('h2').textContent='Décor de '+seasonalMonthName(n);
+ box.innerHTML='<legend>'+seasonalMonthName(n)+' · '+(juneDecorationMode()==='mobile'?'Téléphone':'Ordinateur')+'</legend>'+
+  '<div class="seasonal-switch"><button type="button" data-seasonal-element="illustration" aria-pressed="'+(kind==='illustration')+'">Illustration</button>'+
+  '<button type="button" data-seasonal-element="title" aria-pressed="'+(kind==='title')+'">Nom du mois</button></div>'+
+  '<div class="seasonal-editor-scope"><label>Prévisualiser<select data-seasonal-month>'+Array.from({length:12},(_,i)=>
+   '<option value="'+(i+1)+'" '+(n===i+1?'selected':'')+'>'+seasonalMonthName(i+1)+'</option>').join('')+'</select></label>'+
+  '<label>Modifier<select data-seasonal-scope><option value="month">Ce mois</option><option value="all" '+(edit.seasonalScope==='all'?'selected':'')+'>Tous les mois</option></select></label></div>';
+ box.innerHTML+='<button type="button" data-seasonal-copy '+(edit.seasonalScope==='all'?'':'hidden')+'>Copier ces réglages à tous les mois</button>';
+ const ranges=seasonalProperties[kind];
+ const properties=kind==='illustration'?
+  {width:'Largeur (%)',height:'Hauteur (%)',alpha:'Opacité (%)',x:'Position horizontale (px)',y:'Position verticale (px)'}:
+  {x:'Position horizontale (%)',y:'Position verticale (%)',fontSize:'Taille (px)',weight:'Épaisseur',spacing:'Espacement des lettres (px)',angle:'Rotation (°)'};
+ if(kind==='illustration'){
+  box.innerHTML+=seasonalCheck('locked','Conserver les proportions',p.locked)+
+   seasonalCheck('hidden','Masquer l’illustration',p.hidden)+
+   '<details><summary>Remplacer l’illustration</summary><label class="visual-field">Choisir une image sans texte<input type="file" data-seasonal-image accept="image/png,image/jpeg,image/webp"></label>'+
+   '<button type="button" data-seasonal-original>Rétablir l’illustration d’origine</button></details>';
+ }else{
+  box.innerHTML+=seasonalCheck('visible','Afficher le nom du mois',p.visible)+
+   '<p>Si le nom figure déjà dans l’image, utilise une illustration sans texte.</p>'+
+   '<div class="seasonal-switch">'+seasonalCheck('bold','Gras',p.bold)+seasonalCheck('italic','Italique',p.italic)+'</div>'+
+   seasonalSelect('font','Police',p.font,{classique:'Georgia',interface:'Segoe UI',livre:'Times New Roman',mono:'Espacement fixe'})+
+   '<label class="visual-field">Couleur<input type="color" data-seasonal-setting="color" value="'+(p.color||(document.documentElement.classList.contains('bazar-dark')?'#f0e9dd':'#382719'))+'"></label>'+
+   seasonalSelect('orientation','Orientation',p.orientation,{horizontal:'Horizontale',vertical:'Verticale',empile:'Lettres empilées'})+
+   seasonalSelect('reverse','Sens de lecture',String(p.reverse),{false:'Normal',true:'Inversé'});
+ }
+ box.innerHTML+=Object.entries(properties).map(([key,label])=>seasonalNumber(key,label,p[key],ranges[key],['width','height','alpha'].includes(key))).join('')+
+  '<p role="status" data-seasonal-status></p>';
  const reset=panel.querySelector('#visualReset');
- if(focused)reset.textContent='Rétablir la taille et la position d’origine';
+ reset.textContent=kind==='title'?'Réinitialiser le nom du mois':'Réinitialiser l’illustration';
  reset.before(box);
- const fields=[...box.querySelectorAll('[data-june-property]')];
+ box.querySelectorAll('[data-seasonal-element]').forEach(button=>button.onclick=()=>{
+  selectVisualTarget(button.dataset.seasonalElement==='title'?monthTitleKey:seasonalDecorationKey());
+ });
+ const copy=box.querySelector('[data-seasonal-copy]');
+ box.querySelector('[data-seasonal-scope]').onchange=event=>{edit.seasonalScope=event.target.value;copy.hidden=edit.seasonalScope!=='all';};
+ copy.onclick=()=>{
+  const settings=seasonalSettings(kind);
+  if(kind==='title'&&!settings.color)settings.color=null;
+  writeSeasonalSettings(kind,settings,true);
+  applyJuneDecoration();seasonalEditorStatus(edit,'Réglages copiés dans le brouillon pour tous les mois.');
+ };
+ box.querySelector('[data-seasonal-month]').onchange=event=>{
+  const labelSelected=edit.key===monthTitleKey;edit.seasonalPreviewMonth=Number(event.target.value);
+  selectVisualTarget(labelSelected?monthTitleKey:seasonalDecorationKey());
+ };
+ const fields=[...box.querySelectorAll('[data-seasonal-setting]')];
  for(const input of fields){
-  const key=input.dataset.juneProperty,flag=input.type==='checkbox';
+  const key=input.dataset.seasonalSetting;
   input.oninput=()=>{
-   if(!flag&&!Number.isFinite(input.valueAsNumber))return;
-   const current=juneDecorationSettings();
-   current[key]=flag?input.checked:Math.max(Number(input.min),Math.min(Number(input.max),input.valueAsNumber));
-   if((current.locked&&(key==='width'||key==='height'))||(key==='locked'&&input.checked)){
-    const size=current[key==='height'?'height':'width'];
-    current.width=current.height=size;
+   const range=ranges[key];if(range&&!Number.isFinite(input.valueAsNumber))return;
+   const current=seasonalSettings(kind);
+   const value=range?Math.max(range[0],Math.min(range[1],input.valueAsNumber)):
+    input.type==='checkbox'?input.checked:key==='reverse'?input.value==='true':input.value;
+   const patch={[key]:value};
+   if(kind==='title'&&key!=='visible'&&!current.visible){patch.visible=true;box.querySelector('[data-seasonal-setting=visible]').checked=true;}
+   if(kind==='illustration'&&((current.locked&&['width','height'].includes(key))||(key==='locked'&&value))){
+    const size=key==='locked'?current.width:value;patch.width=patch.height=size;
    }
-   writeSeasonalDecoration(current);
-   for(const other of fields)if(other!==input&&other.type!=='checkbox')other.value=current[other.dataset.juneProperty];
+   writeSeasonalSettings(kind,patch);
+   for(const other of fields)if(other!==input&&other.type!=='checkbox'&&Object.hasOwn(patch,other.dataset.seasonalSetting))
+    other.value=patch[other.dataset.seasonalSetting];
    applyJuneDecoration();
   };
-  if(input.type==='number')input.onchange=()=>{input.value=juneDecorationSettings()[key];};
+  if(input.type==='number')input.onchange=()=>{input.value=seasonalSettings(kind)[key];};
  }
+ seasonalEditorStatus(edit,edit.seasonalStatus||'');
+ if(edit.seasonalPreparing||edit.seasonalSaving)panel.querySelector('#visualSave').disabled=true;
+ if(kind==='illustration')bindSeasonalImageControls(box,edit,n);
 };
+
+async function prepareSeasonalImage(file){
+ const blob=await readFamilyPhoto(file,{maxSide:2200,square:false,asBlob:true,preserveAlpha:true});
+ if(blob.size>3*1024*1024)throw Error('L’illustration optimisée dépasse 3 Mo.');
+ return blob;
+}
+function uploadSeasonalImage(blob,months){
+ const cloud=window.BazarCloud;
+ if(!cloud?.backend?.newImage)throw Error('Connecte-toi au Bazar familial pour enregistrer cette illustration.');
+ return cloud.backend.newImage(blob,months.map(n=>({path:['seasonalIllustrations',String(n)],originalReference:'illustration:'+crypto.randomUUID()})));
+}
+function seasonalReleaseImage(image){
+ if(!image?.url)return;
+ seasonalDecorationImages.delete(image.url);
+ URL.revokeObjectURL(image.url);
+}
+function clearSeasonalImages(edit){
+ for(const image of new Set(edit?.seasonalImages?.values()))seasonalReleaseImage(image);
+ edit?.seasonalImages?.clear();
+}
+function seasonalEditorStatus(edit,message){
+ edit.seasonalStatus=message;
+ const status=$('#visualEditorPanel [data-seasonal-status]');
+ if(status)status.textContent=message;
+}
+function stageSeasonalImage(edit,months,image){
+ const images=edit.seasonalImages??=new Map(),previous=new Set(images.values());
+ for(const n of months)images.set(n,image);
+ const active=new Set(images.values());
+ for(const old of previous)if(!active.has(old))seasonalReleaseImage(old);
+ applyJuneDecoration();
+}
+function bindSeasonalImageControls(box,edit,n){
+ const picker=box.querySelector('[data-seasonal-image]'),original=box.querySelector('[data-seasonal-original]');
+ const selectedMonths=()=>edit.seasonalScope==='all'?Array.from({length:12},(_,i)=>i+1):[n];
+ picker.onchange=async()=>{
+  const file=picker.files[0];picker.value='';if(!file)return;
+  const months=selectedMonths(),sequence=edit.seasonalImageSequence=(edit.seasonalImageSequence||0)+1;
+  edit.seasonalPreparing=true;
+  const saveButton=$('#visualSave');if(saveButton)saveButton.disabled=true;
+  seasonalEditorStatus(edit,'Préparation de l’aperçu…');
+  try{
+   const blob=await prepareSeasonalImage(file);
+   if(visualEditSession!==edit||edit.seasonalImageSequence!==sequence)return;
+   stageSeasonalImage(edit,months,{blob,url:URL.createObjectURL(blob)});
+   seasonalEditorStatus(edit,'Aperçu prêt. Clique sur Enregistrer pour appliquer l’image.');
+  }catch(error){
+   if(visualEditSession===edit&&edit.seasonalImageSequence===sequence)seasonalEditorStatus(edit,error.message);
+  }finally{
+   if(visualEditSession===edit&&edit.seasonalImageSequence===sequence){
+    edit.seasonalPreparing=false;
+    const saveButton=$('#visualSave');if(saveButton)saveButton.disabled=false;
+   }
+  }
+ };
+ original.onclick=()=>{
+  edit.seasonalImageSequence=(edit.seasonalImageSequence||0)+1;
+  edit.seasonalPreparing=false;
+  stageSeasonalImage(edit,selectedMonths(),{});
+  seasonalEditorStatus(edit,'Illustration d’origine dans l’aperçu. Enregistre pour la rétablir.');
+  const saveButton=$('#visualSave');if(saveButton)saveButton.disabled=false;
+ };
+}
+const closeBeforeSeasonal=closeVisualEditor;
+closeVisualEditor=function(){
+ if(visualEditSession?.seasonalSaving)return;
+ clearSeasonalImages(visualEditSession);
+ return closeBeforeSeasonal();
+};
+const cancelBeforeSeasonal=cancelVisualChanges;
+cancelVisualChanges=function(){
+ const edit=visualEditSession;
+ if(edit?.seasonalSaving)return;
+ if(edit){
+  edit.seasonalImageSequence=(edit.seasonalImageSequence||0)+1;
+  edit.seasonalPreparing=false;edit.seasonalStatus='';
+  clearSeasonalImages(edit);
+ }
+ return cancelBeforeSeasonal();
+};
+const saveBeforeSeasonal=saveVisualEditor;
+saveVisualEditor=function(){
+ const edit=visualEditSession;
+ if(edit?.seasonalPreparing||edit?.seasonalSaving)return false;
+ return edit?.seasonalImages?.size?saveSeasonalImages(edit):saveBeforeSeasonal();
+};
+async function saveSeasonalImages(edit){
+ const previous=data.seasonalIllustrations,next={...previous},groups=new Map();
+ for(const [n,image] of edit.seasonalImages){
+  if(!image.blob){delete next[n];continue;}
+  if(!groups.has(image))groups.set(image,[]);
+  groups.get(image).push(n);
+ }
+ edit.seasonalSaving=true;
+ const setDisabled=disabled=>$('#visualEditorPanel')?.querySelectorAll('button,input,select').forEach(el=>{el.disabled=disabled;});
+ setDisabled(true);seasonalEditorStatus(edit,'Enregistrement de l’illustration…');
+ try{
+  for(const [image,months] of groups){
+   image.path??=await uploadSeasonalImage(image.blob,months);
+   for(const n of months)next[n]=image.path;
+  }
+  data.seasonalIllustrations=next;
+  edit.seasonalSaving=false;
+  if(saveBeforeSeasonal())return true;
+  if(previous===undefined)delete data.seasonalIllustrations;
+  else data.seasonalIllustrations=previous;
+  seasonalEditorStatus(edit,'Enregistrement impossible. Le brouillon est conservé.');
+ }catch(error){seasonalEditorStatus(edit,error.message);}
+ edit.seasonalSaving=false;setDisabled(false);return false;
+}
+
 function openSeasonalIllustrations(){
  const months=new Intl.DateTimeFormat('fr',{month:'long',timeZone:'UTC'});
  const choices=Array.from({length:12},(_,i)=>'<option value="'+(i+1)+'">'+months.format(new Date(Date.UTC(2026,i,1)))+'</option>').join('');
@@ -174,9 +483,8 @@ function openSeasonalIllustrations(){
   const stamp=++revision;
   buttons(true);status.textContent='Préparation de l’aperçu…';
   try{
-   const blob=await readFamilyPhoto(file,{maxSide:2200,square:false,asBlob:true,preserveAlpha:true});
+   const blob=await prepareSeasonalImage(file);
    if(!active()||stamp!==revision)return;
-   if(blob.size>3*1024*1024)throw Error('L’illustration optimisée dépasse 3 Mo.');
    clearPreview();previewUrl=URL.createObjectURL(blob);pending=blob;show(previewUrl);
    status.textContent='';
   }catch(error){if(active()&&stamp===revision)status.textContent=error.message;}
@@ -195,7 +503,7 @@ function openSeasonalIllustrations(){
    let path='';
    if(pending){
     if(!cloud?.backend?.newImage)throw Error('Connecte-toi au Bazar familial pour enregistrer cette illustration.');
-    path=await cloud.backend.newImage(pending,[{path:['seasonalIllustrations',n],originalReference:'illustration:'+crypto.randomUUID()}]);
+    path=await uploadSeasonalImage(pending,[n]);
    }
    if(!active())return;
    const previous=data.seasonalIllustrations,next={...previous};

@@ -11,7 +11,7 @@ applyGlobalTheme=function(){
  if(seasonalCurrentRequest===key)return;
  seasonalCurrentRequest=key;
  applySeasonalBackground(null,key);
- if(window.BAZAR_PHONE&&url&&typeof applyJuneDecoration==='function')return;
+ if(url&&typeof applyJuneDecoration==='function')return;
  (async()=>{
   const optimized=seasonalAsset(url),fallback=seasonalAsset(config.fallback?.image);
   const image=await loadSeasonalImage(optimized)?optimized:
