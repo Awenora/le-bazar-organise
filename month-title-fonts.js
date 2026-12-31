@@ -111,7 +111,7 @@ function clearMonthTitleFonts(edit){
 let monthTitleContour;
 function applyMonthTitleWeight(element,settings){
  // The bold option should still allow a fine stroke at the bottom of the scale.
- const boldBoost=settings.bold?20+Math.min(130,(settings.weight-100)*.29):0;
+ const boldBoost=settings.bold?20+Math.min(130,Math.max(0,settings.weight-100)*.29):0;
  const effective=settings.weight+boldBoost;
  const maxNative=settings.font==='dancing-script'?700:400;
  const native=Math.min(maxNative,Math.max(400,effective));
@@ -140,9 +140,11 @@ function applyMonthTitleWeight(element,settings){
    threshold:svg.querySelector('feComposite[operator=arithmetic]')
   };
  }
- const strength=(400-effective)/300;
+ const strength=(400-Math.max(100,effective))/300;
+ // Smaller glyphs have less room for additional trimming without breaking joins.
+ const extraFine=Math.max(0,100-effective)/100*Math.min(1,.58+settings.fontSize/270);
  const blur=Math.max(.45,settings.fontSize*.022);
  monthTitleContour.edge.setAttribute('stdDeviation',String(blur));
- monthTitleContour.threshold.setAttribute('k3',String(-(.48+.42*strength)));
+ monthTitleContour.threshold.setAttribute('k3',String(-(.48+.42*strength+.052*extraFine)));
  element.style.filter='url(#month-title-thinner)';
 }

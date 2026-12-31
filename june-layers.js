@@ -25,7 +25,7 @@ function seasonalDecorationKey(){return seasonalDisplayMonth()===6?'june-decorat
 function seasonalDecorationSelected(){return ['june-decoration','seasonal-decoration'].includes(visualEditSession?.key);}
 const seasonalProperties={
  illustration:{width:[5,400],height:[5,400],x:[-3000,3000],y:[-3000,3000],alpha:[0,100]},
- title:{x:[0,100],y:[0,100],fontSize:[8,200],weight:[100,900],spacing:[-5,30],angle:[-180,180]}
+ title:{x:[0,100],y:[0,100],fontSize:[8,200],weight:[0,900],spacing:[-5,30],angle:[-180,180]}
 };
 const monthTitleDirections={horizontal:'horizontal-tb',vertical:'vertical-rl',empile:'vertical-rl'};
 const monthTitleKey='seasonal-month-title';
@@ -237,7 +237,7 @@ resetVisualElement=function(){
  applyJuneDecoration();renderVisualEditor();
 };
 function seasonalNumber(key,label,value,[min,max],slider=false){
- const step=key==='weight'?50:1;
+ const step=key==='weight'?10:1;
  return '<div class="seasonal-size-field"><label class="visual-field">'+label+
   '<input type="number" data-seasonal-setting="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"></label>'+
   (slider?'<input type="range" aria-label="'+label+', curseur" data-seasonal-setting="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'">':'')+'</div>';
