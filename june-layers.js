@@ -27,7 +27,6 @@ const seasonalProperties={
  illustration:{width:[5,400],height:[5,400],x:[-3000,3000],y:[-3000,3000],alpha:[0,100]},
  title:{x:[0,100],y:[0,100],fontSize:[8,200],weight:[100,900],spacing:[-5,30],angle:[-180,180]}
 };
-const monthTitleFonts={classique:'Georgia, serif',interface:'"Segoe UI", sans-serif',livre:'"Times New Roman", serif',mono:'monospace'};
 const monthTitleDirections={horizontal:'horizontal-tb',vertical:'vertical-rl',empile:'vertical-rl'};
 const monthTitleKey='seasonal-month-title';
 function seasonalDefaults(kind,mode){
@@ -62,7 +61,8 @@ function cleanSeasonalModes(raw,kind){
   for(const name of kind==='illustration'?['hidden','locked']:['bold','italic','visible','reverse'])
    if(typeof p[name]==='boolean')normalized[name]=p[name];
   if(kind==='title'){
-   if(Object.hasOwn(monthTitleFonts,p.font))normalized.font=p.font;
+   if(isMonthTitleFont(p.font))normalized.font=p.font;
+   if(isCustomMonthTitleFont(p.font)&&typeof p.fontName==='string')normalized.fontName=p.fontName.slice(0,100);
    if(Object.hasOwn(monthTitleDirections,p.orientation))normalized.orientation=p.orientation;
    if(p.color===null||/^#[0-9a-f]{6}$/i.test(p.color||''))normalized.color=p.color;
   }
@@ -130,7 +130,7 @@ function applyJuneDecoration(){
  if(seasonalTitle.textContent!==name)seasonalTitle.textContent=name;
  seasonalTitle.hidden=!text.visible;
  if(!text.visible)return;
- Object.assign(seasonalTitle.style,{left:text.x+'%',top:text.y+'%',fontFamily:monthTitleFonts[text.font],fontSize:text.fontSize+'px',
+ Object.assign(seasonalTitle.style,{left:text.x+'%',top:text.y+'%',fontFamily:monthTitleFontFamily(text.font),fontSize:text.fontSize+'px',
   fontWeight:text.bold?Math.max(700,text.weight):text.weight,fontStyle:text.italic?'italic':'normal',color:text.color||'',
   letterSpacing:text.spacing+'px',writingMode:monthTitleDirections[text.orientation],textOrientation:text.orientation==='empile'?'upright':'mixed',
   transform:'translate(-50%,-50%) rotate('+text.angle+'deg)'+(text.reverse?' rotate(180deg)':'')});
@@ -246,7 +246,7 @@ function seasonalCheck(key,label,checked){
 }
 function seasonalSelect(key,label,value,choices){
  return '<label class="visual-field">'+label+'<select data-seasonal-setting="'+key+'">'+
-  Object.entries(choices).map(([v,text])=>'<option value="'+v+'" '+(v===value?'selected':'')+'>'+text+'</option>').join('')+'</select></label>';
+  Object.entries(choices).map(([v,text])=>'<option value="'+esc(v)+'" '+(v===value?'selected':'')+'>'+esc(text)+'</option>').join('')+'</select></label>';
 }
 const juneEditorBefore=renderVisualEditor;
 renderVisualEditor=function(){
@@ -278,7 +278,8 @@ renderVisualEditor=function(){
   box.innerHTML+=seasonalCheck('visible','Afficher le nom du mois',p.visible)+
    '<p>Si le nom figure déjà dans l’image, utilise une illustration sans texte.</p>'+
    '<div class="seasonal-switch">'+seasonalCheck('bold','Gras',p.bold)+seasonalCheck('italic','Italique',p.italic)+'</div>'+
-   seasonalSelect('font','Police',p.font,{classique:'Georgia',interface:'Segoe UI',livre:'Times New Roman',mono:'Espacement fixe'})+
+   seasonalSelect('font','Police',p.font,monthTitleFontChoices(edit))+
+   '<label class="visual-field">Importer une police (TTF, OTF ou WOFF2)<input type="file" data-seasonal-font accept=".ttf,.otf,.woff2"></label>'+
    '<label class="visual-field">Couleur<input type="color" data-seasonal-setting="color" value="'+(p.color||(document.documentElement.classList.contains('bazar-dark')?'#f0e9dd':'#382719'))+'"></label>'+
    seasonalSelect('orientation','Orientation',p.orientation,{horizontal:'Horizontale',vertical:'Verticale',empile:'Lettres empilées'})+
    seasonalSelect('reverse','Sens de lecture',String(p.reverse),{false:'Normal',true:'Inversé'});
@@ -316,6 +317,7 @@ renderVisualEditor=function(){
    if(kind==='illustration'&&((current.locked&&['width','height'].includes(key))||(key==='locked'&&value))){
     const size=key==='locked'?current.width:value;patch.width=patch.height=size;
    }
+   if(key==='font')patch.fontName=monthTitleFontChoices(edit)[value];
    writeSeasonalSettings(kind,patch);
    for(const other of fields)if(other!==input&&other.type!=='checkbox'&&Object.hasOwn(patch,other.dataset.seasonalSetting))
     other.value=patch[other.dataset.seasonalSetting];
@@ -324,9 +326,46 @@ renderVisualEditor=function(){
   if(input.type==='number')input.onchange=()=>{input.value=seasonalSettings(kind)[key];};
  }
  seasonalEditorStatus(edit,edit.seasonalStatus||'');
- if(edit.seasonalPreparing||edit.seasonalSaving)panel.querySelector('#visualSave').disabled=true;
+ if(edit.seasonalPreparing||edit.seasonalFontPreparing||edit.seasonalSaving)panel.querySelector('#visualSave').disabled=true;
  if(kind==='illustration')bindSeasonalImageControls(box,edit,n);
+ else bindMonthTitleFontControl(box,edit,p.font);
 };
+
+function bindMonthTitleFontControl(box,edit,currentFont){
+ const picker=box.querySelector('[data-seasonal-font]');
+ if(isCustomMonthTitleFont(currentFont)&&!edit.seasonalStatus)
+  void loadMonthTitleFont(currentFont).then(ok=>{
+   if(!ok&&box.isConnected&&!edit.seasonalStatus&&seasonalSettings('title').font===currentFont)
+    seasonalEditorStatus(edit,'Police personnalisée introuvable sur cet appareil. Tu peux réimporter son fichier.');
+  });
+ picker.onchange=async()=>{
+  const file=picker.files[0];picker.value='';if(!file)return;
+  const sequence=edit.seasonalFontSequence=(edit.seasonalFontSequence||0)+1;
+  const month=seasonalDisplayMonth(),mode=juneDecorationMode(),all=edit.seasonalScope==='all';
+  edit.seasonalFontPreparing=true;
+  const button=$('#visualSave');if(button)button.disabled=true;
+  seasonalEditorStatus(edit,'Préparation de la police…');
+  try{
+   const entry=await prepareMonthTitleFont(file);
+   if(visualEditSession!==edit||edit.seasonalFontSequence!==sequence)return;
+   previewMonthTitleFont(edit,entry);
+   if(seasonalDisplayMonth()!==month||juneDecorationMode()!==mode){
+    seasonalEditorStatus(edit,'Police importée dans le brouillon. Choisis-la dans la liste des polices.');
+   }else{
+    writeSeasonalSettings('title',{font:entry.id,fontName:entry.name,visible:true},all);
+    seasonalEditorStatus(edit,'Police prête. Enregistre pour la conserver sur cet appareil.');
+   }
+   applyJuneDecoration();renderVisualEditor();
+  }catch(error){
+   if(visualEditSession===edit&&edit.seasonalFontSequence===sequence)seasonalEditorStatus(edit,error.message);
+  }finally{
+   if(visualEditSession===edit&&edit.seasonalFontSequence===sequence){
+    edit.seasonalFontPreparing=false;
+    const button=$('#visualSave');if(button)button.disabled=!!edit.seasonalPreparing;
+   }
+  }
+ };
+}
 
 async function prepareSeasonalImage(file){
  const blob=await readFamilyPhoto(file,{maxSide:2200,square:false,asBlob:true,preserveAlpha:true});
@@ -378,7 +417,7 @@ function bindSeasonalImageControls(box,edit,n){
   }finally{
    if(visualEditSession===edit&&edit.seasonalImageSequence===sequence){
     edit.seasonalPreparing=false;
-    const saveButton=$('#visualSave');if(saveButton)saveButton.disabled=false;
+    const saveButton=$('#visualSave');if(saveButton)saveButton.disabled=!!edit.seasonalFontPreparing;
    }
   }
  };
@@ -387,13 +426,14 @@ function bindSeasonalImageControls(box,edit,n){
   edit.seasonalPreparing=false;
   stageSeasonalImage(edit,selectedMonths(),{});
   seasonalEditorStatus(edit,'Illustration d’origine dans l’aperçu. Enregistre pour la rétablir.');
-  const saveButton=$('#visualSave');if(saveButton)saveButton.disabled=false;
+  const saveButton=$('#visualSave');if(saveButton)saveButton.disabled=!!edit.seasonalFontPreparing;
  };
 }
 const closeBeforeSeasonal=closeVisualEditor;
 closeVisualEditor=function(){
  if(visualEditSession?.seasonalSaving)return;
  clearSeasonalImages(visualEditSession);
+ clearMonthTitleFonts(visualEditSession);
  return closeBeforeSeasonal();
 };
 const cancelBeforeSeasonal=cancelVisualChanges;
@@ -403,6 +443,8 @@ cancelVisualChanges=function(){
  if(edit){
   edit.seasonalImageSequence=(edit.seasonalImageSequence||0)+1;
   edit.seasonalPreparing=false;edit.seasonalStatus='';
+  edit.seasonalFontSequence=(edit.seasonalFontSequence||0)+1;edit.seasonalFontPreparing=false;
+  clearMonthTitleFonts(edit);
   clearSeasonalImages(edit);
  }
  return cancelBeforeSeasonal();
@@ -410,25 +452,26 @@ cancelVisualChanges=function(){
 const saveBeforeSeasonal=saveVisualEditor;
 saveVisualEditor=function(){
  const edit=visualEditSession;
- if(edit?.seasonalPreparing||edit?.seasonalSaving)return false;
- return edit?.seasonalImages?.size?saveSeasonalImages(edit):saveBeforeSeasonal();
+ if(edit?.seasonalPreparing||edit?.seasonalFontPreparing||edit?.seasonalSaving)return false;
+ return edit?.seasonalImages?.size||edit?.seasonalFonts?.size?saveSeasonalAssets(edit):saveBeforeSeasonal();
 };
-async function saveSeasonalImages(edit){
+async function saveSeasonalAssets(edit){
  const previous=data.seasonalIllustrations,next={...previous},groups=new Map();
- for(const [n,image] of edit.seasonalImages){
+ for(const [n,image] of edit.seasonalImages||[]){
   if(!image.blob){delete next[n];continue;}
   if(!groups.has(image))groups.set(image,[]);
   groups.get(image).push(n);
  }
  edit.seasonalSaving=true;
  const setDisabled=disabled=>$('#visualEditorPanel')?.querySelectorAll('button,input,select').forEach(el=>{el.disabled=disabled;});
- setDisabled(true);seasonalEditorStatus(edit,'Enregistrement de l’illustration…');
+ setDisabled(true);seasonalEditorStatus(edit,'Enregistrement du décor…');
  try{
   for(const [image,months] of groups){
    image.path??=await uploadSeasonalImage(image.blob,months);
    for(const n of months)next[n]=image.path;
   }
-  data.seasonalIllustrations=next;
+  await saveMonthTitleFonts(edit);
+  if(edit.seasonalImages?.size)data.seasonalIllustrations=next;
   edit.seasonalSaving=false;
   if(saveBeforeSeasonal())return true;
   if(previous===undefined)delete data.seasonalIllustrations;
