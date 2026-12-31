@@ -46,3 +46,69 @@ select.profile{max-width:170px;cursor:pointer}
  header.budget-inline-nav #globalNav{overflow-x:auto!important;scrollbar-width:thin;padding-block-start:9px;margin-block-start:-9px}
  header.budget-inline-nav :is(#globalNav,#musicNav)>button{padding-inline:6px}
 }
+
+/* Give the tabs their own row on tablets, where the title and profiles compete for space. */
+html.tablet-layout body>header{
+ box-sizing:border-box;
+ grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto!important;
+ grid-template-areas:'history brand avatars settings' 'nav nav nav nav'!important;
+ gap:7px 10px;
+ padding:6px 12px 0;
+ align-items:center;
+}
+html.tablet-layout body>header .brand{
+ grid-area:brand;
+ position:static;
+ transform:none;
+ justify-self:center;
+}
+html.tablet-layout body>header .brand h1{font-size:clamp(20px,3vw,26px)}
+html.tablet-layout #plannerYear{
+ grid-area:history;
+ position:static;
+ width:auto!important;
+ max-width:none;
+ justify-self:start;
+ padding:0 10px;
+ font-size:18px;
+}
+html.tablet-layout body>header #familyProfiles{
+ grid-area:avatars;
+ position:static!important;
+ width:auto;
+ justify-self:end!important;
+ margin:0!important;
+}
+html.tablet-layout body>header #settings{grid-area:settings;margin:0}
+html.tablet-layout body>header #navigationHome{
+ position:relative;
+ top:auto;
+ grid-area:nav;
+ width:100%;
+ max-width:none;
+ margin:0;
+}
+html.tablet-layout body>header #globalNav{
+ width:100%;
+ height:auto!important;
+ justify-content:center;
+ flex-wrap:wrap;
+ overflow:visible!important;
+}
+html.tablet-layout body>header #globalNav>button{
+ min-height:40px;
+ margin-top:0;
+ padding-block:8px!important;
+ transform:none!important;
+}
+@media(min-width:951px){
+ html.tablet-layout body>header #settings{margin-inline-start:40px}
+}
+@media(max-width:950px){
+ html.tablet-layout body>header{
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;
+  grid-template-areas:'history brand settings' 'avatars avatars avatars' 'nav nav nav'!important;
+ }
+ html.tablet-layout body>header #familyProfiles{justify-self:center!important}
+ html.tablet-layout body>header #settings{justify-self:end}
+}

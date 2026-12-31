@@ -19,7 +19,8 @@ function loadSeasonalIllustration(path){
  return seasonalIllustrationLoads.get(path);
 }
 const seasonalDecorationRatios={1:1024/1536,2:1024/1536,3:1024/1536,4:1145/1374,5:1024/1536,6:1199/1312,7:1024/1536,8:1310/1200,9:1024/1536,10:1024/1536,11:1024/1536,12:1024/1536};
-function juneDecorationMode(){return visualEditSession?.seasonalMode??(innerWidth<=700?'mobile':'desktop');}
+function isTabletSeasonalLayout(){return document.documentElement.classList.contains('tablet-layout');}
+function juneDecorationMode(){return visualEditSession?.seasonalMode??(innerWidth<=700&&!isTabletSeasonalLayout()?'mobile':'desktop');}
 function seasonalDisplayMonth(){return visualEditSession?.seasonalPreviewMonth??visualEditSession?.seasonalMonth??month.getMonth()+1;}
 function seasonalDecorationKey(){return seasonalDisplayMonth()===6?'june-decoration':'seasonal-decoration';}
 function seasonalDecorationSelected(){return ['june-decoration','seasonal-decoration'].includes(visualEditSession?.key);}
@@ -30,8 +31,11 @@ const seasonalProperties={
 const monthTitleDirections={horizontal:'horizontal-tb',vertical:'vertical-rl',empile:'vertical-rl'};
 const monthTitleKey='seasonal-month-title';
 function seasonalDefaults(kind,mode){
- if(kind==='title')return {x:4,y:50,font:'classique',fontSize:mode==='mobile'?34:72,weight:400,
-  spacing:0,angle:0,orientation:'vertical',reverse:true,bold:false,italic:true,visible:false};
+ if(kind==='title'){
+  const tablet=isTabletSeasonalLayout()&&mode==='desktop';
+  return {x:tablet?6:4,y:50,font:'classique',fontSize:tablet?42:mode==='mobile'?34:72,weight:400,
+   spacing:0,angle:0,orientation:'vertical',reverse:true,bold:false,italic:true,visible:tablet};
+ }
  return {x:mode==='desktop'?-58:-89,y:0,width:mode==='desktop'?90:80,height:mode==='desktop'?102:87,
   hidden:false,locked:false,alpha:100};
 }

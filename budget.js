@@ -52,7 +52,7 @@ function budgetPlaceNavButton(){
  const header=button.closest('header'),nav=button.closest('#globalNav'),brand=header?.querySelector('.brand');
  if(!header||!nav||!brand)return;
  header.classList.remove('budget-inline-nav');
- if(cfg?.layout==='free'||innerWidth<951)return;
+ if(cfg?.layout==='free'||innerWidth<951||document.documentElement.classList.contains('tablet-layout'))return;
  if(!cfg?.items?.budgetNavButton)for(const key of ['position','left','top','right','bottom'])button.style.removeProperty(key);
  const title=brand.getBoundingClientRect(),bar=nav.getBoundingClientRect();
  const minTitleLeft=bar.left+nav.scrollWidth+12;

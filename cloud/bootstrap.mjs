@@ -11,12 +11,15 @@ import {applyAllMonthVisuals} from './publication-seasonal-visuals.mjs?v=mobile-
 import {courseWeekSelection,applyCourseWeekSelection,recoverCourseSelections} from './course-selection-journal.mjs';
 const recipeImport=()=>import('./recipe-import-client.mjs?v=edge-import-20261030-2');
 // The mobile markup and desktop header are incompatible above this breakpoint.
-const mobile=matchMedia('(max-width:950px)').matches&&(
-  new URLSearchParams(location.search).get('affichage')==='telephone'||
+const forcedPhone=new URLSearchParams(location.search).get('affichage')==='telephone';
+const shortScreenSide=Math.min(screen.width,screen.height);
+const tablet=!forcedPhone&&navigator.maxTouchPoints>0&&shortScreenSide>=600&&shortScreenSide<=1100;
+const mobile=matchMedia('(max-width:950px)').matches&&(forcedPhone||!tablet&&(
   navigator.userAgentData?.mobile===true||/iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent)||
-  (navigator.maxTouchPoints>0&&Math.min(screen.width,screen.height)<=600));
+  (navigator.maxTouchPoints>0&&shortScreenSide<=600)));
 window.BAZAR_PHONE=mobile;
-const unattendedSync=mobile||/Android|iPad|iPhone|iPod/i.test(navigator.userAgent)||
+document.documentElement.classList.toggle('tablet-layout',tablet);
+const unattendedSync=mobile||tablet||/Android|iPad|iPhone|iPod/i.test(navigator.userAgent)||
   navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1||
   (matchMedia('(pointer:coarse)').matches&&navigator.maxTouchPoints>0&&Math.min(screen.width,screen.height)<=1100);
 const scripts=[...document.querySelectorAll('script[data-cloud-src]')];
