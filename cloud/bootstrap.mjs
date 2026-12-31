@@ -1,5 +1,5 @@
 import {config} from './config.mjs';
-import {CloudEngine} from './engine.mjs?v=sync-batches';
+import {CloudEngine} from './engine.mjs?v=sync-sans-interruption';
 import {equal} from './records.mjs?v=synchronisation-comparaison-1';
 import {createBackend} from './backend.mjs?v=sync-batches';
 import {PrivateMedia,pendingMedia} from './media.mjs?v=illustrations-mensuelles';
@@ -16,6 +16,9 @@ const mobile=matchMedia('(max-width:950px)').matches&&(
   navigator.userAgentData?.mobile===true||/iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent)||
   (navigator.maxTouchPoints>0&&Math.min(screen.width,screen.height)<=600));
 window.BAZAR_PHONE=mobile;
+const unattendedSync=mobile||/Android|iPad|iPhone|iPod/i.test(navigator.userAgent)||
+  navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1||
+  (matchMedia('(pointer:coarse)').matches&&navigator.maxTouchPoints>0&&Math.min(screen.width,screen.height)<=1100);
 const scripts=[...document.querySelectorAll('script[data-cloud-src]')];
 const deferredCatalogue=mobile&&scripts.find(script=>script.hasAttribute('data-cloud-catalogue'));
 const criticalScripts=scripts.filter(script=>script!==deferredCatalogue);
@@ -258,6 +261,25 @@ async function acquireCache(household){
   }
   throw Error('Impossible de réserver le cache local.');
 }
+function recoveryCopies(household,active,activeKey){
+  const prefix=household+':',copies=[];
+  function collect(engine){
+    for(const draft of engine.state?.drafts||[]){
+      if(draft.reason==='pre-cloud-local-data'||draft.reason==='sync-conflict-archive')copies.push(draft);
+    }
+    if(engine.state?.conflicts?.length){
+      copies.push({time:null,reason:'sync-conflict-archive',data:engine.view()});
+    }
+  }
+  collect(active);
+  for(const name of new Set([...Object.keys(localStorage),...(cacheOverflow?.keys()||[])])){
+    if(name===activeKey||!['bazar-cloud-cache:','bazar-cloud-cache-v2:'].some(root=>name.startsWith(root+prefix)))continue;
+    try{collect(new CloudEngine({storage:store,storageKey:name,remote:null}));}
+    catch{} // An unreadable older cache must not prevent opening the other copies.
+  }
+  return copies.sort((a,b)=>(b.time||'').localeCompare(a.time||''));
+}
+
 function patch(target,source){
   if(Array.isArray(target)&&Array.isArray(source)){
     const byId=new Map(target.filter(x=>x&&typeof x==='object'&&x.id).map(x=>[x.id,x]));
@@ -335,11 +357,9 @@ try{
   recoverCourseJournal(engine,storageKey);
   if(rows&&!engine.state.attempt)engine.receive(rows);
   if(engine.state.startupDivergence){
-    dialog.innerHTML='<h2>Données locales différentes</h2><p>Votre ancienne version locale est conservée. Elle ne sera pas envoyée automatiquement sur les données familiales.</p><button id="cloudExportOld">Exporter la version locale</button><button id="cloudContinue">Afficher les données partagées</button>';
-    dialog.querySelector('#cloudExportOld').onclick=()=>{
-      const blob=new Blob([JSON.stringify(engine.state.drafts.find(x=>x.reason==='pre-cloud-local-data')?.data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='bazar-avant-raccordement-conserve.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-    };
-    dialog.showModal();await new Promise(resolve=>dialog.querySelector('#cloudContinue').onclick=()=>{const next=structuredClone(engine.state);next.startupDivergence=false;engine.persist(next);dialog.close();resolve();});
+    // Initialization already stored the previous local copy in drafts.
+    // The shared data can open immediately even if updating this marker fails.
+    try{engine.persist({...engine.state,startupDivergence:false});}catch{}
   }
   const visualState=prepareVisualState(engine.state);
   if(visualState!==engine.state)engine.persist(visualState);
@@ -413,7 +433,8 @@ try{
     return true;
   }
   let syncPhase='démarrage';
-  const bridge=window.BazarCloud={engine,client,backend,household:household.id,patch,
+  const bridge=window.BazarCloud={engine,client,backend,household:household.id,patch,unattendedSync,
+    recoveryCopies:()=>recoveryCopies(household.id,engine,storageKey),
     readSyncDiagnostics:()=> (window.__BAZAR_CLOUD_TEST__?.backend||createBackend(client,household.id)).read(),
     syncDiagnostics:()=>({
       phase:syncPhase,online:navigator.onLine,status:bridge.status,remoteReady:bridge.remoteReady,
@@ -527,6 +548,8 @@ try{
         // already shared recipe library reach the other devices.
         syncPhase=imageError?'synchronisation du planning seul':'échanges avec le foyer';
         await engine.flush({planningOnly:Boolean(imageError)});
+        if(unattendedSync&&await engine.resumeSharedWithoutPrompt()&&engine.pending().length)
+          await engine.flush({planningOnly:Boolean(imageError)});
         if(!imageError)scannedMedia=snapshot;
         if(!mediaRefreshRequest&&(images.length||!bridge.mediaRefresh||Date.now()-bridge.mediaRefresh>30000)){
           refreshPrivateMedia();
@@ -537,7 +560,7 @@ try{
         syncPhase=imageError?'photos en attente':'terminé';
       }catch(e){
         bridge.status='pending';bridge.lastError=e.message;
-        if(e.name==='QuotaExceededError')storageRetryAt=Date.now()+30000;
+        if(e.name==='QuotaExceededError'||e.bazarRecoveryWrite)storageRetryAt=Date.now()+30000;
       }
       bridge.tryApply?.();
       })();
@@ -693,7 +716,15 @@ try{
           }catch{} // Keep the older copy intact when compaction is unavailable.
           return;
         }
-        try{await other.flush();if(other.state.conflicts.length)bridge.externalConflict?.(other);}catch{}
+        try{
+          await other.flush();
+          if(unattendedSync){
+            if(await other.resumeSharedWithoutPrompt()){
+              if(other.pending().length)await other.flush();
+              bridge.sync();
+            }
+          }else if(other.state.conflicts.length)bridge.externalConflict?.(other);
+        }catch{}
       });
     }
   },15000);

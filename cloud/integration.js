@@ -87,6 +87,7 @@
   budgetRender=preservePosition(budgetRender);
   let appliedState,conflictDialog;
   cloud.tryApply=()=>{
+    updateFamilyStorageStatus();
     const conflicts=cloud.engine.state.conflicts;
     if(!conflicts.length&&conflictDialog?.isConnected){
       const dialog=conflictDialog.closest('dialog');
@@ -99,7 +100,7 @@
       cloud.reconnecting=true;cloud.reconnect().then(()=>{cloud.authRequired=false;cloud.sync();}).finally(()=>cloud.reconnecting=false);return;
     }
     if(conflicts.length){
-      if(cloud.conflictMuted||navigator.onLine&&!cloud.remoteReady&&!cloud.lastError)return;
+      if(cloud.unattendedSync||cloud.conflictMuted||navigator.onLine&&!cloud.remoteReady&&!cloud.lastError)return;
       modal('<h2>Modifications simultanées</h2><p>Deux versions ont été conservées. Aucun écrasement automatique.</p><button id="cloudCompare">Sauvegarder et comparer les deux versions</button><button id="cloudKeep">Conserver mes modifications</button><button id="cloudRemote">Exporter ma version puis reprendre la version partagée</button><button id="cloudLater">Plus tard</button>');
       const structural=cloud.engine.state.conflicts.some(c=>c.reason==='structure-changed');
       const checkoutConflict=cloud.engine.checkoutConflict();
@@ -171,7 +172,7 @@
     }catch(error){toast(error.message);}event.target.value='';
   };
   cloud.externalConflict=other=>{
-    if(busy()||cloud.externalMuted)return;
+    if(cloud.unattendedSync||busy()||cloud.externalMuted)return;
     modal('<h2>Modifications conservées dans un ancien onglet</h2><p>Un conflit empêche leur envoi. Elles restent enregistrées sur cet appareil.</p><button id="cloudOtherExport">Exporter cette version</button><button id="cloudOtherLater">Plus tard</button>');
     $('#cloudOtherExport').onclick=()=>{
       const blob=new Blob([JSON.stringify(other.view(),null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='bazar-autre-onglet-conserve.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -245,12 +246,46 @@
     const url=URL.createObjectURL(blob),a=document.createElement('a');
     a.href=url;a.download='bazar-diagnostic-synchronisation.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
+  function updateFamilyStorageStatus(){
+    const status=$('#familyStorageStatus');
+    if(!status)return;
+    const message=cloud.authRequired?'Copie disponible sur cet appareil. La connexion au foyer a expiré.':
+      cloud.engine.state.conflicts.length?'Copie conservée sur cet appareil. La synchronisation reprendra dès que possible.':
+      !navigator.onLine?'Hors connexion. Tes modifications enregistrées ici seront synchronisées au retour du réseau.':
+      cloud.status==='synced'?'Données du foyer synchronisées. Une copie est disponible sur cet appareil.':
+      cloud.lastError?'Copie disponible sur cet appareil. La synchronisation reprendra automatiquement.':
+      'Données du foyer disponibles sur cet appareil. Synchronisation automatique.';
+    if(status.textContent!==message)status.textContent=message;
+  }
+  function openRecoveryCopies(){
+    modal('<h2>Copies locales conservées</h2><div id="familyRecoveryCopies"></div>');
+    const list=$('#familyRecoveryCopies');
+    const copies=cloud.recoveryCopies?.()||[];
+    if(!copies.length){list.textContent='Aucune copie locale à récupérer.';return;}
+    for(const copy of copies){
+      const row=document.createElement('p'),label=document.createElement('span'),download=document.createElement('button');
+      const title=copy.reason==='pre-cloud-local-data'?'Copie avant le raccordement au foyer':'Modifications conservées après un conflit';
+      label.textContent=title+(copy.time?' · '+new Date(copy.time).toLocaleString('fr-FR'):'')+' ';
+      download.type='button';download.textContent='Télécharger la copie';
+      download.onclick=()=>{
+        const url=URL.createObjectURL(new Blob([JSON.stringify(copy.data,null,2)],{type:'application/json'}));
+        const link=document.createElement('a');link.href=url;link.download='bazar-copie-locale-conservee.json';link.click();
+        setTimeout(()=>URL.revokeObjectURL(url),1000);
+      };
+      row.append(label,download);list.append(row);
+    }
+  }
+
   const openSettings=$('#settings').onclick;
   $('#settings').onclick=function(...args){
     openSettings?.apply(this,args);
     const dialog=$('#dialog');
     if(!dialog.open)return;
     const target=dialog.querySelector('.settings-section:last-child')||dialog;
+    updateFamilyStorageStatus();
+    const recovery=document.createElement('button');
+    recovery.type='button';recovery.textContent='Copies locales conservées';recovery.onclick=openRecoveryCopies;
+    target.appendChild(recovery);
     const button=document.createElement('button');
     button.type='button';button.textContent='Exporter le diagnostic de synchronisation';
     button.onclick=async()=>{

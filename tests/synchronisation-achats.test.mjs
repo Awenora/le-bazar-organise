@@ -308,3 +308,51 @@ test('un reçu existant confirme la transaction originale malgré le délai de s
  assert.equal(engine.pending().length,0);
  assert.deepEqual(engine.view(),desired);
 });
+
+test('le téléphone reprend les modifications partagées et retient les changements indépendants après avoir sauvegardé son conflit',async()=>{
+ const base={plans:{[old]:{midi:{recipeId:'base'}}},notes:'Départ'};
+ const engine=new CloudEngine({storage:storage(),storageKey:'phone',remote:{}});
+ engine.initialize(rows(base,1));
+ engine.edit(engine.view(),{...base,plans:{[old]:{midi:{recipeId:'local'}}},notes:'Note locale'});
+ engine.receive(rows({...base,plans:{[old]:{midi:{recipeId:'partage'}}}},2));
+ assert.equal(await engine.resumeSharedWithoutPrompt(),true);
+ assert.equal(engine.state.conflicts.length,0);
+ assert.equal(engine.view().plans[old].midi.recipeId,'partage');
+ assert.equal(engine.view().notes,'Note locale');
+ assert.deepEqual(engine.pending().map(change=>JSON.parse(change.key)),[['notes']]);
+ assert.equal(engine.state.drafts.at(-1).data.plans[old].midi.recipeId,'local');
+ assert.equal(await engine.resumeSharedWithoutPrompt(),false);
+});
+
+test('la reprise automatique ne rejoue jamais un achat déjà validé sur un autre appareil',async()=>{
+ const id='one-off-mobile',item=order(id);
+ const base={manualShopping:[item],shoppingStockReceipts:{},inventory:{items:[{id:'stock',quantity:1}]}};
+ const local={...structuredClone(base),manualShopping:[{...item,shoppingWeek:moved}],
+  shoppingStockReceipts:{[moved]:{[identity(id)]:paid}},inventory:{items:[{id:'stock',quantity:3}]}};
+ const remote={...structuredClone(base),shoppingStockReceipts:{[old]:{[identity(id)]:paid}},
+  inventory:{items:[{id:'stock',quantity:3}]}};
+ const engine=new CloudEngine({storage:storage(),storageKey:'phone',remote:{}});
+ engine.initialize(rows(base,1));engine.edit(base,local,{page:'Courses'});engine.receive(rows(remote,2));
+ assert.equal(engine.state.conflicts[0].reason,'duplicate-purchase');
+ assert.equal(await engine.resumeSharedWithoutPrompt(),true);
+ assert.deepEqual(engine.view(),remote);
+ assert.deepEqual(engine.pending(),[]);
+ assert.equal(engine.state.drafts.at(-1).data.shoppingStockReceipts[moved][identity(id)].finalized,true);
+});
+
+test('la reprise attend une copie réellement durable et laisse le conflit intact si le stockage échoue',async()=>{
+ let fail=false;
+ const cache={...storage(),async flush(){if(fail)throw Error('Stockage indisponible');}};
+ const engine=new CloudEngine({storage:cache,storageKey:'tablet',remote:{}});
+ engine.initialize(rows({notes:'Départ'},1));
+ engine.edit(engine.view(),{notes:'Local'});engine.receive(rows({notes:'Partagé'},2));
+ fail=true;
+ await assert.rejects(engine.resumeSharedWithoutPrompt(),/Stockage indisponible/);
+ assert.equal(engine.view().notes,'Local');
+ assert.equal(engine.state.conflicts.length,1);
+ assert.equal(engine.state.drafts.length,0);
+ fail=false;
+ assert.equal(await engine.resumeSharedWithoutPrompt(),true);
+ assert.equal(engine.view().notes,'Partagé');
+ assert.equal(engine.state.drafts.at(-1).data.notes,'Local');
+});

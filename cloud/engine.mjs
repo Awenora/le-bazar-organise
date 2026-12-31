@@ -270,6 +270,54 @@ export class CloudEngine {
     next.rows=next.incoming;next.want=array(result);next.incoming=null;next.conflicts=[];delete next.conflictBase;delete next.conflictOrigin;
     this.persist(next);this.notify();
   }
+  async resumeSharedWithoutPrompt(){
+    const prior=this.state;
+    if(!prior?.incoming||!prior.conflicts.length||prior.attempt)return false;
+    const base=map(prior.conflictBase||array(cells(prior.rows))),ours=map(prior.want),incoming=cells(prior.incoming);
+    const delta=changes(base,ours),blocked=prior.conflicts.map(c=>JSON.parse(c.key));
+    const planning=new Set(['plans','feedback','parking','trash','stock','recipes','weeklyRecipeAwards']);
+    const related=(left,right)=>left.slice(0,Math.min(left.length,right.length)).every((part,i)=>part===right[i]);
+    const purchase=delta.some(finalizesPurchase)||prior.conflicts.some(c=>c.reason==='duplicate-purchase');
+    // Keep a move or a recipe/planning edit together when one of its records collides.
+    const planningCollision=blocked.some(path=>planning.has(path[0]));
+    const stockArea=root=>stockEditFields.has(root)||['shoppingCatalog','shoppingRouting','shoppingProductRoutes'].includes(root);
+    const stockCollision=blocked.some(path=>stockArea(path[0]));
+    let merged=incoming;
+    if(!purchase&&prior.conflictOrigin==='remote'){
+      const independent=new Map(base);
+      for(const change of delta){
+        const path=JSON.parse(change.key);
+        if(blocked.some(conflict=>related(conflict,path))||planningCollision&&planning.has(path[0])||
+          stockCollision&&stockArea(path[0]))continue;
+        if(change.deleted)independent.delete(change.key);
+        else independent.set(change.key,change.value);
+      }
+      const result=mergeRemote(base,independent,incoming);
+      if(!result.conflicts.length)merged=result.cells;
+    }
+    const archived={time:new Date().toISOString(),data:this.view(),reason:'sync-conflict-archive'};
+    const next={...prior,rows:prior.incoming,want:array(merged),incoming:null,conflicts:[],
+      drafts:[...(prior.drafts||[]),archived]};
+    delete next.conflictBase;delete next.conflictOrigin;
+    // Do not issue an undo against changes that have just been set aside.
+    next.actions=(prior.actions||[]).filter(action=>action.changes.every(change=>
+      equal(merged.get(change.key),change.deleted?undefined:change.value)));
+    // A fallback write can use IndexedDB. Do not apply or send anything until
+    // both the local copy and the new baseline are durable in the same record.
+    try{
+      this.storage.setItem(this.storageKey,JSON.stringify(next));
+      await this.storage.flush?.(this.storageKey);
+    }catch(error){
+      const cause=new Error(error.message,{cause:error});
+      cause.bazarRecoveryWrite=true;throw cause;
+    }
+    if(this.state!==prior)return false;
+    this.state=next;
+    this.hasDurableState=true;
+    this.notify();
+    return true;
+  }
+
   async readRemote(){
     const known=!this.state.attempt&&!this.state.conflicts.length&&this.confirmedRead?.rows===this.state.rows
       ?this.confirmedRead.revision:undefined;
