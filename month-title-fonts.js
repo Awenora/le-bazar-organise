@@ -107,7 +107,7 @@ function clearMonthTitleFonts(edit){
 }
 
 /* Extend the real font weights with optical steps for single-weight faces. */
-let monthTitleErosion;
+let monthTitleContour;
 function applyMonthTitleWeight(element,settings){
  const effective=settings.weight+(settings.bold?150:0);
  const maxNative=settings.font==='dancing-script'?700:400;
@@ -118,20 +118,20 @@ function applyMonthTitleWeight(element,settings){
  element.style.webkitTextStrokeColor='currentColor';
  if(effective>=400){element.style.filter='';return;}
 
- // Blend the original glyph with a thinner version to retain thin strokes and accents.
- if(!monthTitleErosion){
+ // Narrow the alpha contour, then mask the original colour with it.
+ if(!monthTitleContour){
   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
   svg.setAttribute('width','0');svg.setAttribute('height','0');svg.setAttribute('aria-hidden','true');
   svg.style.position='absolute';
   svg.innerHTML='<filter id="month-title-thinner" color-interpolation-filters="sRGB">'+
-   '<feMorphology in="SourceGraphic" operator="erode" result="thin"></feMorphology>'+
-   '<feComposite in="SourceGraphic" in2="thin" operator="arithmetic"></feComposite></filter>';
+   '<feGaussianBlur in="SourceAlpha" result="edge"></feGaussianBlur>'+
+   '<feComponentTransfer in="edge" result="contour"><feFuncA type="linear" slope="12"></feFuncA></feComponentTransfer>'+
+   '<feComposite in="SourceGraphic" in2="contour" operator="in"></feComposite></filter>';
   element.parentElement.append(svg);
-  monthTitleErosion={shape:svg.querySelector('feMorphology'),blend:svg.querySelector('feComposite')};
+  monthTitleContour={edge:svg.querySelector('feGaussianBlur'),alpha:svg.querySelector('feFuncA')};
  }
- const mix=(400-effective)/500;
- monthTitleErosion.shape.setAttribute('radius',String(Math.max(1,Math.round(settings.fontSize*.022))));
- monthTitleErosion.blend.setAttribute('k2',String(1-mix));
- monthTitleErosion.blend.setAttribute('k3',String(mix));
+ const threshold=.37+(400-effective)*.00085;
+ monthTitleContour.edge.setAttribute('stdDeviation',String(Math.max(.45,settings.fontSize*.015)));
+ monthTitleContour.alpha.setAttribute('intercept',String(.5-12*threshold));
  element.style.filter='url(#month-title-thinner)';
 }
