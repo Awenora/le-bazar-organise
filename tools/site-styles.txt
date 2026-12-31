@@ -74,3 +74,4 @@ courses-simple-week.css
 mobile-planning.css
 dark-mode.css
 catalogue-page.css
+seasonal-decor-editor.css

@@ -638,9 +638,6 @@ button:not(.active):not(.selected):not(.primary),input:not([type=checkbox]):not(
 header .brand{pointer-events:none}
 
 /* settings-sections.css */
-.seasonal-illustration-preview{display:block;width:100%;height:min(240px,30dvh);object-fit:contain;background:var(--bazar-bar);border-radius:8px}
-.seasonal-illustration-preview[hidden],[data-illustration-status]:empty{display:none}
-
 /* Menu existant, compact, avec défilement interne seulement si nécessaire. */
 #dialog:has(.settings-sections){width:min(620px,calc(100vw - 32px));max-height:85dvh;overflow:auto}
 #dialog>.settings-sections{display:grid;gap:14px;margin-top:12px}
@@ -674,6 +671,9 @@ header .brand{pointer-events:none}
 .planning-view #calendar .day.bazar-public-holiday>.calendar-event-tags{top:15px!important}
 #calendar .day.bazar-public-holiday:has(>.calendar-event-tags) .dayhead{padding-top:30px}
 #calendar .day.bazar-public-holiday:has(>.calendar-event-tags>button+button) .dayhead{padding-top:43px}
+
+.seasonal-illustration-preview{display:block;width:100%;height:min(240px,30dvh);object-fit:contain;background:var(--bazar-bar);border-radius:8px}
+.seasonal-illustration-preview[hidden],[data-illustration-status]:empty{display:none}
 
 /* visual-editor.css */
 /* Seul le texte disparaît : la zone de dépôt reste utilisable. */
@@ -2186,6 +2186,7 @@ html.bazar-dark .catalogue-paper,html.bazar-dark #bazar-catalogue th{background:
 .catalogue-suggestions [role=option]:hover,.catalogue-suggestions [aria-selected=true]{background:var(--accent-soft,#dfba8c55)}
 .catalogue-suggestions small{display:block;color:var(--muted);font-size:.82em}
 
+/* seasonal-decor-editor.css */
 body.seasonal-sizing #visualEditorPanel{top:auto;bottom:12px;right:12px;max-height:calc(100dvh - 26px);resize:none;scrollbar-width:thin!important}
 body.seasonal-sizing #visualEditorPanel> :not(h2,#juneDecorationSettings,#visualReset,.visual-editor-actions){display:none!important}
 #juneDecorationSettings .seasonal-size-field{display:flex;align-items:end;gap:8px;margin-block:6px}
