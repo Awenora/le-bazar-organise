@@ -7,7 +7,8 @@ const monthTitleBaseFonts={
 };
 const monthTitleCalligraphy={
  'great-vibes':'Great Vibes',allura:'Allura','alex-brush':'Alex Brush',
- 'pinyon-script':'Pinyon Script',parisienne:'Parisienne','dancing-script':'Dancing Script'
+ 'pinyon-script':'Pinyon Script',parisienne:'Parisienne','dancing-script':'Dancing Script',
+ playball:'Playball','berkshire-swash':'Berkshire Swash'
 };
 const monthTitleLoadedFonts=new Map();
 const monthTitleFontJobs=new Map();
