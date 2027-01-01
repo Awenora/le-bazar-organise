@@ -1,18 +1,19 @@
-"""Prepare pixel-identical background images for the static Pages build."""
+"""Prepare lossless seasonal illustrations and a high-fidelity texture for Pages."""
 from io import BytesIO
 from hashlib import sha256
 from pathlib import Path
 import re
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageStat
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = set(re.findall(r"assets/[^\"']+\.(?:png|jpe?g)", (ROOT / "theme.js").read_text(encoding="utf-8"), re.IGNORECASE))
-SOURCES.add("assets/Fond texturé Beige.png")
+TEXTURE = "assets/Fond texturé Beige.png"
+SOURCES.add(TEXTURE)
 
 
-def optimize(source, size=None):
+def optimize(source, size=None, *, texture=False):
     with Image.open(source) as image:
         if image.mode not in ("RGB", "RGBA", "P", "L", "LA") or image.is_animated:
             return None
@@ -21,9 +22,20 @@ def optimize(source, size=None):
         pixels = image.convert("RGBA")
         if size:
             pixels = pixels.resize(size, Image.Resampling.LANCZOS)
+        metadata = {"icc_profile": image.info.get("icc_profile", b""), "exif": image.info.get("exif", b"")}
+        if texture and pixels.getchannel("A").getextrema() == (255, 255):
+            rgb = pixels.convert("RGB")
+            output = BytesIO()
+            rgb.save(output, "WEBP", quality=98, method=5, **metadata)
+            with Image.open(output) as candidate:
+                difference = ImageChops.difference(rgb, candidate.convert("RGB"))
+                mean_squared_error = sum(ImageStat.Stat(difference).sum2) / (3 * rgb.width * rgb.height)
+            # At least 42 dB PSNR on the decoded texture. Keep the lossless
+            # rendition if a future replacement does not meet the threshold.
+            if mean_squared_error <= 255 ** 2 / 10 ** 4.2:
+                return output.getvalue()
         output = BytesIO()
-        pixels.save(output, "WEBP", lossless=True, exact=True, method=5,
-                    icc_profile=image.info.get("icc_profile", b""), exif=image.info.get("exif", b""))
+        pixels.save(output, "WEBP", lossless=True, exact=True, method=5, **metadata)
         with Image.open(output) as copy:
             if pixels.size != copy.size or pixels.tobytes() != copy.convert("RGBA").tobytes():
                 return None
@@ -38,7 +50,8 @@ if __name__ == "__main__":
         source = ROOT / name
         if not source.is_file():
             continue
-        data = optimize(source)
+        is_texture = name == TEXTURE
+        data = optimize(source, texture=is_texture)
         if data is None or len(data) >= source.stat().st_size:
             continue
         variant = source.with_suffix(".webp")
@@ -47,12 +60,12 @@ if __name__ == "__main__":
         print(f"{source.name}: {source.stat().st_size} -> {len(data)}")
         with Image.open(source) as image:
             width, height = image.size
-        sizes = [(w, height) for w in (800, 1100) if w < width] if "Fond texturé" in name else [
+        sizes = [(w, height) for w in (800, 1100) if w < width] if is_texture else [
             (round(width * scale), round(height * scale)) for scale in (.72, .96)
         ]
         smaller = []
         for w, h in sizes:
-            reduced = optimize(source, (w, h))
+            reduced = optimize(source, (w, h), texture=is_texture)
             if reduced is None or len(reduced) >= len(data):
                 continue
             image = source.with_name(f"{source.stem}-{w}x{h}.webp")

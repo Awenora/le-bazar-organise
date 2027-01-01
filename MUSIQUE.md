@@ -32,7 +32,7 @@ Les dix pistes et leur pochette passent de 96,7 à 55,1 Mo, avec des durées ide
 
 ## Changer de stockage plus tard
 
-Les pistes conservent une clé de fichier et l’export JSON l’associe aux albums et titres. Les URL signées sont temporaires. `music/storage.mjs` gère les envois et la lecture, et `music/service.mjs` permet d’injecter une autre implémentation sans toucher au lecteur. Pour migrer, copier les objets et vérifier leur contenu, remplacer côté serveur la validation d’existence et le contrôle d’accès aujourd’hui liés au bucket Supabase, puis brancher l’adaptateur du nouveau stockage. Tester les droits du compte et la lecture partielle avant la bascule. Conserver les anciens fichiers jusqu’à la validation du retour arrière.
+Les pistes conservent une clé de fichier et l’export JSON l’associe aux albums et titres. Les URL signées sont temporaires. Le client `music/cloud.mjs` utilise le service `phild-famille` pour autoriser les envois et la lecture. Pour migrer, copier les objets et vérifier leur contenu, remplacer côté serveur la validation d’existence et le contrôle d’accès aujourd’hui liés au bucket Supabase, puis brancher l’adaptateur du nouveau stockage. Tester les droits du compte et la lecture partielle avant la bascule. Conserver les anciens fichiers jusqu’à la validation du retour arrière.
 
 
 - [Limites de taille Supabase](https://supabase.com/docs/guides/storage/uploads/file-limits)

@@ -140,7 +140,7 @@ function applySeasonalTexture(){
  if(seasonalTextureSize!==optimized||!document.body.style.backgroundImage){
   seasonalTextureSize=optimized;
   const options='image-set(url('+JSON.stringify(optimized)+') type("image/webp"), url('+JSON.stringify(texture)+') type("image/png"))';
-  Object.assign(document.body.style,{backgroundImage:optimized!==texture&&CSS.supports('background-image',options)?options:'url('+JSON.stringify(texture)+')',
+  Object.assign(document.body.style,{backgroundColor:'#d3c2aa',backgroundImage:optimized!==texture&&CSS.supports('background-image',options)?options:'url('+JSON.stringify(texture)+')',
    backgroundSize:'100vw 100dvh',backgroundPosition:'center',backgroundRepeat:'no-repeat',backgroundAttachment:'fixed'});
  }
 }
@@ -190,11 +190,6 @@ function applyJuneDecoration(){
   transform:'translate(-50%,-50%) rotate('+text.angle+'deg)'+(text.reverse?' rotate(180deg)':'')});
  applyMonthTitleWeight(seasonalTitle,text);
 }
-const juneSeasonBefore=applySeasonalBackground;
-applySeasonalBackground=function(image,key){
- juneSeasonBefore(image,key);
- if(key===seasonalMonthKey(month)){seasonalTextureSize='';applyJuneDecoration();}
-};
 const juneApplyBefore=applyVisualPreferences;
 applyVisualPreferences=function(){juneApplyBefore();applyJuneDecoration();};
 addEventListener('resize',applyJuneDecoration);

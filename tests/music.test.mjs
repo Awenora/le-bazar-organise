@@ -132,23 +132,25 @@ test('la synchronisation recharge uniquement les versions accessibles qui change
 });
 
 test('le catalogue Musique peut conserver ses références en changeant de stockage',async()=>{
-  const {musicService}=await import('../music/service.mjs');
+  const {connectPhilD}=await import('../music/cloud.mjs');
   const sent=[],ref='foyer/album/personne/fichier.mp3';
-  const client={schema:name=>({rpc:async(method,args)=>{
-    sent.push([name,method,args]);
-    return {data:{albums:[]}};
-  }})};
-  const media={
-    upload:async path=>sent.push(['envoi',path]),
-    url:async(path,download)=>{sent.push(['lecture',path,download]);return 'https://storage.example/object';}
-  };
-  const service=musicService({client,household:'foyer'},{media});
-  await service.upload(ref);
+  const client={auth:{getSession:async()=>({data:{session:{access_token:'session-fictive'}}})}};
+  const {service}=connectPhilD(client,{request:async(url,request)=>{
+    if(request.method==='PUT'){
+      sent.push(['transfert',new URL(url).pathname.split('/').slice(-4).join('/')]);
+      return new Response(null,{status:200});
+    }
+    const body=JSON.parse(request.body);
+    sent.push(body);
+    const value=body.action==='upload'?'signature-fictive':body.action==='read'?'https://storage.example/object':true;
+    return new Response(JSON.stringify({value}),{status:200});
+  }});
+  await service.upload(ref,new Blob(['fixture'],{type:'audio/mpeg'}),()=>{});
   assert.equal(await service.url(ref,true),'https://storage.example/object');
   await service.save({id:'album',tracks:[{audio:ref}]});
   assert.deepEqual(sent,[
-    ['envoi',ref],['lecture',ref,true],
-    ['bazar','music_save',{p_household:'foyer',p_album:{id:'album',tracks:[{audio:ref}]}}]
+    {action:'upload',path:ref},['transfert',ref],{action:'read',path:ref,download:true},
+    {action:'save',album:{id:'album',tracks:[{audio:ref}]}}
   ]);
 });
 

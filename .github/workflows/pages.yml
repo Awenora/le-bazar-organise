@@ -18,12 +18,13 @@ jobs:
       - uses: actions/checkout@v6
       - name: Prepare backgrounds and styles
         run: |
-          mkdir _site
-          git archive HEAD | tar -x -C _site
+          mkdir _build
+          git archive HEAD | tar -x -C _build
           python3 -m venv "$RUNNER_TEMP/bazar-build"
           "$RUNNER_TEMP/bazar-build/bin/pip" install 'Pillow==11.3.0'
-          "$RUNNER_TEMP/bazar-build/bin/python" _site/tools/prepare-seasonal-assets.py
-          "$RUNNER_TEMP/bazar-build/bin/python" _site/tools/prepare-site-styles.py
+          "$RUNNER_TEMP/bazar-build/bin/python" _build/tools/prepare-seasonal-assets.py
+          "$RUNNER_TEMP/bazar-build/bin/python" _build/tools/prepare-site-styles.py
+          "$RUNNER_TEMP/bazar-build/bin/python" _build/tools/package-pages.py _site
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
