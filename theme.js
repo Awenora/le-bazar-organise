@@ -5,7 +5,8 @@ window.BAZAR_THEME={
 };
 function seasonalAsset(source,renderedWidth,renderedHeight){
  const full=window.BAZAR_SEASONAL_VARIANTS?.[source]||source;
- const spec=window.BAZAR_PHONE&&window.BAZAR_SEASONAL_MOBILE?.[source];
+ const isTexture=source==='assets/Fond texturé Beige.png';
+ const spec=(!isTexture||window.BAZAR_PHONE)&&window.BAZAR_SEASONAL_MOBILE?.[source];
  if(!spec||!renderedWidth||!renderedHeight)return full;
  const [width,height,sizes]=spec,ratio=window.devicePixelRatio||1;
  const minWidth=Math.min(width,Math.ceil(renderedWidth*ratio));
