@@ -122,13 +122,13 @@
     const next=cloud.engine.view();
     if(same(data,next)||cloud.sameData(data,next)){
       appliedState=state;
-      if(startMaintenance){cloud.maintenanceReady=true;render();}
+      if(startMaintenance){cloud.maintenanceReady=true;shareExistingMonthFonts();render();}
       return;
     }
     cloud.patch(data,next);cloud.applied(data);
     window.BazarAutomaticRestock?.invalidate?.();
     if(typeof budgetEmpty!=='undefined')budgetEmpty=null;
-    if(startMaintenance)cloud.maintenanceReady=true;
+    if(startMaintenance){cloud.maintenanceReady=true;shareExistingMonthFonts();}
     render();
     appliedState=state;
 

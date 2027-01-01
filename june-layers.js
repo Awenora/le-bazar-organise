@@ -40,6 +40,44 @@ function seasonalDefaults(kind,mode){
   hidden:false,locked:false,alpha:100};
 }
 function seasonalGroup(kind){return kind==='title'?'seasonalMonthTitles':'seasonalDecorations';}
+function desktopMonthFonts(preferences){
+ const fonts={};
+ for(const [scope,modes] of Object.entries(preferences?.seasonalMonthTitles||{})){
+  const font=modes.desktop?.font;
+  if((scope==='all'||/^(?:[1-9]|1[0-2])$/.test(scope))&&isMonthTitleFont(font))fonts[scope]=font;
+ }
+ return fonts;
+}
+function includeSharedMonthFonts(preferences){
+ const shared=data.seasonalMonthFonts;
+ if(!shared)return;
+ const titles=preferences.seasonalMonthTitles??={};
+ for(const scope of ['all',...Array.from({length:12},(_,i)=>String(i+1))]){
+  const local=titles[scope]?.desktop;
+  const font=shared[scope];
+  if(isMonthTitleFont(font))((titles[scope]??={}).desktop??={}).font=font;
+  else if(local)delete local.font;
+ }
+}
+function nextSharedMonthFonts(edit){
+ const before=desktopMonthFonts(edit.baseline),after=desktopMonthFonts(edit.draft);
+ const scopes=new Set([...Object.keys(before),...Object.keys(after)]);
+ if([...scopes].every(scope=>before[scope]===after[scope]))return data.seasonalMonthFonts;
+ const next={...(data.seasonalMonthFonts??before)};
+ for(const scope of scopes){
+  if(before[scope]===after[scope])continue;
+  if(after[scope])next[scope]=after[scope];
+  else delete next[scope];
+ }
+ return next;
+}
+function shareExistingMonthFonts(){
+ if(window.BAZAR_PHONE||isTabletSeasonalLayout()||Object.hasOwn(data,'seasonalMonthFonts'))return;
+ const fonts=desktopMonthFonts(data.visualPreferences);
+ if(!Object.keys(fonts).length)return;
+ data.seasonalMonthFonts=fonts;
+ if(!save())delete data.seasonalMonthFonts;
+}
 function seasonalSettings(kind){
  const prefs=visualEditSession?.draft||data.visualPreferences,n=seasonalDisplayMonth(),mode=juneDecorationMode();
  const group=prefs?.[seasonalGroup(kind)];
@@ -47,6 +85,10 @@ function seasonalSettings(kind){
  const shared=group?.all?.[mode];
  const patch=group?.[n]?.[mode]||legacy;
  const inherited={...shared,...patch};
+ if(kind==='title'&&mode==='desktop'&&!visualEditSession&&data.seasonalMonthFonts){
+  const font=data.seasonalMonthFonts[n]??data.seasonalMonthFonts.all;
+  inherited.font=isMonthTitleFont(font)?font:seasonalDefaults(kind,mode).font;
+ }
  if(kind==='illustration'&&patch?.scale!==undefined){
   if(patch.width===undefined)inherited.width=patch.scale;
   if(patch.height===undefined)inherited.height=patch.scale;

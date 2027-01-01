@@ -48,6 +48,7 @@ startVisualEditor=function(seasonalMonth){
  if(visualEditSession||(phoneAppearanceLocked&&!seasonalMonth))return;
  $('#dialog').close();
  const baseline=cleanVisualPreferences(data.visualPreferences);
+ includeSharedMonthFonts(baseline);
  visualEditSession={baseline,draft:structuredClone(baseline),key:null,seasonalMonth};
  if(seasonalMonth){
   visualEditSession.seasonalMode=juneDecorationMode();

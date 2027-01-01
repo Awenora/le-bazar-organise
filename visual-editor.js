@@ -34,7 +34,9 @@ function closeVisualEditor(){
 function saveVisualEditor(){
  if(!visualEditSession||(phoneAppearanceLocked&&!visualEditSession.seasonalMonth))return false;
  const previous=data.visualPreferences,draft=cleanVisualPreferences(visualEditSession.draft);
- const {seasonalMonth,seasonalMode}=visualEditSession;
+ const {seasonalMonth}=visualEditSession,previousFonts=data.seasonalMonthFonts;
+ const nextFonts=nextSharedMonthFonts(visualEditSession);
+ if(nextFonts!==previousFonts)data.seasonalMonthFonts=nextFonts;
  if(seasonalMonth){
   data.visualPreferences={...previous};
   for(const key of ['seasonalDecorations','seasonalMonthTitles','juneDecoration']){
@@ -42,6 +44,8 @@ function saveVisualEditor(){
   }
  }else data.visualPreferences=draft;
  if(!save()){
+  if(previousFonts===undefined)delete data.seasonalMonthFonts;
+  else data.seasonalMonthFonts=previousFonts;
   if(previous===undefined)delete data.visualPreferences;
   else data.visualPreferences=previous;
   return false;

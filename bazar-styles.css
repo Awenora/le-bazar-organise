@@ -218,11 +218,11 @@ select.profile{max-width:170px;cursor:pointer}
  header.budget-inline-nav :is(#globalNav,#musicNav)>button{padding-inline:6px}
 }
 
-/* Give the tabs their own row on tablets, where the title and profiles compete for space. */
+/* Keep the title centered and the year and tabs in reading order on tablets. */
 html.tablet-layout body>header{
  box-sizing:border-box;
- grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto!important;
- grid-template-areas:'history brand avatars settings' 'nav nav nav nav'!important;
+ grid-template-columns:auto minmax(0,1fr) auto auto!important;
+ grid-template-areas:'brand brand brand brand' 'history nav avatars settings'!important;
  gap:7px 10px;
  padding:6px 12px 0;
  align-items:center;
@@ -262,7 +262,7 @@ html.tablet-layout body>header #navigationHome{
 html.tablet-layout body>header #globalNav{
  width:100%;
  height:auto!important;
- justify-content:center;
+ justify-content:flex-start;
  flex-wrap:wrap;
  overflow:visible!important;
 }
@@ -270,6 +270,7 @@ html.tablet-layout body>header #globalNav>button{
  min-height:40px;
  margin-top:0;
  padding-block:8px!important;
+ padding-inline:clamp(5px,.8vw,10px);
  transform:none!important;
 }
 @media(min-width:951px){
@@ -277,10 +278,10 @@ html.tablet-layout body>header #globalNav>button{
 }
 @media(max-width:950px){
  html.tablet-layout body>header{
-  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;
-  grid-template-areas:'history brand settings' 'avatars avatars avatars' 'nav nav nav'!important;
+  grid-template-columns:auto minmax(0,1fr) auto!important;
+  grid-template-areas:'brand brand brand' 'history nav nav' 'avatars avatars settings'!important;
  }
- html.tablet-layout body>header #familyProfiles{justify-self:center!important}
+ html.tablet-layout body>header #familyProfiles{justify-self:start!important}
  html.tablet-layout body>header #settings{justify-self:end}
 }
 
