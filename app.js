@@ -98,11 +98,13 @@ let html=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'].map
 const offset=(month.getDay()+6)%7,count=new Date(month.getFullYear(),month.getMonth()+1,0).getDate(),rows=Math.ceil((offset+count)/7);
 for(let i=0;i<offset;i++)html+='<div class="outside" aria-hidden="true"></div>';
 for(let day=1;day<=count;day++){
- const d=new Date(month.getFullYear(),month.getMonth(),day),k=datekey(d),meals=planningEntries(k).slice(0,2);
+ const d=new Date(month.getFullYear(),month.getMonth(),day),k=datekey(d),entries=planningEntries(k),meals=entries.slice(0,2);
+ const more=entries.length-meals.length;
+ const badge=more?`<button type="button" class="day-more" data-planning-day="${k}" title="Voir les ${entries.length} recettes du jour" aria-label="Voir les ${entries.length} recettes du ${fmt(d,{day:'numeric',month:'long'})}">+${more}</button>`:'';
  const earlier=data.plans[k]||{},vacantEvening=earlier.soir&&!earlier.soir.recipeId&&meals.length<2;
  if(!meals.length)meals.push(['midi',earlier.midi]);
  if(vacantEvening)meals.push(['soir',earlier.soir]);
- html+=`<div class="day ${meals.length>1?'split-day':''} ${k===datekey(today)?'current':''} ${d>=week&&d<add(week,7)?'thisweek':''}" data-drop="${k}"><div class="dayhead"><b ${k===datekey(today)?'aria-current="date"':''}>${day}</b></div><div class="day-meals">${meals.map(([slot,meal])=>dayMeal(k,slot,meal)).join('')}</div><button type="button" class="evening" data-planning-add="${k}" aria-haspopup="menu" aria-label="Ajouter une recette le ${fmt(d,{day:'numeric',month:'long'})}">＋</button></div>`;
+ html+=`<div class="day ${meals.length>1?'split-day':''} ${k===datekey(today)?'current':''} ${d>=week&&d<add(week,7)?'thisweek':''}" data-drop="${k}"><div class="dayhead"><b ${k===datekey(today)?'aria-current="date"':''}>${day}</b>${badge}</div><div class="day-meals">${meals.map(([slot,meal])=>dayMeal(k,slot,meal)).join('')}</div><button type="button" class="evening" data-planning-add="${k}" aria-haspopup="menu" aria-label="Ajouter une recette le ${fmt(d,{day:'numeric',month:'long'})}">＋</button></div>`;
 }
 for(let i=offset+count;i<rows*7;i++)html+='<div class="outside" aria-hidden="true"></div>';
 const cal=$('#calendar');
@@ -318,16 +320,20 @@ function openPlanningAdd(button){
   const field=$('#rsMealSlot');
   if(field)field.value=label==='Autre'?'':label;
  }}));
- if(button.closest('#calendar')&&meals.length>2)actions.push({label:'Voir les '+meals.length+' recettes du jour',run:()=>{
-  week=monday(new Date(date+'T12:00:00'));
-  tab='Cette semaine';
-  phonePlanningMonth=false;
-  render();
-  document.querySelector('[data-week-drop="'+date+'"]')?.scrollIntoView({block:'nearest'});
- }});
+ if(button.closest('#calendar')&&meals.length>2)actions.push({label:'Voir les '+meals.length+' recettes du jour',run:()=>openPlanningDay(date)});
  showActions(button,actions);
 }
+function openPlanningDay(date){
+ week=monday(new Date(date+'T12:00:00'));
+ tab='Cette semaine';
+ phonePlanningMonth=false;
+ render();
+ const row=document.querySelector('[data-week-drop="'+date+'"]');
+ row?.querySelector('.week-add-evening')?.focus({preventScroll:true});
+ row?.scrollIntoView({block:'nearest'});
+}
 function bindMealMoves(){
+ document.querySelectorAll('[data-planning-day]').forEach(button=>button.onclick=()=>openPlanningDay(button.dataset.planningDay));
  document.querySelectorAll('[data-move]').forEach(el=>el.ondragstart=e=>{e.stopPropagation();e.dataTransfer.setData('text/plain','meal:'+el.dataset.move)});
  document.querySelectorAll('[data-move-day]').forEach(el=>el.ondragstart=e=>{e.stopPropagation();e.dataTransfer.setData('text/plain','day:'+el.dataset.moveDay)});
  document.querySelectorAll('[data-planning-add]').forEach(b=>{

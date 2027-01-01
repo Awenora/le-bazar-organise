@@ -1,6 +1,14 @@
 /* Numéro conservé sur l'image, sans bandeau qui réduit sa hauteur. */
 .planning-view .calendar .day .dayhead{position:absolute;left:0;right:0;top:0;z-index:3;height:24px!important;min-height:0!important;background:transparent!important;border:0;box-shadow:none;pointer-events:none}
 .planning-view .calendar .day .dayhead>*{pointer-events:auto}
+.planning-view .calendar .day .day-more{
+ align-self:flex-start;margin-inline:2px auto;padding:0 3px;min-width:21px;flex-shrink:0;
+ font-size:11px;line-height:20px;white-space:nowrap;border-radius:4px;
+ color:var(--ink);background:var(--bazar-bar,#fff5e3);border:1px solid var(--line);
+}
+.planning-view .phone-planning-month #calendar .day .day-more{
+ position:absolute;right:2px;bottom:2px;margin:0;
+}
 .planning-view .calendar .day .dayhead>b{background:#fff5e3d9;color:#3c291d!important;border-radius:4px;padding:0 3px;line-height:20px;text-shadow:none}
 .planning-view .calendar .day.current .dayhead>b{background:var(--month-accent);color:#fff7e8!important}
 .planning-view .calendar .day .day-handle{background:#fff5e3b5;color:#65482e!important;line-height:18px}
