@@ -672,17 +672,18 @@ button:not(.active):not(.selected):not(.primary),input:not([type=checkbox]):not(
 }
 
 /* equal-meals-vertical-drag.css */
-/* Même grille mensuelle pour zéro, un ou deux repas ; aucune hauteur naturelle d'image. */
+/* Même grille mensuelle quel que soit le nombre de recettes. */
 .planning-view #calendar.calendar{grid-template-rows:28px repeat(var(--rows),minmax(0,1fr))!important}
 .planning-view .calendar .day,.planning-view .calendar .day.split-day{height:100%!important;min-height:0!important;max-height:100%;overflow:hidden}
 .planning-view .calendar .day .day-meals{display:grid!important;grid-template-rows:minmax(0,1fr)!important;flex:1 1 0%!important;min-height:0!important;height:100%;overflow:hidden}
 .planning-view .calendar .day.split-day .day-meals{grid-template-rows:repeat(2,minmax(0,1fr))!important}
+.planning-view #calendar .day.split-day .day-meals{height:auto;margin-bottom:25px}
 .planning-view #calendar .day.many-meals .day-meals{
  grid-template-rows:none!important;
  grid-auto-rows:max(52px,48%);
- height:auto;
- margin-bottom:25px;
  overflow:hidden auto;
+ overscroll-behavior-y:contain;
+ touch-action:pan-y;
  scrollbar-width:thin!important;
 }
 .planning-view #calendar .day.many-meals .day-meals::-webkit-scrollbar{display:block!important;width:4px!important}
@@ -717,6 +718,13 @@ button:not(.active):not(.selected):not(.primary),input:not([type=checkbox]):not(
 @media(min-width:951px){:is(#globalNav,#musicNav) button.active,:is(#globalNav,#musicNav) button[aria-current=page]{padding-top:16px!important;margin-top:-9px;border-radius:8px 8px 0 0!important}}
 .planning-view .side-panel,.planning-view .side-panel .tabs,.planning-view .month-panel>.toolbar,.planning-view .month-context{background:transparent!important;box-shadow:none!important}
 .planning-view .calendar .day .meal-title,.planning-view .calendar .day.split-day .meal-title{bottom:5px!important;box-sizing:content-box!important;max-height:2.4em!important;line-height:1.2!important;padding-top:0!important;padding-bottom:0!important}
+html.tablet-layout .planning-view #calendar .day .meal-title{
+ left:3px;right:20px;bottom:3px!important;padding-inline:0!important;
+}
+html.tablet-layout .planning-view #calendar .day:not(.split-day) .meal-title{bottom:25px!important;right:3px}
+html.tablet-layout .planning-view #calendar .day.split-day .meal-period{display:none!important}
+html.tablet-layout .planning-view #calendar .day.split-day .photo-cook{top:2px!important;right:2px}
+html.tablet-layout .planning-view #calendar .day.split-day .photo-cook>span{width:24px!important;height:24px!important}
 .shop-item>strong>.ingredient-stock-button{display:inline-block;vertical-align:middle;margin:0 0 0 7px!important;padding:1px 5px!important;font-size:11px!important;line-height:1.5;min-height:0;white-space:nowrap;font-weight:400}
 header .brand{pointer-events:none}
 
@@ -1951,9 +1959,9 @@ body.planning-view #main > .phone-planning {
 }
 .phone-planning-month #calendar {
  height: auto !important;
+ min-height: 0 !important;
  min-width: 0 !important;
- grid-template-rows: auto !important;
- grid-auto-rows: minmax(64px, auto);
+ align-content: start;
  gap: 2px;
 }
 .phone-planning-month #calendar .weekday {
@@ -1972,9 +1980,21 @@ body.planning-view #main > .phone-planning {
  margin: 0 34px 8px;
  text-align: center;
  font-size: 18px;
+ line-height: 28px;
 }
+.phone-planning-month .month-panel{position:relative}
+.phone-planning-month .month-panel > .month-arrow{
+ position:absolute!important;
+ top:0!important;
+ width:28px!important;
+ height:28px!important;
+ line-height:24px!important;
+ transform:none!important;
+}
+.phone-planning-month .month-panel > .month-previous{left:4px!important;right:auto!important}
+.phone-planning-month .month-panel > .month-next{right:4px!important;left:auto!important}
 body.planning-view .phone-planning-month #calendar.calendar {
- grid-template-rows: auto repeat(var(--rows), 82px) !important;
+ grid-template-rows: 24px repeat(var(--rows), 96px) !important;
 }
 .phone-planning-month #calendar .day .dayhead {
  position: static;
@@ -1984,14 +2004,25 @@ body.planning-view .phone-planning-month #calendar.calendar {
 .phone-planning-month #calendar .day .day-meals {
  height: auto;
 }
+.planning-view .phone-planning-month #calendar .day .day-meals{
+ margin-bottom:22px;
+}
+.planning-view .phone-planning-month #calendar .day.many-meals .day-meals{
+ grid-auto-rows:29px;
+}
 .phone-planning-month #calendar .day .meal-slot > .meal {
  background: transparent !important;
+ padding:0;
+ text-align:left;
+}
+.phone-planning-month #calendar .day .meal-slot > .meal::after{
+ display:none;
 }
 body.planning-view .phone-planning-month #calendar .day .meal-slot .meal-title {
  position: static !important;
  padding: 1px 2px !important;
  font-size: 10px !important;
- color: #38281c !important;
+ color: var(--ink,#38281c) !important;
  background: none !important;
  text-shadow: none !important;
 }
