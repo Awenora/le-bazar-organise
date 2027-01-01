@@ -134,7 +134,7 @@ function dayMeal(date,slot,meal){
  ${slot==='soir'?`<button type="button" class="remove-evening" data-remove-evening="${date}" aria-label="Retirer l’emplacement du soir">×</button>`:''}</div>`;
  return `<div class="meal-slot has-recipe ${label==='Soir'?'supper':''}" data-target="${key}">
  <button type="button" class="remove-cross meal-remove" data-remove-meal="${key}" aria-label="Retirer ce repas du planning" title="Retirer du planning">×</button>
- <button type="button" class="meal" draggable="true" data-move="${key}" data-month-recipe="${key}" aria-label="${esc(label?label+' : ':'')}${esc(r.name)}. Ouvrir la recette">${phoneAppearanceLocked||!r.photo?'':`<img src="${esc(r.photo)}" alt="">`}${label?`<span class="meal-period">${esc(label)}</span>`:''}<strong class="meal-title">${esc(r.name)}</strong></button>
+ <button type="button" class="meal" draggable="true" data-move="${key}" data-month-recipe="${key}" aria-label="${esc(label?label+' : ':'')}${esc(r.name)}. Ouvrir la recette">${phoneAppearanceLocked||!r.photo?'':`<img src="${esc(r.photo)}" alt="">`}${label?`<span class="meal-period">${esc(label)}</span>`:''}<strong class="meal-title" title="${esc(r.name)}">${esc(r.name)}</strong></button>
  <button type="button" class="photo-cook" data-month-cook="${key}" title="Changer le cuisinier" aria-label="Cuisinier : ${esc(displayName(meal.cook))}. Modifier"><span>${avatar(meal.cook)}</span><small>${esc(displayName(meal.cook))}</small></button></div>`;
 }
 function openMonthlyRecipe(date,slot){

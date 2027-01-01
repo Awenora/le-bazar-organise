@@ -6,7 +6,6 @@
 .planning-view .calendar .day .meal-slot,.planning-view .calendar .day.split-day .meal-slot{min-height:0!important;min-width:0;height:100%!important;overflow:hidden}
 .planning-view .calendar .day .meal-slot>.meal,.planning-view .calendar .day .meal-slot>.emptyday{display:block!important;position:relative;height:100%!important;min-height:0!important;width:100%;max-height:100%;overflow:hidden}
 .planning-view .calendar .day .meal img,.planning-view .calendar .day.split-day .meal img{position:absolute!important;inset:0;width:100%!important;height:100%!important;min-height:0!important;max-height:100%;display:block!important;object-fit:cover!important}
-.planning-view .calendar .day .meal-title{min-height:0!important;max-height:2.5em;overflow:hidden!important;line-height:1.2;-webkit-line-clamp:2}
 /* Commandes des recettes sur une seule ligne, recherche flexible et courte. */
 .recipe-toolstrip{display:flex!important;flex-wrap:nowrap!important;width:min(100%,860px);max-width:100%;gap:8px;overflow-x:auto}
 .recipe-toolstrip .recipe-compact-search,.catalog-side .recipe-toolstrip .recipe-compact-search{flex:1 1 260px!important;min-width:65px;max-width:340px}
@@ -26,6 +25,5 @@
 #globalNav{background:transparent!important;box-shadow:none!important;overflow:visible!important}
 @media(min-width:951px){:is(#globalNav,#musicNav) button.active,:is(#globalNav,#musicNav) button[aria-current=page]{padding-top:16px!important;margin-top:-9px;border-radius:8px 8px 0 0!important}}
 .planning-view .side-panel,.planning-view .side-panel .tabs,.planning-view .month-panel>.toolbar,.planning-view .month-context{background:transparent!important;box-shadow:none!important}
-.planning-view .calendar .day .meal-title,.planning-view .calendar .day.split-day .meal-title{bottom:5px!important;box-sizing:content-box!important;max-height:2.4em!important;line-height:1.2!important;padding-top:0!important;padding-bottom:0!important}
 .shop-item>strong>.ingredient-stock-button{display:inline-block;vertical-align:middle;margin:0 0 0 7px!important;padding:1px 5px!important;font-size:11px!important;line-height:1.5;min-height:0;white-space:nowrap;font-weight:400}
 header .brand{pointer-events:none}

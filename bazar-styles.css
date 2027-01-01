@@ -354,10 +354,13 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,body *::-webkit-scrollbar{displa
 .planning-view .calendar .day .day-handle{background:#fff5e3b5;color:#65482e!important;line-height:18px}
 .planning-view .calendar .day .day-meals{padding-top:0}
 .planning-view .calendar .day .meal-slot:first-child .meal-period{top:26px}
+.planning-view .calendar .day.split-day .meal-slot:first-child .meal-period{top:22px}
 .planning-view .calendar .day .meal-slot:first-child .photo-cook{top:26px}
 .planning-view .calendar .day>.evening{left:4px;right:auto;bottom:4px;z-index:4;padding:0 4px;min-width:22px;line-height:20px}
-.planning-view .calendar .meal-slot .meal-title,.planning-view .calendar .split-day .meal-slot .meal-title{display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden!important;text-overflow:ellipsis;white-space:normal;min-height:0;max-height:calc(2.6em + 8px);line-height:1.3;padding:4px 25px 4px 4px}
-.planning-view .calendar .day:not(.split-day) .meal-title{padding-left:29px!important;padding-right:25px!important;padding-bottom:4px!important}
+.planning-view .calendar .day .meal-slot .meal-title{
+ display:block;left:29px;right:27px;bottom:5px;padding:0;
+ min-height:0;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
 /* Corbeille fermée à la hauteur exacte de Des idées ; contenu vers le haut. */
 .planning-view .planner-tools #trashZone,.image-month .planner-tools #trashZone{box-sizing:border-box;height:var(--ideas-height,40px);min-height:var(--ideas-height,40px);max-height:var(--ideas-height,40px);top:var(--ideas-top,auto);bottom:auto;justify-content:center;padding:3px 5px;overflow:visible!important}
 .trash-heading{position:relative;gap:3px}.trash-heading>strong{flex:1;min-width:0}.trash-menu{position:relative;flex:0 0 auto}.trash-menu>summary{cursor:pointer;list-style:none;font-size:21px;line-height:23px;padding:0 3px}.trash-menu>summary::-webkit-details-marker{display:none}.trash-menu>div{position:absolute;right:0;top:100%;min-width:140px;z-index:20;background:#fff5e7;border:1px solid #b58d66;border-radius:6px;padding:4px}.trash-menu button{width:100%;font-size:12px;padding:5px!important;border:0;background:transparent;white-space:normal}
@@ -688,7 +691,6 @@ button:not(.active):not(.selected):not(.primary),input:not([type=checkbox]):not(
 .planning-view .calendar .day .meal-slot,.planning-view .calendar .day.split-day .meal-slot{min-height:0!important;min-width:0;height:100%!important;overflow:hidden}
 .planning-view .calendar .day .meal-slot>.meal,.planning-view .calendar .day .meal-slot>.emptyday{display:block!important;position:relative;height:100%!important;min-height:0!important;width:100%;max-height:100%;overflow:hidden}
 .planning-view .calendar .day .meal img,.planning-view .calendar .day.split-day .meal img{position:absolute!important;inset:0;width:100%!important;height:100%!important;min-height:0!important;max-height:100%;display:block!important;object-fit:cover!important}
-.planning-view .calendar .day .meal-title{min-height:0!important;max-height:2.5em;overflow:hidden!important;line-height:1.2;-webkit-line-clamp:2}
 /* Commandes des recettes sur une seule ligne, recherche flexible et courte. */
 .recipe-toolstrip{display:flex!important;flex-wrap:nowrap!important;width:min(100%,860px);max-width:100%;gap:8px;overflow-x:auto}
 .recipe-toolstrip .recipe-compact-search,.catalog-side .recipe-toolstrip .recipe-compact-search{flex:1 1 260px!important;min-width:65px;max-width:340px}
@@ -708,7 +710,6 @@ button:not(.active):not(.selected):not(.primary),input:not([type=checkbox]):not(
 #globalNav{background:transparent!important;box-shadow:none!important;overflow:visible!important}
 @media(min-width:951px){:is(#globalNav,#musicNav) button.active,:is(#globalNav,#musicNav) button[aria-current=page]{padding-top:16px!important;margin-top:-9px;border-radius:8px 8px 0 0!important}}
 .planning-view .side-panel,.planning-view .side-panel .tabs,.planning-view .month-panel>.toolbar,.planning-view .month-context{background:transparent!important;box-shadow:none!important}
-.planning-view .calendar .day .meal-title,.planning-view .calendar .day.split-day .meal-title{bottom:5px!important;box-sizing:content-box!important;max-height:2.4em!important;line-height:1.2!important;padding-top:0!important;padding-bottom:0!important}
 .shop-item>strong>.ingredient-stock-button{display:inline-block;vertical-align:middle;margin:0 0 0 7px!important;padding:1px 5px!important;font-size:11px!important;line-height:1.5;min-height:0;white-space:nowrap;font-weight:400}
 header .brand{pointer-events:none}
 
