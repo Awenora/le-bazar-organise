@@ -98,8 +98,11 @@ let html=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'].map
 const offset=(month.getDay()+6)%7,count=new Date(month.getFullYear(),month.getMonth()+1,0).getDate(),rows=Math.ceil((offset+count)/7);
 for(let i=0;i<offset;i++)html+='<div class="outside" aria-hidden="true"></div>';
 for(let day=1;day<=count;day++){
- const d=new Date(month.getFullYear(),month.getMonth(),day),k=datekey(d),meals=planningEntries(k);
- html+=`<div class="day ${meals.length>1?'split-day':''} ${meals.length>2?'many-meals':''} ${k===datekey(today)?'current':''} ${d>=week&&d<add(week,7)?'thisweek':''}" data-drop="${k}"><div class="dayhead"><b ${k===datekey(today)?'aria-current="date"':''}>${day}</b></div><div class="day-meals"${meals.length>2?' tabindex="0" aria-label="Recettes du jour"':''}>${meals.map(([slot,meal])=>dayMeal(k,slot,meal)).join('')}</div><button type="button" class="evening" data-planning-add="${k}" aria-label="Ajouter une recette le ${fmt(d,{day:'numeric',month:'long'})}">＋</button></div>`;
+ const d=new Date(month.getFullYear(),month.getMonth(),day),k=datekey(d),meals=planningEntries(k).slice(0,2);
+ const earlier=data.plans[k]||{},vacantEvening=earlier.soir&&!earlier.soir.recipeId&&meals.length<2;
+ if(!meals.length)meals.push(['midi',earlier.midi]);
+ if(vacantEvening)meals.push(['soir',earlier.soir]);
+ html+=`<div class="day ${meals.length>1?'split-day':''} ${k===datekey(today)?'current':''} ${d>=week&&d<add(week,7)?'thisweek':''}" data-drop="${k}"><div class="dayhead"><b ${k===datekey(today)?'aria-current="date"':''}>${day}</b></div><div class="day-meals">${meals.map(([slot,meal])=>dayMeal(k,slot,meal)).join('')}</div><button type="button" class="evening" data-planning-add="${k}" aria-haspopup="menu" aria-label="Ajouter une recette le ${fmt(d,{day:'numeric',month:'long'})}">＋</button></div>`;
 }
 for(let i=offset+count;i<rows*7;i++)html+='<div class="outside" aria-hidden="true"></div>';
 const cal=$('#calendar');
@@ -113,12 +116,20 @@ cal.style.backgroundImage='none';cal.dataset.month=String(month.getMonth()+1);
 cal.setAttribute('aria-label',fmt(month,{month:'long',year:'numeric'}));
 cal.querySelectorAll('[data-month-recipe]').forEach(button=>button.onclick=()=>openMonthlyRecipe(...button.dataset.monthRecipe.split('|')));
 cal.querySelectorAll('[data-month-cook]').forEach(button=>button.onclick=()=>chooseMonthlyCook(...button.dataset.monthCook.split('|')));
+bindEdits(cal);
+cal.querySelectorAll('[data-remove-evening]').forEach(button=>button.onclick=()=>{
+ const date=button.dataset.removeEvening;
+ planningChange(()=>delete data.plans[date].soir);
+});
 }
 const planningMeals=window.BazarPlanningMeals;
 function planningEntries(date){return planningMeals.entries(data.plans[date]).filter(([,meal])=>recipe(meal.recipeId));}
 
 function dayMeal(date,slot,meal){
- const r=recipe(meal.recipeId),label=planningMeals.label(slot,meal),key=date+'|'+slot;
+ const r=recipe(meal?.recipeId),label=planningMeals.label(slot,meal),key=date+'|'+slot;
+ if(!r)return `<div class="meal-slot vacant ${slot==='soir'?'supper':''}" data-target="${key}">
+ <button type="button" class="emptyday" ${slot==='soir'?`data-edit="${key}"`:`data-planning-add="${date}" aria-haspopup="menu"`}><span class="meal-period">${esc(label)}</span><span class="drop-prompt">Glisser une recette<br>ou cliquer</span></button>
+ ${slot==='soir'?`<button type="button" class="remove-evening" data-remove-evening="${date}" aria-label="Retirer l’emplacement du soir">×</button>`:''}</div>`;
  return `<div class="meal-slot has-recipe ${label==='Soir'?'supper':''}" data-target="${key}">
  <button type="button" class="remove-cross meal-remove" data-remove-meal="${key}" aria-label="Retirer ce repas du planning" title="Retirer du planning">×</button>
  <button type="button" class="meal" draggable="true" data-move="${key}" data-month-recipe="${key}" aria-label="${esc(label?label+' : ':'')}${esc(r.name)}. Ouvrir la recette">${phoneAppearanceLocked||!r.photo?'':`<img src="${esc(r.photo)}" alt="">`}${label?`<span class="meal-period">${esc(label)}</span>`:''}<strong class="meal-title">${esc(r.name)}</strong></button>
@@ -228,7 +239,7 @@ form.onsubmit=e=>{
   if(existing?.recipeId){
    if(Number.isFinite(existing.position))added.position=existing.position;
    day[slot]=added;
-  }else planningMeals.insert(day,slot,added);
+  }else planningMeals.insert(day,slot,added,planningMeals.beforePeriod(day,period));
   if(!unchanged)delete data.feedback[k+'|'+slot];
  },null,fields);
  if(saved){$('#dialog').close();toast(recipe(added.recipeId).freeMeal?'Repas ajouté au planning':'Plat enregistré · courses mises à jour');}
@@ -300,10 +311,29 @@ function moveDay(from,to){
  },b?'Journées interverties':'Journée déplacée');
 }
 function moveDayDialog(from,to=from){modal('<h2>Déplacer la journée</h2><form id="moveDayForm"><label class="field">Date<input id="moveDayDate" type="date" required value="'+to+'"></label><p class="muted">Toutes les recettes suivent. Si la journée est occupée, les journées seront interverties.</p><button class="primary">Déplacer</button></form>');$('#moveDayForm').onsubmit=e=>{e.preventDefault();let date=$('#moveDayDate').value;$('#dialog').close();moveDay(from,date)}}
+function openPlanningAdd(button){
+ const date=button.dataset.planningAdd,meals=planningEntries(date);
+ const actions=[...planningMeals.periods,'Autre'].map(label=>({label,run:()=>{
+  editMeal(date,planningMeals.newSlot());
+  const field=$('#rsMealSlot');
+  if(field)field.value=label==='Autre'?'':label;
+ }}));
+ if(button.closest('#calendar')&&meals.length>2)actions.push({label:'Voir les '+meals.length+' recettes du jour',run:()=>{
+  week=monday(new Date(date+'T12:00:00'));
+  tab='Cette semaine';
+  phonePlanningMonth=false;
+  render();
+  document.querySelector('[data-week-drop="'+date+'"]')?.scrollIntoView({block:'nearest'});
+ }});
+ showActions(button,actions);
+}
 function bindMealMoves(){
  document.querySelectorAll('[data-move]').forEach(el=>el.ondragstart=e=>{e.stopPropagation();e.dataTransfer.setData('text/plain','meal:'+el.dataset.move)});
  document.querySelectorAll('[data-move-day]').forEach(el=>el.ondragstart=e=>{e.stopPropagation();e.dataTransfer.setData('text/plain','day:'+el.dataset.moveDay)});
- document.querySelectorAll('[data-planning-add]').forEach(b=>b.onclick=()=>editMeal(b.dataset.planningAdd,planningMeals.newSlot()));
+ document.querySelectorAll('[data-planning-add]').forEach(b=>{
+  b.setAttribute('aria-haspopup','menu');
+  b.onclick=()=>openPlanningAdd(b);
+ });
  document.querySelectorAll('[data-drop],[data-week-drop]').forEach(el=>{
   el.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='move'};
   el.ondrop=e=>{
@@ -322,7 +352,8 @@ function bindMealMoves(){
     const bounds=target.getBoundingClientRect();
     if(e.clientY>=bounds.top+bounds.height/2){
      const entries=planningEntries(date);
-     before=entries[entries.findIndex(([id])=>id===slot)+1]?.[0];
+     const index=entries.findIndex(([id])=>id===slot);
+     before=index<0?undefined:entries[index+1]?.[0];
     }
    }
    placePayload(payload,date,before);
@@ -428,7 +459,7 @@ function placePayload(payload,date,before,period){
  return false;
 }
 function planningPeriodInput(id,value){
- const labels=[...new Set(['Midi','Soir','Dessert','Goûter',...data.categories])];
+ const labels=planningMeals.periods;
  const suggestions='planning-label-'+id;
  return '<label class="field">Libellé (facultatif)<input id="'+id+'" maxlength="60" list="'+suggestions+'" value="'+esc(value||'')+'"></label><datalist id="'+suggestions+'">'+labels.map(label=>'<option value="'+esc(label)+'">').join('')+'</datalist>';
 }

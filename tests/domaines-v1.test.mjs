@@ -54,6 +54,18 @@ test('les recettes supplémentaires et les anciens repas contribuent une fois ch
  assert.deepEqual(new Set(rows[0].uses.map(use=>use.slot)),new Set(['midi','repas-1','repas-2']));
 });
 
+test('un dessert se glisse entre le midi et le soir sans changer les plats existants',()=>{
+ const midi={recipeId:'plat'},soir={recipeId:'diner'},day={midi,soir};
+ const before=planningMeals.beforePeriod(day,'Dessert');
+ assert.equal(before,'soir');
+ planningMeals.insert(day,'repas-dessert',{recipeId:'tarte',period:'Dessert'},before);
+ assert.deepEqual(planningMeals.entries(day).map(([id])=>id),['midi','repas-dessert','soir']);
+ assert.equal(day.midi,midi);
+ assert.equal(day.soir,soir);
+ assert.equal(planningMeals.beforePeriod(day,''),undefined);
+ assert.deepEqual(planningMeals.periods,['Midi','Soir','Entrée','Dessert','Goûter']);
+});
+
 test('des coches mobiles conservées sont récupérées une fois, sans écraser un changement de Stock',()=>{
  const state=base(),following='2026-12-07';
  const current={...a,coordinatedIds:['besoin-coordonne']};
