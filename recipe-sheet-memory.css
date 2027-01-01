@@ -4,7 +4,9 @@
 #dialog.rs-sheet img.hero{height:230px;max-height:32vh;object-fit:cover;object-position:center;border-radius:12px;display:block;width:100%;margin-bottom:14px}
 #dialog.rs-sheet h2{font:700 26px/1.25 Georgia,serif;margin:10px 0 4px;color:inherit}
 #dialog.rs-sheet .rs-meta{margin:4px 0 12px;color:inherit;opacity:.8;font-size:.9em}
-#dialog.rs-sheet .rs-primary-actions{display:flex;align-items:start;gap:8px;position:sticky;top:25px;z-index:3;padding:5px 0;background:#fff5e5}
+#dialog.rs-sheet .rs-primary-actions{display:flex;flex-wrap:wrap;align-items:start;gap:8px;position:sticky;top:25px;z-index:3;padding:5px 0;background:#fff5e5}
+#dialog.rs-sheet .rs-save-status:empty{display:none}
+#dialog.rs-sheet .rs-save-status{flex-basis:100%;font-size:.85em}
 #dialog.rs-sheet .rs-primary-actions>.primary{font-weight:600;padding:9px 16px;color:#fff;background:#695039}
 #dialog.rs-sheet .rs-secondary-menu{position:relative;margin-left:auto}
 #dialog.rs-sheet .rs-secondary-menu>summary{list-style:none;cursor:pointer;font-size:23px;padding:0 10px;border:1px solid #b79c7c80;border-radius:8px}

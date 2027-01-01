@@ -13,8 +13,104 @@ function recipeSheetApply(){const dialog=document.querySelector('#dialog.rs-shee
 function recipeSheetDialogClass(name){const d=$('#dialog');if(d.rsCloseCleanup)d.removeEventListener('close',d.rsCloseCleanup);d.classList.remove('rs-sheet','rs-plan');d.classList.add(name);const old=d.rsOriginalStyle||{width:d.style.width,height:d.style.height,background:d.style.background,color:d.style.color,fontSize:d.style.fontSize,borderRadius:d.style.borderRadius,padding:d.style.padding};d.rsOriginalStyle=old;recipeSheetApply();d.rsCloseCleanup=()=>{if(d.open)return;d.classList.remove('rs-sheet','rs-plan');Object.assign(d.style,old);d.removeEventListener('close',d.rsCloseCleanup);delete d.rsCloseCleanup;delete d.rsOriginalStyle;};d.addEventListener('close',d.rsCloseCleanup);}
 const recipeSheetModalBefore=modal;
 modal=function(html){if(visualEditSession?.key!=='recipe-sheet')return recipeSheetModalBefore(html);const d=$('#dialog');if(d.open)d.close();d.innerHTML='<button type="button" class="close" aria-label="Fermer">✕</button>'+html;d.querySelector('.close').onclick=()=>d.close();d.show();};
+function recipeSheetMeta(r){
+ const meals=(r.categories||[]).filter(c=>['midi','soir'].includes(c.toLocaleLowerCase('fr')));
+ return r.portions+' portions'+(meals.length?' · '+meals.join(' / '):'');
+}
+const recipeEditDialog=$('#dialog');
+let recipeSheetRefresh=null;
+function canLeaveRecipeEdits(event){
+ const edit=recipeEditDialog.recipeSheetEdits;
+ if(!edit?.button.isConnected)return;
+ if(edit.saving||edit.dirty()&&!confirm('Quitter la fiche sans enregistrer les changements ?')){
+  event.preventDefault();
+  event.stopImmediatePropagation();
+ }
+}
+recipeEditDialog.addEventListener('cancel',canLeaveRecipeEdits);
+recipeEditDialog.addEventListener('click',event=>{
+ if(event.target.closest('.close,#rsPlan,#editRecipe,[data-recipe-delete],.ingredient-replacement-access'))canLeaveRecipeEdits(event);
+},true);
+recipeEditDialog.addEventListener('close',()=>{
+ if(recipeEditDialog.open)return;
+ delete recipeEditDialog.recipeSheetEdits;
+ const refresh=recipeSheetRefresh;
+ recipeSheetRefresh=null;
+ if(!refresh)return;
+ requestAnimationFrame(()=>setTimeout(()=>{
+  if(page!==refresh.page||tab!==refresh.tab)return;
+  const catalogRoot=page==='Recettes'?$('#catalog'):page==='À table !'&&tab==='Recettes'?$('#side.catalog-side'):null;
+  if(catalogRoot&&refresh.categories)catalog(catalogRoot);
+  else if(page==='Carnets'&&refresh.books)notebooks();
+  else if(page==='Courses'&&refresh.routing)shopping();
+ },0));
+});
+function bindRecipeSheetEdits(dialog,r,commands,meta){
+ const controls=[...dialog.querySelectorAll('[data-cat],[data-rs-book],[data-recipe-routing]')];
+ if(!controls.length)return;
+ const value=control=>control.type==='checkbox'?control.checked:control.value;
+ const baseline=new Map(controls.map(control=>[control,value(control)]));
+ const changed=()=>controls.filter(control=>value(control)!==baseline.get(control));
+ const button=document.createElement('button'),status=document.createElement('span');
+ button.type='button';button.id='rsSaveRecipe';button.textContent='Enregistrer';button.disabled=true;
+ status.className='rs-save-status';status.setAttribute('role','status');
+ commands.insertBefore(button,commands.querySelector('.rs-secondary-menu'));
+ commands.append(status);
+ const edit={button,dirty:()=>changed().length>0,saving:false};
+ dialog.recipeSheetEdits=edit;
+ for(const control of controls)control.onchange=()=>{
+  button.disabled=edit.saving||!edit.dirty();
+  status.textContent='';
+ };
+ button.onclick=()=>{
+  const updates=changed();
+  if(!updates.length||edit.saving)return;
+  edit.saving=true;button.disabled=true;status.textContent='Enregistrement…';
+  for(const control of controls)control.disabled=true;
+  requestAnimationFrame(()=>setTimeout(()=>{
+   const beforeRecipe={categories:r.categories,favorites:r.favorites,books:r.books};
+   const fields=['categoryExclusions','productFamilies','shoppingRouting','visualPreferences'];
+   const beforeData=Object.fromEntries(fields.map(key=>[key,structuredClone(data[key])]));
+   const refresh={page,tab,categories:false,books:false,routing:false};
+   for(const control of updates){
+    if(control.hasAttribute('data-cat')){
+     recipeCategoryRules.set(data,r,control.dataset.cat,control.checked);
+     refresh.categories=true;
+    }else if(control.hasAttribute('data-rs-book')){
+     const entry=notebookEntries().find(n=>n.id===control.dataset.rsBook);
+     if(!entry)continue;
+     const field=entry.book?'books':'favorites';
+     r[field]=[...(r[field]||[]).filter(id=>id!==entry.id),...(control.checked?[entry.id]:[])];
+     refresh.books=true;
+    }else{
+     setRecipeIngredientFamily(r.ingredients[Number(control.dataset.recipeRouting)],control.value);
+     refresh.routing=true;
+    }
+   }
+   if(save()){
+    for(const control of updates)baseline.set(control,value(control));
+    meta.textContent=recipeSheetMeta(r);
+    if(recipeSheetRefresh?.page===page&&recipeSheetRefresh.tab===tab){
+     for(const key of ['categories','books','routing'])recipeSheetRefresh[key]||=refresh[key];
+    }else recipeSheetRefresh=refresh;
+    status.textContent='Enregistré.';
+   }else{
+    for(const [key,previous] of Object.entries(beforeRecipe)){
+     if(previous===undefined)delete r[key];else r[key]=previous;
+    }
+    for(const key of fields){
+     if(beforeData[key]===undefined)delete data[key];else data[key]=beforeData[key];
+    }
+    status.textContent='Enregistrement impossible. Réessaie.';
+   }
+   edit.saving=false;
+   for(const control of controls)control.disabled=false;
+   button.disabled=!edit.dirty();
+  },0));
+ };
+}
 const recipeSheetOpenBefore=openRecipe;
-openRecipe=function(id){recipeSheetOpenBefore(id);const r=recipe(id);if(!r)return;const d=$('#dialog'),photo=d.querySelector('img.hero'),edit=d.querySelector('#editRecipe'),remove=d.querySelector('[data-recipe-delete]'),origin=d.querySelector('a.recipe-origin'),categories=d.querySelector('[data-cat]')?.closest('.filters'),list=d.querySelector('[data-stock-recipe-ingredients]'),extra=[...d.querySelectorAll('details.meal-options')];const close=d.querySelector(':scope>.close');d.replaceChildren();const top=document.createElement('header');top.className='rs-top';top.innerHTML='<span>Fiche recette</span>';if(close)top.append(close);d.append(top);if(photo)d.append(photo);const title=document.createElement('h2');title.textContent=r.name;d.append(title);const meta=document.createElement('p');meta.className='rs-meta';meta.textContent=r.portions+' portions'+((r.categories||[]).filter(c=>['midi','soir'].includes(c.toLocaleLowerCase('fr'))).length?' · '+r.categories.filter(c=>['midi','soir'].includes(c.toLocaleLowerCase('fr'))).join(' / '):'');d.append(meta);const commands=document.createElement('div');commands.className='rs-primary-actions';const plan=document.createElement('button');plan.type='button';plan.className='primary';plan.textContent='Prévoir ce plat';plan.id='rsPlan';plan.onclick=()=>editMeal(datekey(new Date()),'midi',id);commands.append(plan);const menu=document.createElement('details');menu.className='rs-secondary-menu';menu.innerHTML='<summary aria-label="Actions de la recette" title="Actions de la recette">⋯</summary><div></div>';const items=menu.querySelector('div');for(const n of [edit,remove])if(n)items.append(n);menu.onkeydown=e=>{if(e.key==='Escape'&&menu.open){e.preventDefault();e.stopPropagation();menu.open=false;}};commands.append(menu);d.append(commands);if(origin)d.append(origin);
+openRecipe=function(id){recipeSheetOpenBefore(id);const r=recipe(id);if(!r)return;const d=$('#dialog'),photo=d.querySelector('img.hero'),edit=d.querySelector('#editRecipe'),remove=d.querySelector('[data-recipe-delete]'),origin=d.querySelector('a.recipe-origin'),categories=d.querySelector('[data-cat]')?.closest('.filters'),list=d.querySelector('[data-stock-recipe-ingredients]'),extra=[...d.querySelectorAll('details.meal-options')];const close=d.querySelector(':scope>.close');d.replaceChildren();const top=document.createElement('header');top.className='rs-top';top.innerHTML='<span>Fiche recette</span>';if(close)top.append(close);d.append(top);if(photo)d.append(photo);const title=document.createElement('h2');title.textContent=r.name;d.append(title);const meta=document.createElement('p');meta.className='rs-meta';meta.textContent=recipeSheetMeta(r);d.append(meta);const commands=document.createElement('div');commands.className='rs-primary-actions';const plan=document.createElement('button');plan.type='button';plan.className='primary';plan.textContent='Prévoir ce plat';plan.id='rsPlan';plan.onclick=()=>editMeal(datekey(new Date()),'midi',id);commands.append(plan);const menu=document.createElement('details');menu.className='rs-secondary-menu';menu.innerHTML='<summary aria-label="Actions de la recette" title="Actions de la recette">⋯</summary><div></div>';const items=menu.querySelector('div');for(const n of [edit,remove])if(n)items.append(n);menu.onkeydown=e=>{if(e.key==='Escape'&&menu.open){e.preventDefault();e.stopPropagation();menu.open=false;}};commands.append(menu);d.append(commands);if(origin)d.append(origin);
  const events=recipeMemory.events(id),past=recipeMemory.last(id),future=events.find(e=>e.date>datekey(new Date())),year=datekey(new Date()).slice(0,4),history=document.createElement('details');history.className='rs-history';history.innerHTML='<summary>'+esc(past?'Dernière fois au planning : '+recipeMemory.format(past.date):future?'Prévue le '+recipeMemory.format(future.date):'Jamais prévue')+'</summary><small>'+events.filter(e=>e.date.startsWith(year)).length+' fois au planning en '+year+' · repas planifiés, sans confirmation de préparation</small>'+events.map(e=>'<div>'+esc(recipeMemory.format(e.date))+' · '+(e.slot==='midi'?'Midi':'Soir')+'</div>').join('');d.append(history);
  if(r.pauseCuisine){
   top.querySelector('span').textContent='Pause cuisine';
@@ -27,8 +123,8 @@ openRecipe=function(id){recipeSheetOpenBefore(id);const r=recipe(id);if(!r)retur
   }
   recipeSheetDialogClass('rs-sheet');return;
  }
- const books=document.createElement('details');books.className='rs-books';books.innerHTML='<summary>Dans mes carnets</summary><div>'+notebookEntries().map(n=>'<label><input type="checkbox" data-rs-book="'+esc(n.id)+'" '+((n.book?r.books||[]:r.favorites||[]).includes(n.id)?'checked':'')+'> '+esc(n.name)+'</label>').join('')+'</div>';books.querySelectorAll('[data-rs-book]').forEach(box=>box.onchange=()=>{const entry=notebookEntries().find(n=>n.id===box.dataset.rsBook),field=entry.book?'books':'favorites',before=r[field];r[field]=[...(r[field]||[]).filter(id=>id!==entry.id),...(box.checked?[entry.id]:[])];if(!save()){r[field]=before;box.checked=!box.checked;}});d.append(books);
- const ingredientTitle=document.createElement('h3');ingredientTitle.textContent='Ingrédients';d.append(ingredientTitle);if(list){list.classList.add('rs-ingredients');[...list.children].forEach((li,i)=>{const text=r.ingredients[i],p=stockTools.parseIngredient(text),button=li.querySelector('.ingredient-replacement-access'),state=li.querySelector('.stock-sufficient');li.replaceChildren();const q=document.createElement('span'),u=document.createElement('span'),name=document.createElement('span');q.className='rs-qty';u.className='rs-unit';q.textContent=p.quantity===null?'':String(p.quantity).replace('.',',');u.textContent=p.quantity===null?'':p.unit;name.textContent=p.quantity===null?text:p.name;li.append(q,u,name);if(state)name.prepend(state);if(button){button.title=button.getAttribute('aria-label')||'Associer mon produit';button.textContent='↔';li.append(button);}});d.append(list);}const prep=document.createElement('section');prep.className='rs-preparation';prep.innerHTML='<h3>Préparation</h3><ol>'+r.steps.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol>'+(r.notes?'<p>'+esc(r.notes)+'</p>':'');d.append(prep);if(categories){const section=document.createElement('details');section.className='rs-categories';section.innerHTML='<summary>Catégories de la recette</summary>';section.append(categories);d.append(section);}if(extra.length){const options=document.createElement('details');options.className='rs-recipe-options';options.innerHTML='<summary>Options des courses</summary>';extra.forEach(n=>options.append(n));d.append(options);}recipeSheetDialogClass('rs-sheet');};
+ const books=document.createElement('details');books.className='rs-books';books.innerHTML='<summary>Dans mes carnets</summary><div>'+notebookEntries().map(n=>'<label><input type="checkbox" data-rs-book="'+esc(n.id)+'" '+((n.book?r.books||[]:r.favorites||[]).includes(n.id)?'checked':'')+'> '+esc(n.name)+'</label>').join('')+'</div>';d.append(books);
+ const ingredientTitle=document.createElement('h3');ingredientTitle.textContent='Ingrédients';d.append(ingredientTitle);if(list){list.classList.add('rs-ingredients');[...list.children].forEach((li,i)=>{const text=r.ingredients[i],p=stockTools.parseIngredient(text),button=li.querySelector('.ingredient-replacement-access'),state=li.querySelector('.stock-sufficient');li.replaceChildren();const q=document.createElement('span'),u=document.createElement('span'),name=document.createElement('span');q.className='rs-qty';u.className='rs-unit';q.textContent=p.quantity===null?'':String(p.quantity).replace('.',',');u.textContent=p.quantity===null?'':p.unit;name.textContent=p.quantity===null?text:p.name;li.append(q,u,name);if(state)name.prepend(state);if(button){button.title=button.getAttribute('aria-label')||'Associer mon produit';button.textContent='↔';li.append(button);}});d.append(list);}const prep=document.createElement('section');prep.className='rs-preparation';prep.innerHTML='<h3>Préparation</h3><ol>'+r.steps.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol>'+(r.notes?'<p>'+esc(r.notes)+'</p>':'');d.append(prep);if(categories){const section=document.createElement('details');section.className='rs-categories';section.innerHTML='<summary>Catégories de la recette</summary>';section.append(categories);d.append(section);}if(extra.length){const options=document.createElement('details');options.className='rs-recipe-options';options.innerHTML='<summary>Options des courses</summary>';extra.forEach(n=>options.append(n));d.append(options);}bindRecipeSheetEdits(d,r,commands,meta);recipeSheetDialogClass('rs-sheet');};
 const recipeSheetMealBefore=editMeal;
 editMeal=function(date,slot,preselect){recipeSheetMealBefore(date,slot,preselect);const form=$('#mealform');if(!form)return;const d=$('#dialog'),r=recipe($('#mealrecipe').value),existing=data.plans[date]?.[slot],editing=!!existing&&!preselect;d.querySelector('h2').textContent='Prévoir ce plat';const fields=document.createElement('div');fields.className='rs-plan-fields';fields.innerHTML='<label>Date<input type="date" id="rsMealDate" required value="'+esc(date)+'" '+(editing?'disabled':'')+'></label><label>Repas<select id="rsMealSlot" '+(editing?'disabled':'')+'><option value="midi">Midi</option><option value="soir">Soir</option></select></label><label>Portions<input id="rsMealPortions" type="number" min="1" max="100" step="1" required value="'+esc(existing&&existing.recipeId===r?.id?existing.portions||r?.portions||4:r?.portions||4)+'"></label>';form.prepend(fields);$('#rsMealSlot').value=slot;const options=document.createElement('details');options.className='rs-shopping-options';options.innerHTML='<summary>Options des courses</summary>';form.querySelectorAll('#mealIngredients,#mealShoppingExceptions,#mealProductChoices').forEach(n=>options.append(n));form.append(options);const submit=form.querySelector('button[type=submit]');submit.textContent='Ajouter au planning';const actions=form.querySelector('.actions');actions.classList.add('rs-plan-actions');const secondary=[...actions.querySelectorAll('button')].filter(b=>b!==submit);if(secondary.length){const menu=document.createElement('details');menu.className='rs-secondary-menu';menu.innerHTML='<summary aria-label="Autres actions du repas">⋯</summary><div></div>';secondary.forEach(b=>menu.querySelector('div').append(b));actions.append(menu);}form.prepend(actions);const warning=$('#duplicate');warning.className='rs-repeat-warning';actions.after(warning);const preview=()=>{const rid=$('#mealrecipe').value,msg=recipeMemory.warning(rid,$('#rsMealDate').value,$('#rsMealSlot').value);warning.hidden=!msg;warning.textContent=msg;};const previousChange=$('#mealrecipe').onchange;$('#mealrecipe').onchange=e=>{previousChange?.(e);const chosen=recipe($('#mealrecipe').value);$('#rsMealPortions').value=chosen?.portions||4;const product=form.querySelector('#mealProductChoices');if(product)options.append(product);options.hidden=!!chosen?.freeMeal;preview();};
  const changeTarget=()=>{const nextDate=$('#rsMealDate').value,nextSlot=$('#rsMealSlot').value;if(!nextDate)return;const selected=$('#mealrecipe').value,portions=$('#rsMealPortions').value,values={cook:$('#mealcook').value,note:$('#mealnote').value,participants:[...form.querySelectorAll('[data-participant]:checked')].map(x=>x.dataset.participant),freeName:$('#mealfree')?.value||'',rules:structuredClone(form.bazarReplacements||{}),stores:[...form.querySelectorAll('[data-meal-store]')].map(x=>({index:x.dataset.mealStore,value:x.value}))};editMeal(nextDate,nextSlot,selected);if($('#mealfree'))$('#mealfree').value=values.freeName;$('#rsMealPortions').value=portions;$('#mealcook').value=values.cook;$('#mealnote').value=values.note;$('#mealform').bazarReplacements=values.rules;for(const saved of values.stores){const input=[...$('#mealform').querySelectorAll('[data-meal-store]')].find(x=>x.dataset.mealStore===saved.index);if(input){input.value=saved.value;input.dispatchEvent(new Event('change'));}}$('#mealform').querySelectorAll('[data-participant]').forEach(x=>x.checked=values.participants.includes(x.dataset.participant));};$('#rsMealDate').onchange=changeTarget;$('#rsMealSlot').onchange=changeTarget;const previousSubmit=form.onsubmit;form.onsubmit=e=>{const rid=$('#mealrecipe').value,n=Number($('#rsMealPortions').value),freeMeal=($('#mealfree')?.value||'').trim();if((!rid&&!freeMeal)||!Number.isInteger(n)||n<1){e.preventDefault();return;}if(preselect&&existing?.recipeId&&existing.recipeId!==rid&&!confirm('Remplacer le repas déjà prévu à cette date ?')){e.preventDefault();return;}previousSubmit(e);const meal=data.plans[date]?.[slot];if(meal?.recipeId===rid&&meal.portions!==n){meal.portions=n;save();render();}};options.hidden=!!r?.freeMeal;preview();recipeSheetDialogClass('rs-plan');};
