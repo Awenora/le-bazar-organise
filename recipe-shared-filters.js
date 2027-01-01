@@ -1,6 +1,6 @@
 /* Shared recipe labels; panel-specific buttons; the search text has one owner: its input. */
 function recipeCategoriesReference(){const out=[];for(const value of [...data.categories,...data.recipes.flatMap(r=>r.categories||[])])if(typeof value==='string'&&value.trim()&&!out.some(c=>recipeCategoryRules.norm(c)===recipeCategoryRules.norm(value)))out.push(value);return out;}
-function recipeFilterChoices(){const names=recipeCategoriesReference();for(const name of ['Midi','Soir'])if(!names.some(c=>recipeCategoryRules.norm(c)===recipeCategoryRules.norm(name)))names.push(name);return names;}
+function recipeFilterChoices(){const names=recipeCategoriesReference();for(const name of recipeMealFilterNames)if(!names.some(c=>recipeCategoryRules.norm(c)===recipeCategoryRules.norm(name)))names.push(name);return names;}
 function recipeQuickNamespace(){return page==='À table !'?'sideQuickRecipeFilters':'quickRecipeFilters';}
 function recipeCategoryFilterConfig(value){const cfg=quickFilterTools.clean(value,recipeCategoriesReference());for(const item of cfg.items)if(item.kind==='keyword'){item.kind='category';item.value=recipeFilterChoices().find(c=>recipeCategoryRules.norm(c)===recipeCategoryRules.norm(item.value)||recipeCategoryRules.norm(c)===recipeCategoryRules.norm(item.label))||item.value;}return cfg;}
 const pauseCuisineFilter={id:'pause-cuisine',label:'Pause cuisine',kind:'category',value:'@pause-cuisine',hidden:false,removed:false};
