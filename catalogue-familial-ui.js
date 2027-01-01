@@ -1,7 +1,7 @@
 /* The existing catalogue dialog remains the entry point. */
 (function(){
 'use strict';
-window.catalogueProductInput=function(input,{inline=false,query=()=>input.value,search=value=>model.suggestions(data,value),choose=product=>{input.value=product.name;}}={}){
+window.catalogueProductInput=function(input,{inline=false,showOnFocus=false,query=()=>input.value,search=value=>model.suggestions(data,value),choose=product=>{input.value=product.name;}}={}){
  const list=document.createElement('div');
  list.className=inline?'catalogue-suggestions catalogue-suggestions-inline':'catalogue-suggestions';list.id='catalogue-suggestions-'+input.id+'-'+crypto.randomUUID();
  list.hidden=true;list.setAttribute('role','listbox');
@@ -43,10 +43,16 @@ window.catalogueProductInput=function(input,{inline=false,query=()=>input.value,
  }
  input.addEventListener('input',event=>{selected=null;if(!event.isComposing)draw();});
  input.addEventListener('compositionend',draw);input.addEventListener('blur',close);
+ if(showOnFocus){
+  input.addEventListener('focus',draw);
+  input.addEventListener('click',()=>{if(list.hidden)draw();});
+ }
  list.addEventListener('pointerdown',event=>{if(event.target.closest('[data-index]'))event.preventDefault();});
  list.addEventListener('click',event=>{const option=event.target.closest('[data-index]');if(option)pick(Number(option.dataset.index));});
  input.addEventListener('keydown',event=>{
-  if(event.isComposing||list.hidden)return;
+  if(event.isComposing)return;
+  if(list.hidden&&showOnFocus&&event.key==='ArrowDown')draw();
+  if(list.hidden)return;
   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();return;}
   if(event.key==='Enter'&&highlight>=0){event.preventDefault();pick(highlight);return;}
   if(inline&&event.key==='Enter'){close();return;}
