@@ -236,7 +236,12 @@
     }catch(error){summary.erreurLectureDistante=cleanDiagnosticError(error.message);}
     finally{clearTimeout(timeout);}
     const shared=Array.isArray(remoteRows)?cells(remoteRows):null;
-    summary.planning=Object.fromEntries(dates.map(date=>[date,Object.fromEntries(['midi','soir'].map(slot=>{
+    const slotsByDate=new Map(dates.map(date=>[date,new Set([...Object.keys(displayed[date]),...Object.keys(view.plans?.[date]||{})])]));
+    for(const key of [...localRows.keys(),...(shared?.keys()||[])]){
+      const [,date,slot]=JSON.parse(key);
+      if(slot)slotsByDate.get(date)?.add(slot);
+    }
+    summary.planning=Object.fromEntries(dates.map(date=>[date,Object.fromEntries([...slotsByDate.get(date)].map(slot=>{
       const path=JSON.stringify(['plans',date,slot]),visible=displayed[date][slot]?.recipeId;
       const wanted=view.plans?.[date]?.[slot]?.recipeId,server=shared?.get(path)?.recipeId;
       return [slot,{affiche:!!visible,enregistreLocalement:!!wanted,baseLocaleConfirmee:!!localRows.get(path)?.recipeId,

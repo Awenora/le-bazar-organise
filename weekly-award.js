@@ -2,7 +2,7 @@
 function weeklyAwardMonday(date){const d=new Date(date);d.setHours(12,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d;}
 function weeklyAwardLive(date){
  const start=weeklyAwardMonday(date),rows=new Map();
- for(let i=0;i<7;i++){const day=datekey(add(start,i));for(const slot of ['midi','soir']){const meal=data.plans?.[day]?.[slot],r=recipe(meal?.recipeId);if(!r)continue;let row=rows.get(r.id);if(!row){row={recipeId:r.id,name:r.name,photo:typeof r.photo==='string'&&r.photo.length<4096?r.photo:'',cooks:[],voters:new Set()};rows.set(r.id,row);}if(meal.cook&&!row.cooks.includes(meal.cook))row.cooks.push(meal.cook);for(const person of data.feedback?.[day+'|'+slot]?.likes||[])if(typeof person==='string'&&person)row.voters.add(person);}}
+ for(let i=0;i<7;i++){const day=datekey(add(start,i));for(const [slot,meal] of planningEntries(day)){const r=recipe(meal.recipeId);if(!r)continue;let row=rows.get(r.id);if(!row){row={recipeId:r.id,name:r.name,photo:typeof r.photo==='string'&&r.photo.length<4096?r.photo:'',cooks:[],voters:new Set()};rows.set(r.id,row);}if(meal.cook&&!row.cooks.includes(meal.cook))row.cooks.push(meal.cook);for(const person of data.feedback?.[day+'|'+slot]?.likes||[])if(typeof person==='string'&&person)row.voters.add(person);}}
  const max=Math.max(0,...[...rows.values()].map(r=>r.voters.size));
  return {version:1,start:datekey(start),end:datekey(add(start,6)),votes:max,winners:max?[...rows.values()].filter(r=>r.voters.size===max).map(({voters,...r})=>({...r,votes:voters.size})):[]};
 }

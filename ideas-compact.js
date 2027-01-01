@@ -30,37 +30,26 @@ renderVisualEditor=function(){ideaTileEditorBefore();if(visualEditSession?.key!=
 applyIdeaTiles();
 
 /* Le choix du repas appartient à cette idée, jamais à la recette du catalogue. */
-function ideaMealSlot(entry){
- if(['midi','soir'].includes(entry?.ideaSlot))return entry.ideaSlot;
- const categories=(recipe(entry?.meal?.recipeId)?.categories||[]).map(v=>String(v).trim().toLocaleLowerCase('fr'));
- const slots=['midi','soir'].filter(s=>categories.includes(s));
- return slots.length===1?slots[0]:null;
+function ideaMealLabel(entry){
+ if(entry?.ideaSlot==='midi'||entry?.ideaSlot==='soir')return planningMeals.label(entry.ideaSlot);
+ return planningMeals.label(entry?.slot,entry?.meal);
 }
 function renderIdeaDetails(){
  document.querySelectorAll('#parkingZone .parking-card[data-park]').forEach(card=>{
   const entry=data.parking?.find(p=>p.id===card.dataset.park);if(!entry)return;
   const wrap=card.closest('.parking-removable'),small=card.querySelector('small');if(!wrap||!small)return;
   small.innerHTML='<span class="idea-cook-avatar" aria-label="Cuistot">'+avatar(entry.meal.cook)+'</span>';
-  const slot=ideaMealSlot(entry),button=document.createElement('button');button.type='button';button.className='idea-slot-choice';button.textContent=slot==='midi'?'Midi':slot==='soir'?'Soir':'Choisir';button.title='Repas de cette idée : cliquer pour choisir Midi ou Soir';button.setAttribute('aria-label',(slot?button.textContent:'Repas non choisi')+' · changer pour cette idée');button.draggable=false;
-  button.onclick=e=>{e.preventDefault();e.stopPropagation();if(visualEditSession)return;const old=entry.ideaSlot;entry.ideaSlot=ideaMealSlot(entry)==='midi'?'soir':'midi';if(!save()){if(old===undefined)delete entry.ideaSlot;else entry.ideaSlot=old;return;}plannerTools();};
+  const label=ideaMealLabel(entry),button=document.createElement('button');
+  button.type='button';button.className='idea-slot-choice';button.textContent=label||'Replacer';
+  button.title='Replacer cette recette dans le planning';button.setAttribute('aria-label',button.title);
+  button.draggable=false;
+  button.onclick=e=>{e.preventDefault();e.stopPropagation();if(!visualEditSession)parkingDestination(entry.id);};
   button.onpointerdown=e=>e.stopPropagation();button.ondragstart=e=>{e.preventDefault();e.stopPropagation();};wrap.querySelector('.idea-slot-choice')?.remove();wrap.append(button);
   const cross=wrap.querySelector('.remove-cross');if(cross){cross.title='Retirer cette idée';cross.setAttribute('aria-label','Retirer cette idée');cross.onclick=e=>{e.preventDefault();e.stopPropagation();if(visualEditSession)return;const old=data.parking;rememberRemoval();data.parking=old.filter(p=>p.id!==entry.id);if(!save()){data.parking=old;return;}plannerTools();showRemovalUndo();};}
  });
 }
 const ideaDetailsPlannerBefore=plannerTools;
 plannerTools=function(){ideaDetailsPlannerBefore();renderIdeaDetails();};
-const ideaDetailsParkBefore=parkPayload;
-parkPayload=function(payload){
- if(!payload.startsWith('meal:'))return ideaDetailsParkBefore(payload);
- const entry=takeMealPayload(payload);if(!entry)return;entry.ideaSlot=entry.slot;data.parking??=[];data.parking.push(entry);save();render();
-};
-const ideaDetailsPlaceBefore=placePayload;
-placePayload=function(payload,date,slot){
- if(payload.startsWith('park:')){const entry=readMealPayload(payload);if(!entry)return;const chosen=ideaMealSlot(entry);if(!chosen){const card=[...document.querySelectorAll('#parkingZone [data-park]')].find(n=>n.dataset.park===entry.id);card?.closest('.parking-removable')?.querySelector('.idea-slot-choice')?.focus();toast('Choisissez Midi ou Soir sur cette idée.');return;}slot=chosen;}
- return ideaDetailsPlaceBefore(payload,date,slot);
-};
-const ideaDetailsDestinationBefore=parkingDestination;
-parkingDestination=function(id){ideaDetailsDestinationBefore(id);const entry=data.parking?.find(p=>p.id===id),select=$('#parkingSlot'),form=$('#parkingForm');if(!entry||!select||!form)return;const slot=ideaMealSlot(entry);if(!slot)select.insertAdjacentHTML('afterbegin','<option value="">Choisir Midi ou Soir</option>');select.value=slot||'';select.required=true;const before=form.onsubmit;form.onsubmit=e=>{if(!['midi','soir'].includes(select.value)){e.preventDefault();select.reportValidity();return;}entry.ideaSlot=select.value;return before(e);};};
 const ideaDetailsStyle=document.createElement('style');ideaDetailsStyle.textContent=`
 .planning-view #parkingZone .idea-cook-avatar{display:inline-flex!important;align-items:center;justify-content:center;width:16px!important;height:16px!important;font-size:14px!important;line-height:16px!important;vertical-align:top}
 .planning-view #parkingZone .idea-cook-avatar img{width:14px!important;height:14px!important;object-fit:cover!important}
@@ -110,7 +99,7 @@ applyAdaptiveIdeas();
 
 /* Indications monochromes, visibles uniquement dans la présentation compacte. */
 const ideaMealIconDetailsBefore=renderIdeaDetails;
-renderIdeaDetails=function(){ideaMealIconDetailsBefore();document.querySelectorAll('#parkingZone .parking-removable').forEach(wrap=>{const card=wrap.querySelector('[data-park]'),button=wrap.querySelector('.idea-slot-choice'),entry=data.parking?.find(p=>p.id===card?.dataset.park),slot=ideaMealSlot(entry);if(!button||!slot)return;const label=button.textContent;button.classList.add('idea-has-meal-icon');button.innerHTML='<span class="idea-meal-label">'+esc(label)+'</span><svg class="idea-meal-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+(slot==='midi'?'<circle cx="10" cy="10" r="3.5"/><path d="M10 1v2m0 14v2M1 10h2m14 0h2M3.6 3.6 5 5m10 10 1.4 1.4M3.6 16.4 5 15M15 5l1.4-1.4"/>':'<path d="M16.8 12.4A7.4 7.4 0 0 1 7.6 3.2a7.5 7.5 0 1 0 9.2 9.2Z"/>')+'</svg>';});};
+renderIdeaDetails=function(){ideaMealIconDetailsBefore();document.querySelectorAll('#parkingZone .parking-removable').forEach(wrap=>{const card=wrap.querySelector('[data-park]'),button=wrap.querySelector('.idea-slot-choice'),entry=data.parking?.find(p=>p.id===card?.dataset.park),slot=ideaMealLabel(entry).toLowerCase();if(!button||!['midi','soir'].includes(slot))return;const label=button.textContent;button.classList.add('idea-has-meal-icon');button.innerHTML='<span class="idea-meal-label">'+esc(label)+'</span><svg class="idea-meal-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+(slot==='midi'?'<circle cx="10" cy="10" r="3.5"/><path d="M10 1v2m0 14v2M1 10h2m14 0h2M3.6 3.6 5 5m10 10 1.4 1.4M3.6 16.4 5 15M15 5l1.4-1.4"/>':'<path d="M16.8 12.4A7.4 7.4 0 0 1 7.6 3.2a7.5 7.5 0 1 0 9.2 9.2Z"/>')+'</svg>';});};
 const ideaMealIconStyle=document.createElement('style');ideaMealIconStyle.textContent=`
 .planning-view #parkingZone .idea-meal-icon{display:none}
 .planning-view #parkingZone.ideas-compact-mode .idea-slot-choice.idea-has-meal-icon{display:block!important;left:auto!important;right:3px!important;bottom:1px!important;width:14px!important;min-width:14px!important;max-width:14px!important;height:14px!important;min-height:14px!important;line-height:14px!important;padding:0!important;color:#000!important}

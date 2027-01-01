@@ -1,5 +1,6 @@
 /* Read-only planning calculation. Recipe quantities already describe recipe.portions. */
 (function(root){'use strict';
+const planningMeals=root.BazarPlanningMeals||(typeof module!=='undefined'&&module.exports?require('./planning-meals.js'):null);
 function measured(text,tools,readings=root.BazarRecipeMeasures?.ingredientAlternatives(text)||[]){
  const legacy=tools.parseIngredient(text);
  if(!readings.length)return legacy;
@@ -69,8 +70,7 @@ function collect(data,start,end,tools,asOf){
  }
  for(const [date,slots] of Object.entries(data.plans||{})){
   if(date<start||date<asOf||date>end)continue;
-  for(const [slot,meal] of Object.entries(slots)){
-   if(!['midi','soir'].includes(slot))continue;
+  for(const [slot,meal] of planningMeals.entries(slots)){
    const r=recipes.get(meal?.recipeId);if(!r||r.freeMeal)continue;
    const reference=Number(r.portions),selected=Number(meal.portions);
    const portions=Number.isFinite(selected)&&selected>0?selected:reference;

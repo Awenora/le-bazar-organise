@@ -94,20 +94,36 @@ function changeMonth(delta){month=new Date(month.getFullYear(),month.getMonth()+
 function calendar(){
 if(phoneAppearanceLocked&&!phonePlanningMonth)return;
 let html=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'].map(n=>'<div class="weekday"'+(phoneAppearanceLocked?' aria-label="'+n+'"':'')+'>'+(phoneAppearanceLocked?n.slice(0,3):n)+'</div>').join('');
-let offset=(month.getDay()+6)%7,count=new Date(month.getFullYear(),month.getMonth()+1,0).getDate(),rows=Math.ceil((offset+count)/7),weights=[];
-for(let row=0;row<rows;row++){let split=false;for(let col=0;col<7;col++){let day=row*7+col-offset+1;if(day>=1&&day<=count&&data.plans[datekey(new Date(month.getFullYear(),month.getMonth(),day))]?.soir)split=true}weights.push(split?'minmax(0, 1.65fr)':'minmax(0, 1fr)')}
+
+const offset=(month.getDay()+6)%7,count=new Date(month.getFullYear(),month.getMonth()+1,0).getDate(),rows=Math.ceil((offset+count)/7);
 for(let i=0;i<offset;i++)html+='<div class="outside" aria-hidden="true"></div>';
-for(let day=1;day<=count;day++){let d=new Date(month.getFullYear(),month.getMonth(),day),k=datekey(d),p=data.plans[k]||{};html+=`<div class="day ${p.soir?'split-day':''} ${k===datekey(today)?'current':''} ${d>=week&&d<add(week,7)?'thisweek':''}" data-drop="${k}"><div class="dayhead"><b ${k===datekey(today)?'aria-current="date"':''}>${day}</b></div><div class="day-meals">${dayMeal(k,'midi',p.midi)}${p.soir?dayMeal(k,'soir',p.soir):''}</div>${!p.soir?`<button class="evening" data-add-evening="${k}" aria-label="Ajouter un emplacement pour le soir du ${day}">＋</button>`:''}</div>`}
+for(let day=1;day<=count;day++){
+ const d=new Date(month.getFullYear(),month.getMonth(),day),k=datekey(d),meals=planningEntries(k);
+ html+=`<div class="day ${meals.length>1?'split-day':''} ${meals.length>2?'many-meals':''} ${k===datekey(today)?'current':''} ${d>=week&&d<add(week,7)?'thisweek':''}" data-drop="${k}"><div class="dayhead"><b ${k===datekey(today)?'aria-current="date"':''}>${day}</b></div><div class="day-meals"${meals.length>2?' tabindex="0" aria-label="Recettes du jour"':''}>${meals.map(([slot,meal])=>dayMeal(k,slot,meal)).join('')}</div><button type="button" class="evening" data-planning-add="${k}" aria-label="Ajouter une recette le ${fmt(d,{day:'numeric',month:'long'})}">＋</button></div>`;
+}
 for(let i=offset+count;i<rows*7;i++)html+='<div class="outside" aria-hidden="true"></div>';
-let cal=$('#calendar');if(phoneAppearanceLocked){let title=$('#phoneMonthTitle');if(!title){title=document.createElement('h2');title.id='phoneMonthTitle';cal.before(title);}title.textContent=fmt(month,{month:'long',year:'numeric'});}cal.innerHTML=html;cal.style.setProperty('--rows',rows);cal.style.gridTemplateRows='28px '+weights.join(' ');cal.style.backgroundImage='none';cal.dataset.month=String(month.getMonth()+1);cal.setAttribute('aria-label',fmt(month,{month:'long',year:'numeric'}));bindEdits(cal);
+const cal=$('#calendar');
+if(phoneAppearanceLocked){
+ let title=$('#phoneMonthTitle');
+ if(!title){title=document.createElement('h2');title.id='phoneMonthTitle';cal.before(title);}
+ title.textContent=fmt(month,{month:'long',year:'numeric'});
+}
+cal.innerHTML=html;cal.style.setProperty('--rows',rows);
+cal.style.backgroundImage='none';cal.dataset.month=String(month.getMonth()+1);
+cal.setAttribute('aria-label',fmt(month,{month:'long',year:'numeric'}));
 cal.querySelectorAll('[data-month-recipe]').forEach(button=>button.onclick=()=>openMonthlyRecipe(...button.dataset.monthRecipe.split('|')));
 cal.querySelectorAll('[data-month-cook]').forEach(button=>button.onclick=()=>chooseMonthlyCook(...button.dataset.monthCook.split('|')));
-document.querySelectorAll('[data-add-evening]').forEach(b=>b.onclick=()=>addEvening(b.dataset.addEvening));document.querySelectorAll('[data-remove-evening]').forEach(b=>b.onclick=()=>{let k=b.dataset.removeEvening;if(data.plans[k]?.soir?.recipeId){editMeal(k,'soir');return}delete data.plans[k].soir;save();render()});document.querySelectorAll('[data-move-day]').forEach(b=>b.onclick=()=>moveDayDialog(b.dataset.moveDay));
 }
-function addEvening(k){data.plans[k]??={};if(!data.plans[k].soir)data.plans[k].soir={recipeId:null,cook:cook(k),participants:[],note:''};save();render()}
+const planningMeals=window.BazarPlanningMeals;
+function planningEntries(date){return planningMeals.entries(data.plans[date]).filter(([,meal])=>recipe(meal.recipeId));}
 
-function dayMeal(k,slot,m){let r=recipe(m?.recipeId),label=slot==='midi'?'Midi':'Soir';return `<div class="meal-slot ${r?'has-recipe':'vacant'} ${slot==='soir'?'supper':''}" data-target="${k}|${slot}">${r?`<button type="button" class="remove-cross meal-remove" data-remove-meal="${k}|${slot}" aria-label="Retirer ce repas du planning" title="Retirer du planning">×</button><button class="meal" draggable="true" data-move="${k}|${slot}" data-month-recipe="${k}|${slot}" aria-label="${label} : ${esc(r.name)}. Ouvrir la recette">${phoneAppearanceLocked?'':`<img src="${esc(r.photo)}" alt="">`}<span class="meal-period">${label}</span><strong class="meal-title">${esc(r.name)}</strong></button><button class="photo-cook" data-month-cook="${k}|${slot}" title="Changer le cuisinier" aria-label="Cuisinier : ${esc(displayName(m.cook))}. Modifier"><span>${avatar(m.cook)}</span><small>${esc(displayName(m.cook))}</small></button>`:`<button class="emptyday" data-edit="${k}|${slot}"><span class="meal-period">${label}</span><span class="drop-prompt">Glisser une recette<br>ou cliquer</span></button>`}${slot==='soir'&&!r?`<button class="remove-evening" data-remove-evening="${k}" aria-label="Retirer l’emplacement du soir">×</button>`:''}</div>`}
-
+function dayMeal(date,slot,meal){
+ const r=recipe(meal.recipeId),label=planningMeals.label(slot,meal),key=date+'|'+slot;
+ return `<div class="meal-slot has-recipe ${label==='Soir'?'supper':''}" data-target="${key}">
+ <button type="button" class="remove-cross meal-remove" data-remove-meal="${key}" aria-label="Retirer ce repas du planning" title="Retirer du planning">×</button>
+ <button type="button" class="meal" draggable="true" data-move="${key}" data-month-recipe="${key}" aria-label="${esc(label?label+' : ':'')}${esc(r.name)}. Ouvrir la recette">${phoneAppearanceLocked||!r.photo?'':`<img src="${esc(r.photo)}" alt="">`}${label?`<span class="meal-period">${esc(label)}</span>`:''}<strong class="meal-title">${esc(r.name)}</strong></button>
+ <button type="button" class="photo-cook" data-month-cook="${key}" title="Changer le cuisinier" aria-label="Cuisinier : ${esc(displayName(meal.cook))}. Modifier"><span>${avatar(meal.cook)}</span><small>${esc(displayName(meal.cook))}</small></button></div>`;
+}
 function openMonthlyRecipe(date,slot){
  const meal=data.plans[date]?.[slot];
  if(!recipe(meal?.recipeId))return;
@@ -152,12 +168,24 @@ function chooseMonthlyCook(date,slot){
 }
 
 function bindEdits(el){el.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editMeal(...b.dataset.edit.split('|')))}
+
 function weekly(){
-let html='<div class="toolbar weeknav"><button id="prevweek" aria-label="Semaine précédente">‹</button><span>'+fmt(week,{day:'numeric',month:'short'})+' — '+fmt(add(week,6),{day:'numeric',month:'short'})+'</span><button id="nextweek" aria-label="Semaine suivante">›</button></div><div class="week-list">';
-for(let i=0;i<7;i++){let d=add(week,i),k=datekey(d),p=data.plans[k]||{},isEmpty=![p.midi,p.soir].some(m=>recipe(m?.recipeId));html+=`<div class="weekrow ${isEmpty?'week-empty':''} ${k===datekey(today)?'week-current':''}" data-week-drop="${k}"><div class="date" ${k===datekey(today)?'aria-current="date"':''}>${fmt(d,{weekday:'short'}).replace('.','')}<br><b>${d.getDate()}</b>${`<button class="week-add-evening" data-target="${k}|soir" data-week-evening="${k}" aria-label="Ajouter un repas du soir le ${fmt(d,{day:'numeric',month:'long'})}">＋</button>`}</div><div class="week-dishes">`;let has=false;
-for(const slot of ['midi','soir']){let m=p[slot],r=recipe(m?.recipeId);if(!r)continue;has=true;let f=data.feedback[k+'|'+slot]||{likes:[],comments:[]};html+=`<div class="weekmeal" draggable="true" data-target="${k}|${slot}" data-move="${k}|${slot}"><button class="week-cook" data-edit="${k}|${slot}" aria-label="Modifier le repas et le cuisinier : ${esc(displayName(m.cook))}" title="${esc(displayName(m.cook))}">${avatar(m.cook)}</button><img ${phoneAppearanceLocked?'loading="lazy" decoding="async" ':''}src="${esc(r.photo)}" alt=""><button class="link" data-open="${r.id}"><strong>${esc(r.name)}</strong>${p.soir?'<small>'+(slot==='midi'?'Midi':'Soir')+'</small>':''}</button><button class="heart ${f.likes.includes(data.profile)?'liked':''}" data-feedback="${k}|${slot}" aria-label="Likes et commentaires pour ${esc(r.name)}" title="${esc(f.likes.map(displayName).join(', ')||'Aucun like')}">${f.likes.includes(data.profile)?'♥':'♡'}<small>${f.likes.length||''}</small></button><button class="edit-dots" data-edit="${k}|${slot}" aria-label="Modifier ${esc(r.name)}">≡</button><button type="button" class="remove-cross week-remove" data-remove-meal="${k}|${slot}" aria-label="Retirer ce repas du semainier" title="Retirer du planning">×</button></div>`}
-if(!has)html+=`<button class="empty-week" data-target="${k}|midi" data-edit="${k}|midi"><span>${avatar(cook(k))}</span>＋ Ajouter un plat</button>`;if(p.soir&&!recipe(p.soir.recipeId))html+='<button class="week-evening-target" data-target="'+k+'|soir" data-edit="'+k+'|soir">Soir · Glisser un plat</button>';html+='</div></div>'}
-html+='</div>';$('#side').innerHTML=html;$('#prevweek').onclick=()=>{week=add(week,-7);render()};$('#nextweek').onclick=()=>{week=add(week,7);render()};bindOpen($('#side'));bindEdits($('#side'));document.querySelectorAll('[data-feedback]').forEach(b=>b.onclick=()=>feedback(...b.dataset.feedback.split('|')))
+ let html='<div class="toolbar weeknav"><button id="prevweek" aria-label="Semaine précédente">‹</button><span>'+fmt(week,{day:'numeric',month:'short'})+' — '+fmt(add(week,6),{day:'numeric',month:'short'})+'</span><button id="nextweek" aria-label="Semaine suivante">›</button></div><div class="week-list">';
+ for(let i=0;i<7;i++){
+  const d=add(week,i),k=datekey(d),meals=planningEntries(k);
+  html+=`<div class="weekrow ${meals.length?'':'week-empty'} ${k===datekey(today)?'week-current':''}" data-week-drop="${k}"><div class="date" ${k===datekey(today)?'aria-current="date"':''}>${fmt(d,{weekday:'short'}).replace('.','')}<br><b>${d.getDate()}</b>${meals.length?`<button type="button" class="week-add-evening" data-planning-add="${k}" aria-label="Ajouter une recette le ${fmt(d,{day:'numeric',month:'long'})}">＋</button>`:''}</div><div class="week-dishes">`;
+  for(const [slot,m] of meals){
+   const r=recipe(m.recipeId),period=planningMeals.label(slot,m),label=meals.length===1&&period==='Midi'?'':period;
+   const id=k+'|'+slot,f=data.feedback[id]||{likes:[],comments:[]},liked=f.likes.includes(data.profile);
+   html+=`<div class="weekmeal" draggable="true" data-target="${id}" data-move="${id}"><button class="week-cook" data-edit="${id}" aria-label="Modifier le repas et le cuisinier : ${esc(displayName(m.cook))}" title="${esc(displayName(m.cook))}">${avatar(m.cook)}</button><img ${phoneAppearanceLocked?'loading="lazy" decoding="async" ':''}src="${esc(r.photo)}" alt=""><button class="link" data-open="${r.id}"><strong>${esc(r.name)}</strong>${label?`<small>${esc(label)}</small>`:''}</button><button class="heart ${liked?'liked':''}" data-feedback="${id}" aria-label="Likes et commentaires pour ${esc(r.name)}" title="${esc(f.likes.map(displayName).join(', ')||'Aucun like')}">${liked?'♥':'♡'}<small>${f.likes.length||''}</small></button><button class="edit-dots" data-edit="${id}" aria-label="Modifier ${esc(r.name)}">≡</button><button type="button" class="remove-cross week-remove" data-remove-meal="${id}" aria-label="Retirer ce repas du semainier" title="Retirer du planning">×</button></div>`;
+  }
+  if(!meals.length)html+=`<button type="button" class="empty-week" data-planning-add="${k}"><span>${avatar(cook(k))}</span>＋ Ajouter un plat</button>`;
+  html+='</div></div>';
+ }
+ $('#side').innerHTML=html+'</div>';
+ $('#prevweek').onclick=()=>{week=add(week,-7);render()};$('#nextweek').onclick=()=>{week=add(week,7);render()};
+ bindOpen($('#side'));bindEdits($('#side'));
+ document.querySelectorAll('[data-feedback]').forEach(b=>b.onclick=()=>feedback(...b.dataset.feedback.split('|')));
 }
 /* Repas libre (restaurant, restes, chez des amis…) : une entrée sans ingrédient, donc aucune course,
    cachée de la liste des Recettes. Elle réutilise tout le calendrier existant (déplacement, historique, avis). */
@@ -169,19 +197,138 @@ function freeMealRecipe(name,pauseCuisine=false){
 }
 function editMeal(k,slot,preselect){
 let existing=data.plans[k]?.[slot],selected=preselect||existing?.recipeId;
-modal(`<h2>${fmt(new Date(k+'T12:00:00'),{weekday:'long',day:'numeric',month:'long'})} · ${slot==='midi'?'Midi':'Soir'}</h2><form id="mealform"><label class="field">Le plat<select id="mealrecipe"><option value="">Choisir une recette</option>${data.recipes.filter(r=>!r.freeMeal||r.pauseCuisine&&(!r.pauseCuisineArchived||r.id===existing?.recipeId)).map(r=>`<option value="${r.id}" ${selected===r.id?'selected':''}>${esc(r.name)}</option>`).join('')}</select></label><label class="field">Ou repas libre<input id="mealfree" type="text" autocomplete="off" placeholder="McDonald’s, restaurant, restes, chez des amis…" value="${esc(recipe(selected)?.freeMeal&&!recipe(selected).pauseCuisine?recipe(selected).name:'')}"><small class="muted">Aucune course n’est créée pour un repas libre.</small></label><div id="duplicate" class="notice" hidden></div><section id="mealIngredients"></section><details class="meal-options"><summary>${avatar(existing?.cook||cook(k))} ${esc(displayName(existing?.cook||cook(k)))} · Modifier les détails</summary><label class="field">Qui cuisine ?<select id="mealcook">${people.map(([n])=>`<option value="${n}" ${(existing?.cook||cook(k))===n?'selected':''}>${displayName(n)}</option>`).join('')}</select></label><label class="field">Note<textarea id="mealnote" rows="2">${esc(existing?.note||'')}</textarea></label><fieldset class="participants"><legend>Qui sera à table ?</legend>${people.map(([n,a])=>`<label><input type="checkbox" data-participant="${n}" ${existing?.participants?.includes(n)?'checked':''}> ${a} ${displayName(n)}</label>`).join('')}</fieldset></details><div class="actions">${existing?'<button type="button" id="moveMeal">Déplacer ce repas</button><button type="button" id="parkMeal">Des idées</button><button type="button" id="trashMeal">Corbeille</button>':''}<button class="primary" type="submit">Valider le plat</button>${existing?'<button type="button" id="remove">Retirer ce repas</button>':''}</div></form>`);
+modal(`<h2>${fmt(new Date(k+'T12:00:00'),{weekday:'long',day:'numeric',month:'long'})}</h2><form id="mealform"><label class="field">Le plat<select id="mealrecipe"><option value="">Choisir une recette</option>${data.recipes.filter(r=>!r.freeMeal||r.pauseCuisine&&(!r.pauseCuisineArchived||r.id===existing?.recipeId)).map(r=>`<option value="${r.id}" ${selected===r.id?'selected':''}>${esc(r.name)}</option>`).join('')}</select></label><label class="field">Ou repas libre<input id="mealfree" type="text" autocomplete="off" placeholder="McDonald’s, restaurant, restes, chez des amis…" value="${esc(recipe(selected)?.freeMeal&&!recipe(selected).pauseCuisine?recipe(selected).name:'')}"><small class="muted">Aucune course n’est créée pour un repas libre.</small></label><div id="duplicate" class="notice" hidden></div><section id="mealIngredients"></section><details class="meal-options"><summary>${avatar(existing?.cook||cook(k))} ${esc(displayName(existing?.cook||cook(k)))} · Modifier les détails</summary><label class="field">Qui cuisine ?<select id="mealcook">${people.map(([n])=>`<option value="${n}" ${(existing?.cook||cook(k))===n?'selected':''}>${displayName(n)}</option>`).join('')}</select></label><label class="field">Note<textarea id="mealnote" rows="2">${esc(existing?.note||'')}</textarea></label><fieldset class="participants"><legend>Qui sera à table ?</legend>${people.map(([n,a])=>`<label><input type="checkbox" data-participant="${n}" ${existing?.participants?.includes(n)?'checked':''}> ${a} ${displayName(n)}</label>`).join('')}</fieldset></details><div class="actions">${existing?'<button type="button" id="moveMeal">Déplacer ce repas</button><button type="button" id="parkMeal">Des idées</button><button type="button" id="trashMeal">Corbeille</button>':''}<button class="primary" type="submit">Valider le plat</button>${existing?'<button type="button" id="remove">Retirer ce repas</button>':''}</div></form>`);
 if($('#moveMeal'))$('#moveMeal').onclick=()=>moveDialog(k,slot);if($('#parkMeal'))$('#parkMeal').onclick=()=>{$('#dialog').close();parkPayload('meal:'+k+'|'+slot)};if($('#trashMeal'))$('#trashMeal').onclick=()=>{$('#dialog').close();trashPayload('meal:'+k+'|'+slot)};let choices={};function preview(){let rid=$('#mealrecipe').value,r=recipe(rid);let found=Object.entries(data.plans).some(([d,p])=>d.slice(0,7)===k.slice(0,7)&&Object.entries(p).some(([s,m])=>(d!==k||s!==slot)&&m.recipeId===rid));$('#duplicate').hidden=!found;$('#duplicate').textContent='Attention : ce plat est déjà prévu ce mois-ci.';
 $('#mealIngredients').innerHTML=r&&!r.freeMeal?'<h3>Ingrédients · '+r.portions+' portions</h3><span class="muted">Cocher = déjà en stock</span><div class="ingredient-list">'+r.ingredients.map((text,i)=>{let key=ingredientKey(text),inStock=Object.hasOwn(choices,key)?choices[key]:!!data.stock?.[key];return '<label class="ingredient-row"><input type="checkbox" data-stock-index="'+i+'" '+(inStock?'checked':'')+'><span>'+esc(text)+'</span><small>'+(inStock?'✓ En stock':'À acheter')+'</small></label>'}).join('')+'</div>':'';
 document.querySelectorAll('[data-stock-index]').forEach(box=>box.onchange=()=>{choices[ingredientKey(r.ingredients[+box.dataset.stockIndex])]=box.checked;box.closest('label').querySelector('small').textContent=box.checked?'✓ En stock':'À acheter'})}
-$('#mealrecipe').onchange=preview;preview();$('#mealform').onsubmit=e=>{e.preventDefault();let rid=$('#mealrecipe').value;const freeName=($('#mealfree')?.value||'').trim();if(freeName){rid=freeMealRecipe(freeName)}else if(!recipe(rid)){toast('Choisis une recette ou écris un repas libre');return}const isFree=recipe(rid).freeMeal;if(!isFree){data.stock??={};for(const [key,value] of Object.entries(choices))data.stock[key]=value;}data.plans[k]??={};const unchanged=existing?.recipeId===rid;data.plans[k][slot]={...(unchanged?existing:{}),...(!isFree&&$('#mealform').bazarReplacements?{ingredientReplacements:structuredClone($('#mealform').bazarReplacements)}:{}),recipeId:rid,cook:$('#mealcook').value,note:$('#mealnote').value,participants:[...document.querySelectorAll('[data-participant]:checked')].map(el=>el.dataset.participant)};if(!unchanged)delete data.feedback[k+'|'+slot];save();$('#dialog').close();render();toast(isFree?'Repas ajouté au planning':'Plat ajouté · courses mises à jour')};if($('#remove'))$('#remove').onclick=()=>{delete data.plans[k][slot];delete data.feedback[k+'|'+slot];save();$('#dialog').close();render()}
+$('#mealrecipe').onchange=preview;
+preview();
+const form=$('#mealform');
+form.onsubmit=e=>{
+ e.preventDefault();
+ const selectedRecipe=$('#mealrecipe').value,freeName=$('#mealfree').value.trim();
+ if(!freeName&&!recipe(selectedRecipe)){toast('Choisis une recette ou écris un repas libre');return;}
+ const portions=Number($('#rsMealPortions')?.value);
+ const period=String($('#rsMealSlot')?.value??planningMeals.label(slot,existing)).trim().slice(0,60);
+ const fields=['plans','feedback','stock',...(freeName?['recipes']:[])];
+ let added;
+ const saved=planningChange(()=>{
+  const rid=freeName?freeMealRecipe(freeName):selectedRecipe;
+  const r=recipe(rid),day=data.plans[k]??={},unchanged=existing?.recipeId===rid;
+  if(!r.freeMeal){
+   data.stock??={};
+   for(const [key,value] of Object.entries(choices))data.stock[key]=value;
+  }
+  added={...(unchanged?existing:{}),recipeId:rid,period,
+   portions:Number.isFinite(portions)&&portions>0?portions:r.portions,
+   cook:$('#mealcook').value,note:$('#mealnote').value,
+   participants:[...form.querySelectorAll('[data-participant]:checked')].map(el=>el.dataset.participant)};
+  if(!r.freeMeal&&form.bazarReplacements)added.ingredientReplacements=structuredClone(form.bazarReplacements);
+  if(!r.freeMeal&&form.bazarShoppingStores)added.shoppingStores=structuredClone(form.bazarShoppingStores);
+  if(existing?.recipeId){
+   if(Number.isFinite(existing.position))added.position=existing.position;
+   day[slot]=added;
+  }else planningMeals.insert(day,slot,added);
+  if(!unchanged)delete data.feedback[k+'|'+slot];
+ },null,fields);
+ if(saved){$('#dialog').close();toast(recipe(added.recipeId).freeMeal?'Repas ajouté au planning':'Plat enregistré · courses mises à jour');}
+};
+if($('#remove'))$('#remove').onclick=()=>{removePlannedMeal(k+'|'+slot);$('#dialog').close();};
 }
-function moveMeal(from,slot,to,targetSlot){if(from===to&&slot===targetSlot)return;const meal=data.plans[from]?.[slot];if(!meal)return;const candidate=data.plans[to]?.[targetSlot];const occupied=candidate?.recipeId?candidate:null;const oldKey=from+'|'+slot,newKey=to+'|'+targetSlot,oldFeedback=data.feedback[oldKey],newFeedback=data.feedback[newKey];data.plans[to]??={};data.plans[to][targetSlot]=meal;if(occupied)data.plans[from][slot]=occupied;else delete data.plans[from][slot];delete data.feedback[oldKey];delete data.feedback[newKey];if(oldFeedback)data.feedback[newKey]=oldFeedback;if(occupied&&newFeedback)data.feedback[oldKey]=newFeedback;save();render();toast(occupied?'Les deux repas ont été intervertis':'Repas déplacé')}
-function moveDialog(from,slot,to=from,targetSlot=slot){modal('<h2>Déplacer le repas</h2><form id="moveForm"><label class="field">Jour<input id="moveDate" type="date" value="'+to+'" required></label><label class="field">Repas<select id="moveSlot"><option value="midi" '+(targetSlot==='midi'?'selected':'')+'>Midi</option><option value="soir" '+(targetSlot==='soir'?'selected':'')+'>Soir</option></select></label><p class="muted">Si un plat est déjà prévu, les deux repas seront intervertis.</p><button class="primary">Déplacer</button></form>');$('#moveForm').onsubmit=e=>{e.preventDefault();let d=$('#moveDate').value,s=$('#moveSlot').value;$('#dialog').close();moveMeal(from,slot,d,s)}}
-function scheduleRecipe(k,slot,id,confirmed=false){let r=recipe(id);if(!r)return;let previous=data.plans[k]?.[slot];if(previous?.recipeId&&previous.recipeId!==id&&!confirmed){modal('<h2>Remplacer ce plat ?</h2><p>'+esc(recipe(previous.recipeId)?.name)+' → '+esc(r.name)+'</p><button id="replaceRecipe" class="primary">Remplacer</button>');$('#replaceRecipe').onclick=()=>{$('#dialog').close();scheduleRecipe(k,slot,id,true)};return}if(previous?.recipeId===id)return;let duplicate=!r.pauseCuisine&&Object.entries(data.plans).some(([date,p])=>date.slice(0,7)===k.slice(0,7)&&Object.entries(p).some(([s,m])=>(date!==k||s!==slot)&&m.recipeId===id));data.plans[k]??={};data.plans[k][slot]={recipeId:id,cook:previous?.cook||cook(k),participants:[],note:previous?.note||''};delete data.feedback[k+'|'+slot];save();render();toast(r.freeMeal?'Repas ajouté au planning':duplicate?'Plat ajouté · Attention : déjà prévu ce mois-ci':'Plat ajouté · courses mises à jour')}
-function moveDay(from,to){if(from===to||!data.plans[from])return;let a=data.plans[from],b=data.plans[to],feedback={};for(let slot of ['midi','soir']){feedback[slot]=[data.feedback[from+'|'+slot],data.feedback[to+'|'+slot]];delete data.feedback[from+'|'+slot];delete data.feedback[to+'|'+slot]}data.plans[to]=a;if(b)data.plans[from]=b;else delete data.plans[from];for(let slot of ['midi','soir']){if(feedback[slot][0])data.feedback[to+'|'+slot]=feedback[slot][0];if(b&&feedback[slot][1])data.feedback[from+'|'+slot]=feedback[slot][1]}save();render();toast(b?'Journées interverties':'Journée déplacée')}
-function moveDayDialog(from,to=from){modal('<h2>Déplacer la journée</h2><form id="moveDayForm"><label class="field">Date<input id="moveDayDate" type="date" required value="'+to+'"></label><p class="muted">Les deux repas suivent. Si la journée est occupée, les journées seront interverties.</p><button class="primary">Déplacer</button></form>');$('#moveDayForm').onsubmit=e=>{e.preventDefault();let date=$('#moveDayDate').value;$('#dialog').close();moveDay(from,date)}}
-function bindMealMoves(){document.querySelectorAll('[data-move]').forEach(el=>el.ondragstart=e=>{e.stopPropagation();e.dataTransfer.setData('text/plain','meal:'+el.dataset.move)});document.querySelectorAll('[data-move-day]').forEach(el=>el.ondragstart=e=>{e.stopPropagation();e.dataTransfer.setData('text/plain','day:'+el.dataset.moveDay)});document.querySelectorAll('[data-week-evening]').forEach(b=>b.onclick=()=>addEvening(b.dataset.weekEvening));
-for(let selector of ['[data-drop]','[data-week-drop]'])document.querySelectorAll(selector).forEach(el=>{el.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='move'};el.ondrop=e=>{e.preventDefault();e.stopPropagation();let p=e.dataTransfer.getData('text/plain'),hit=e.target.closest('[data-target]'),slot=hit?.dataset.target.split('|')[1]||'midi',date=el.dataset.drop||el.dataset.weekDrop;if(p.startsWith('day:')){let from=p.slice(4);if(data.plans[date]&&Object.keys(data.plans[date]).length)moveDayDialog(from,date);else moveDay(from,date)}else placePayload(p,date,slot)}})}
+function planningChange(change,message,fields=['plans','feedback']){
+ const previous=fields.map(key=>[key,structuredClone(data[key])]);
+ change();
+ if(!save()){
+  for(const [key,value] of previous){if(value===undefined)delete data[key];else data[key]=value;}
+  return false;
+ }
+ render();
+ if(message)toast(message);
+ return true;
+}
+function moveMeal(from,slot,to,before){
+ const meal=data.plans[from]?.[slot];
+ if(!meal?.recipeId)return false;
+ if(from===to){
+  const slots=planningEntries(from).map(([id])=>id);
+  if(slot===before||slots[slots.indexOf(slot)+1]===(before||undefined))return true;
+ }
+ return planningChange(()=>{
+  if(from===to){planningMeals.insert(data.plans[from],slot,meal,before);return;}
+  const target=data.plans[to]??={};
+  const moved=target[slot]?.recipeId?planningMeals.newSlot():slot;
+  planningMeals.insert(target,moved,{...meal,period:planningMeals.label(slot,meal)},before);
+  delete data.plans[from][slot];
+  const oldKey=from+'|'+slot,newKey=to+'|'+moved;
+  if(data.feedback[oldKey])data.feedback[newKey]=data.feedback[oldKey];else delete data.feedback[newKey];
+  delete data.feedback[oldKey];
+ },from===to?'Ordre enregistré':'Repas déplacé');
+}
+function moveDialog(from,slot,to=from){
+ modal('<h2>Déplacer le repas</h2><form id="moveForm"><label class="field">Jour<input id="moveDate" type="date" value="'+to+'" required></label><label class="field">Position<select id="movePosition"></select></label><button class="primary">Déplacer</button></form>');
+ const date=$('#moveDate'),position=$('#movePosition');
+ const draw=()=>{
+  const options=planningEntries(date.value).filter(([id])=>date.value!==from||id!==slot);
+  position.innerHTML=options.map(([id,m])=>'<option value="'+esc(id)+'">Avant '+esc(recipe(m.recipeId).name)+'</option>').join('')+'<option value="">En dernier</option>';
+  position.value='';
+ };
+ draw();
+ date.onchange=draw;
+ $('#moveForm').onsubmit=e=>{e.preventDefault();if(date.value&&moveMeal(from,slot,date.value,position.value))$('#dialog').close();};
+}
+function scheduleRecipe(date,id,before){
+ const r=recipe(id);
+ if(!r)return false;
+ const duplicate=!r.pauseCuisine&&Object.entries(data.plans).some(([day,meals])=>day.slice(0,7)===date.slice(0,7)&&planningMeals.entries(meals).some(([,m])=>m.recipeId===id));
+ return planningChange(()=>{
+  const day=data.plans[date]??={};
+  planningMeals.insert(day,planningMeals.newSlot(),{recipeId:id,cook:cook(date),participants:[],note:'',period:''},before);
+ },r.freeMeal?'Repas ajouté au planning':duplicate?'Plat ajouté · Attention : déjà prévu ce mois-ci':'Plat ajouté · courses mises à jour');
+}
+function moveDay(from,to){
+ if(from===to||!data.plans[from])return;
+ const a=data.plans[from],b=data.plans[to];
+ planningChange(()=>{
+  for(const slot of new Set([...Object.keys(a),...Object.keys(b||{})])){
+   const first=from+'|'+slot,second=to+'|'+slot,old=data.feedback[first],other=data.feedback[second];
+   delete data.feedback[first];delete data.feedback[second];
+   if(old&&a[slot]?.recipeId)data.feedback[second]=old;
+   if(other&&b?.[slot]?.recipeId)data.feedback[first]=other;
+  }
+  data.plans[to]=a;
+  if(b)data.plans[from]=b;else delete data.plans[from];
+ },b?'Journées interverties':'Journée déplacée');
+}
+function moveDayDialog(from,to=from){modal('<h2>Déplacer la journée</h2><form id="moveDayForm"><label class="field">Date<input id="moveDayDate" type="date" required value="'+to+'"></label><p class="muted">Toutes les recettes suivent. Si la journée est occupée, les journées seront interverties.</p><button class="primary">Déplacer</button></form>');$('#moveDayForm').onsubmit=e=>{e.preventDefault();let date=$('#moveDayDate').value;$('#dialog').close();moveDay(from,date)}}
+function bindMealMoves(){
+ document.querySelectorAll('[data-move]').forEach(el=>el.ondragstart=e=>{e.stopPropagation();e.dataTransfer.setData('text/plain','meal:'+el.dataset.move)});
+ document.querySelectorAll('[data-move-day]').forEach(el=>el.ondragstart=e=>{e.stopPropagation();e.dataTransfer.setData('text/plain','day:'+el.dataset.moveDay)});
+ document.querySelectorAll('[data-planning-add]').forEach(b=>b.onclick=()=>editMeal(b.dataset.planningAdd,planningMeals.newSlot()));
+ document.querySelectorAll('[data-drop],[data-week-drop]').forEach(el=>{
+  el.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='move'};
+  el.ondrop=e=>{
+   e.preventDefault();e.stopPropagation();
+   const payload=e.dataTransfer.getData('text/plain'),date=el.dataset.drop||el.dataset.weekDrop;
+   if(payload.startsWith('day:')){
+    const from=payload.slice(4);
+    if(planningEntries(date).length)moveDayDialog(from,date);else moveDay(from,date);
+    return;
+   }
+   const target=e.target.closest('[data-target]');
+   const slot=target?.dataset.target.split('|')[1];
+   if(payload==='meal:'+date+'|'+slot)return;
+   let before=slot;
+   if(target){
+    const bounds=target.getBoundingClientRect();
+    if(e.clientY>=bounds.top+bounds.height/2){
+     const entries=planningEntries(date);
+     before=entries[entries.findIndex(([id])=>id===slot)+1]?.[0];
+    }
+   }
+   placePayload(payload,date,before);
+  };
+ });
+}
 function ingredientKey(text){return text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ')}
 function shoppingItems(){if(window.BazarShoppingNeeds)return window.BazarShoppingNeeds.collect(data,datekey(week),datekey(add(week,6)),{...window.BazarStockTools,key:ingredientKey});let items=new Map();let start=datekey(week),end=datekey(add(week,6));for(const [date,slots] of Object.entries(data.plans)){if(date<start||date>end)continue;for(const [slot,m] of Object.entries(slots)){let r=recipe(m.recipeId);if(!r)continue;for(const text of r.ingredients){let key=ingredientKey(text);if(window.BazarStockTools?window.BazarStockTools.availability(data,text).sufficient:data.stock?.[key])continue;if(!items.has(key))items.set(key,{key,text,uses:[]});items.get(key).uses.push({date,slot,name:r.name})}}}for(const item of data.manualShopping||[]){if(window.BazarStockTools?window.BazarStockTools.availability(data,item.text).sufficient:data.stock?.[item.key])continue;if(!items.has(item.key))items.set(item.key,{...item,uses:[],manual:true})}return [...items.values()].filter(i=>!data.shoppingHidden?.[datekey(week)]?.includes(i.key)).sort((a,b)=>orderPosition(data.shoppingOrder,a.key)-orderPosition(data.shoppingOrder,b.key))}
 const productFamilies=['Viande','Surgelés','Fruits et légumes','Épicerie','Produits frais','Autres'];
@@ -193,7 +340,7 @@ function addShoppingCategory(store,name){name=String(name).trim().slice(0,60);if
 function addShoppingIngredient(store,text,family){text=String(text).trim().slice(0,200);if(!shoppingStores.includes(store)||!text)return false;let key=ingredientKey(text);data.manualShopping??=[];if(!data.manualShopping.some(i=>i.key===key))data.manualShopping.push({key,text});data.shops??={};data.shops[key]=store;data.productFamilies??={};data.productFamilies[key]=storeCategories(store).includes(family)?family:'Autres';data.stock??={};data.stock[key]=false;save();return true}
 function shoppingIngredientDialog(store){modal('<h2>Ajouter un ingrédient · '+esc(store)+'</h2><form id="shoppingIngredientForm"><label class="field">Ingrédient et quantité<input id="shoppingIngredientText" required maxlength="200" placeholder="Ex. 500 g de viande hachée"></label><label class="field">Catégorie<select id="shoppingIngredientFamily">'+storeCategories(store).map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></label><button class="primary">Ajouter</button></form>');$('#shoppingIngredientForm').onsubmit=e=>{e.preventDefault();if(!addShoppingIngredient(store,$('#shoppingIngredientText').value,$('#shoppingIngredientFamily').value))return;$('#dialog').close();shopping()}}
 function shoppingCategoryDialog(store){modal('<h2>Ajouter une catégorie · '+esc(store)+'</h2><form id="shoppingCategoryForm"><label class="field">Nom<input id="shoppingCategoryName" required maxlength="60"></label><button class="primary">Ajouter</button></form>');$('#shoppingCategoryForm').onsubmit=e=>{e.preventDefault();if(!addShoppingCategory(store,$('#shoppingCategoryName').value))return toast('Choisis un nom de catégorie nouveau.');$('#dialog').close();shopping()}}
-function shopping(){let items=shoppingItems();const stores=shoppingStores;$('#main').innerHTML='<section class="panel"><div class="toolbar"><h2>Courses</h2><span>'+fmt(week,{day:'numeric',month:'short'})+' — '+fmt(add(week,6),{day:'numeric',month:'short'})+'</span></div><details class="meal-options"><summary>Répartition par magasin · Viande, surgelés…</summary><div class="store-rules">'+productFamilies.map(family=>'<label>'+esc(family)+'<select data-rule="'+esc(family)+'">'+stores.map(store=>'<option '+((data.shopRules?.[family]||({'Viande':'Lidl','Surgelés':'Intermarché'}[family])||'Autres')===store?'selected':'')+'>'+esc(store)+'</option>').join('')+'</select></label>').join('')+'</div></details><div class="shop-columns">'+stores.map(store=>{let selected=items.filter(item=>storeOf(item)===store),groups=shoppingGroupNames(store,selected);return '<section class="shop-store"><h3>'+esc(store)+'</h3><div class="shop-additions"><button data-add-ingredient="'+esc(store)+'">＋ Ingrédient</button><button data-add-shopping-category="'+esc(store)+'">＋ Catégorie</button></div>'+groups.map(family=>'<section class="shopping-group"><h4>'+esc(family)+'</h4>'+selected.filter(item=>familyOf(item)===family).map(item=>'<article class="shop-item"><strong>'+esc(item.text)+(item.uses.length>1?' × '+item.uses.length:'')+'</strong><label>Catégorie <select data-family="'+esc(item.key)+'" aria-label="Catégorie de '+esc(item.text)+'">'+storeCategories(store).map(f=>'<option '+(f===familyOf(item)?'selected':'')+'>'+esc(f)+'</option>').join('')+'</select></label><select data-shop="'+esc(item.key)+'" aria-label="Magasin pour '+esc(item.text)+'"><option value="">Selon le type</option>'+stores.map(n=>'<option '+(data.shops?.[item.key]===n?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select><button data-bought="'+esc(item.key)+'" class="tiny">Mettre en stock</button>'+(item.manual?'<button data-remove-shopping="'+esc(item.key)+'" class="tiny">Retirer</button>':'')+'<small>'+item.uses.map(u=>esc(u.name)+' · '+fmt(new Date(u.date+'T12:00:00'),{day:'numeric',month:'short'})+' '+(u.slot==='midi'?'midi':'soir')).join('<br>')+'</small></article>').join('')+'</section>').join('')+(!selected.length?'<p class="muted">Aucun ingrédient à acheter.</p>':'')+'</section>'}).join('')+'</div></section>';document.querySelectorAll('[data-add-ingredient]').forEach(b=>b.onclick=()=>shoppingIngredientDialog(b.dataset.addIngredient));document.querySelectorAll('[data-add-shopping-category]').forEach(b=>b.onclick=()=>shoppingCategoryDialog(b.dataset.addShoppingCategory));document.querySelectorAll('[data-rule]').forEach(s=>s.onchange=()=>{data.shopRules??={};data.shopRules[s.dataset.rule]=s.value;save();shopping()});document.querySelectorAll('[data-family]').forEach(s=>s.onchange=()=>{data.productFamilies??={};data.productFamilies[s.dataset.family]=s.value;save();shopping()});document.querySelectorAll('[data-shop]').forEach(s=>s.onchange=()=>{data.shops??={};if(s.value)data.shops[s.dataset.shop]=s.value;else delete data.shops[s.dataset.shop];save();shopping()});document.querySelectorAll('[data-bought]').forEach(b=>b.onclick=()=>{data.stock??={};data.stock[b.dataset.bought]=true;save();shopping()});document.querySelectorAll('[data-remove-shopping]').forEach(b=>b.onclick=()=>{data.manualShopping=data.manualShopping.filter(i=>i.key!==b.dataset.removeShopping);save();shopping()})}
+function shopping(){let items=shoppingItems();const stores=shoppingStores;$('#main').innerHTML='<section class="panel"><div class="toolbar"><h2>Courses</h2><span>'+fmt(week,{day:'numeric',month:'short'})+' — '+fmt(add(week,6),{day:'numeric',month:'short'})+'</span></div><details class="meal-options"><summary>Répartition par magasin · Viande, surgelés…</summary><div class="store-rules">'+productFamilies.map(family=>'<label>'+esc(family)+'<select data-rule="'+esc(family)+'">'+stores.map(store=>'<option '+((data.shopRules?.[family]||({'Viande':'Lidl','Surgelés':'Intermarché'}[family])||'Autres')===store?'selected':'')+'>'+esc(store)+'</option>').join('')+'</select></label>').join('')+'</div></details><div class="shop-columns">'+stores.map(store=>{let selected=items.filter(item=>storeOf(item)===store),groups=shoppingGroupNames(store,selected);return '<section class="shop-store"><h3>'+esc(store)+'</h3><div class="shop-additions"><button data-add-ingredient="'+esc(store)+'">＋ Ingrédient</button><button data-add-shopping-category="'+esc(store)+'">＋ Catégorie</button></div>'+groups.map(family=>'<section class="shopping-group"><h4>'+esc(family)+'</h4>'+selected.filter(item=>familyOf(item)===family).map(item=>'<article class="shop-item"><strong>'+esc(item.text)+(item.uses.length>1?' × '+item.uses.length:'')+'</strong><label>Catégorie <select data-family="'+esc(item.key)+'" aria-label="Catégorie de '+esc(item.text)+'">'+storeCategories(store).map(f=>'<option '+(f===familyOf(item)?'selected':'')+'>'+esc(f)+'</option>').join('')+'</select></label><select data-shop="'+esc(item.key)+'" aria-label="Magasin pour '+esc(item.text)+'"><option value="">Selon le type</option>'+stores.map(n=>'<option '+(data.shops?.[item.key]===n?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select><button data-bought="'+esc(item.key)+'" class="tiny">Mettre en stock</button>'+(item.manual?'<button data-remove-shopping="'+esc(item.key)+'" class="tiny">Retirer</button>':'')+'<small>'+item.uses.map(u=>esc(u.name)+' · '+esc([fmt(new Date(u.date+'T12:00:00'),{day:'numeric',month:'short'}),planningMeals.label(u.slot,data.plans?.[u.date]?.[u.slot])].filter(Boolean).join(' '))).join('<br>')+'</small></article>').join('')+'</section>').join('')+(!selected.length?'<p class="muted">Aucun ingrédient à acheter.</p>':'')+'</section>'}).join('')+'</div></section>';document.querySelectorAll('[data-add-ingredient]').forEach(b=>b.onclick=()=>shoppingIngredientDialog(b.dataset.addIngredient));document.querySelectorAll('[data-add-shopping-category]').forEach(b=>b.onclick=()=>shoppingCategoryDialog(b.dataset.addShoppingCategory));document.querySelectorAll('[data-rule]').forEach(s=>s.onchange=()=>{data.shopRules??={};data.shopRules[s.dataset.rule]=s.value;save();shopping()});document.querySelectorAll('[data-family]').forEach(s=>s.onchange=()=>{data.productFamilies??={};data.productFamilies[s.dataset.family]=s.value;save();shopping()});document.querySelectorAll('[data-shop]').forEach(s=>s.onchange=()=>{data.shops??={};if(s.value)data.shops[s.dataset.shop]=s.value;else delete data.shops[s.dataset.shop];save();shopping()});document.querySelectorAll('[data-bought]').forEach(b=>b.onclick=()=>{data.stock??={};data.stock[b.dataset.bought]=true;save();shopping()});document.querySelectorAll('[data-remove-shopping]').forEach(b=>b.onclick=()=>{data.manualShopping=data.manualShopping.filter(i=>i.key!==b.dataset.removeShopping);save();shopping()})}
 
 function reserves(){renderEditableReserves()}
 
@@ -246,14 +393,55 @@ $('#import').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let inc
 function toolId(){return 'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
 function readMealPayload(payload){if(payload.startsWith('meal:')){let [date,slot]=payload.slice(5).split('|'),meal=data.plans[date]?.[slot];return meal?.recipeId?{id:toolId(),date,slot,meal,feedback:data.feedback[date+'|'+slot]}:null}if(payload.startsWith('park:'))return data.parking?.find(p=>p.id===payload.slice(5))||null;return null}
 function takeMealPayload(payload){let entry=readMealPayload(payload);if(!entry)return null;if(payload.startsWith('meal:')){delete data.plans[entry.date][entry.slot];delete data.feedback[entry.date+'|'+entry.slot]}else data.parking=data.parking.filter(p=>p.id!==entry.id);return entry}
-function parkPayload(payload){let entry=takeMealPayload(payload);if(!entry)return;data.parking??=[];data.parking.push(entry);save();render();toast('Repas ajouté aux idées')}
-function trashPayload(payload){let entry=takeMealPayload(payload);if(!entry)return;data.trash??=[];data.trash.push(entry);save();render();toast('Retiré du planning · Annuler disponible dans la corbeille')}
-function restoreTrash(index){const i=Number.isInteger(index)?index:(data.trash?.length||0)-1;if(!data.trash||i<0||i>=data.trash.length)return;let entry=data.trash.splice(i,1)[0];let occupied=data.plans[entry.date]?.[entry.slot];if(occupied?.recipeId){data.parking??=[];data.parking.push(entry)}else{data.plans[entry.date]??={};data.plans[entry.date][entry.slot]=entry.meal;if(entry.feedback)data.feedback[entry.date+'|'+entry.slot]=entry.feedback}save();render();toast('Repas restauré')}
-function placePayload(payload,date,slot){if(payload.startsWith('meal:')){let [from,s]=payload.slice(5).split('|');moveMeal(from,s,date,slot);return}if(payload.startsWith('park:')){let entry=readMealPayload(payload);if(!entry)return;let old=data.plans[date]?.[slot],feedback=data.feedback[date+'|'+slot];takeMealPayload(payload);if(old?.recipeId){data.parking??=[];data.parking.push({id:toolId(),date,slot,meal:old,feedback})}data.plans[date]??={};data.plans[date][slot]=entry.meal;delete data.feedback[date+'|'+slot];if(entry.feedback)data.feedback[date+'|'+slot]=entry.feedback;save();render();toast(old?.recipeId?'Repas échangés avec la zone de côté':'Repas replacé');return}if(recipe(payload))scheduleRecipe(date,slot,payload)}
-function parkingDestination(id){let entry=data.parking?.find(p=>p.id===id);if(!entry)return;modal('<h2>Replacer '+esc(recipe(entry.meal.recipeId)?.name)+'</h2><form id="parkingForm"><label class="field">Date<input id="parkingDate" type="date" required value="'+entry.date+'"></label><label class="field">Repas<select id="parkingSlot"><option value="midi">Midi</option><option value="soir">Soir</option></select></label><p class="muted">Un plat déjà présent sera mis de côté à sa place.</p><button class="primary">Replacer</button><button type="button" id="parkingTrash">Corbeille</button></form>');$('#parkingForm').onsubmit=e=>{e.preventDefault();let date=$('#parkingDate').value,slot=$('#parkingSlot').value;$('#dialog').close();placePayload('park:'+id,date,slot)};$('#parkingTrash').onclick=()=>{$('#dialog').close();trashPayload('park:'+id)}}
+function parkPayload(payload){if(!readMealPayload(payload))return false;return planningChange(()=>{const entry=takeMealPayload(payload);data.parking??=[];data.parking.push(entry);},'Repas ajouté aux idées',['plans','feedback','parking']);}
+function trashPayload(payload){if(!readMealPayload(payload))return false;return planningChange(()=>{const entry=takeMealPayload(payload);data.trash??=[];data.trash.push(entry);},'Retiré du planning · Annuler disponible dans la corbeille',['plans','feedback','parking','trash']);}
+
+function reinsertMeal(entry,date,before,requestedPeriod){
+ const day=data.plans[date]??={};
+ const slot=entry.slot&&!day[entry.slot]?.recipeId?entry.slot:planningMeals.newSlot();
+ const period=requestedPeriod??planningMeals.label(entry.slot,entry.meal);
+ planningMeals.insert(day,slot,{...entry.meal,period},before);
+ if(entry.feedback)data.feedback[date+'|'+slot]=entry.feedback;else delete data.feedback[date+'|'+slot];
+}
+function restoreTrash(index){
+ const i=Number.isInteger(index)?index:(data.trash?.length||0)-1;
+ if(!data.trash||i<0||i>=data.trash.length)return;
+ const entry=data.trash[i];
+ const order=planningMeals.entries({...data.plans[entry.date],[entry.slot]:entry.meal});
+ const next=order[order.findIndex(([slot])=>slot===entry.slot)+1]?.[0];
+ planningChange(()=>{data.trash.splice(i,1);reinsertMeal(entry,entry.date,next);},'Repas restauré',['plans','feedback','trash']);
+}
+function placePayload(payload,date,before,period){
+ if(payload.startsWith('meal:')){
+  const [from,slot]=payload.slice(5).split('|');
+  return moveMeal(from,slot,date,before);
+ }
+ if(payload.startsWith('park:')){
+  const entry=readMealPayload(payload);
+  if(!entry)return false;
+  return planningChange(()=>{
+   takeMealPayload(payload);
+   reinsertMeal(entry,date,before,period??ideaMealLabel(entry));
+  },'Repas replacé',['plans','feedback','parking']);
+ }
+ if(recipe(payload))return scheduleRecipe(date,payload,before);
+ return false;
+}
+function planningPeriodInput(id,value){
+ const labels=[...new Set(['Midi','Soir','Dessert','Goûter',...data.categories])];
+ const suggestions='planning-label-'+id;
+ return '<label class="field">Libellé (facultatif)<input id="'+id+'" maxlength="60" list="'+suggestions+'" value="'+esc(value||'')+'"></label><datalist id="'+suggestions+'">'+labels.map(label=>'<option value="'+esc(label)+'">').join('')+'</datalist>';
+}
+function parkingDestination(id){
+ const entry=data.parking?.find(p=>p.id===id);
+ if(!entry)return;
+ modal('<h2>Replacer '+esc(recipe(entry.meal.recipeId)?.name)+'</h2><form id="parkingForm"><label class="field">Date<input id="parkingDate" type="date" required value="'+entry.date+'"></label>'+planningPeriodInput('parkingSlot',ideaMealLabel(entry))+'<button class="primary">Replacer</button><button type="button" id="parkingTrash">Corbeille</button></form>');
+ $('#parkingForm').onsubmit=e=>{e.preventDefault();const date=$('#parkingDate').value;if(date&&placePayload('park:'+id,date,undefined,$('#parkingSlot').value.trim()))$('#dialog').close();};
+ $('#parkingTrash').onclick=()=>{$('#dialog').close();trashPayload('park:'+id)};
+}
 function plannerTools(){let el=$('#plannerTools');if(!el)return;el.classList.toggle('parking-empty',!(data.parking?.length));el.innerHTML='<section id="parkingZone" class="parking-zone" aria-label="'+(phoneAppearanceLocked?'Menus en attente':'Zone temporaire pour déplacer les repas')+'"><strong>'+(phoneAppearanceLocked?'Menus en attente':'Des idées')+'</strong>'+(phoneAppearanceLocked&&!data.parking?.length?'<small class="phone-parking-empty">Aucun menu en attente</small>':'')+'<div class="parking-cards">'+(data.parking||[]).map(p=>{let r=recipe(p.meal.recipeId);return '<button class="parking-card" draggable="true" data-park="'+p.id+'"><img src="'+esc(r?.photo)+'" alt=""><span>'+esc(r?.name)+'</span><small>'+avatar(p.meal.cook)+' '+esc(displayName(p.meal.cook))+'</small></button>'}).join('')+'</div></section><section id="trashZone" class="trash-zone" aria-label="Déposer un repas ici pour le retirer du planning"><button id="toggleTrash" type="button" aria-expanded="'+trashExpanded+'" aria-controls="trashContents">Corbeille</button>'+trashContents()+'</section>';$('#toggleTrash').onclick=()=>{trashExpanded=!trashExpanded;plannerTools()};if($('#closeTrash'))$('#closeTrash').onclick=()=>{trashExpanded=false;plannerTools()};document.querySelectorAll('[data-trash-index]').forEach(b=>b.onclick=()=>restoreTrash(Number(b.dataset.trashIndex)));if($('#undoTrash'))$('#undoTrash').onclick=()=>restoreTrash();document.querySelectorAll('[data-park]').forEach(b=>{b.onclick=()=>parkingDestination(b.dataset.park);b.ondragstart=e=>{e.stopPropagation();e.dataTransfer.setData('text/plain','park:'+b.dataset.park)}});for(let [id,fn] of [['#parkingZone',parkPayload],['#trashZone',trashPayload]]){let zone=$(id);zone.ondragover=e=>{e.preventDefault();zone.classList.add('drop-active')};zone.ondragleave=()=>zone.classList.remove('drop-active');zone.ondrop=e=>{e.preventDefault();e.stopPropagation();fn(e.dataTransfer.getData('text/plain'))}}}
 
 let trashExpanded=false;
-function trashContents(){if(!trashExpanded)return '';return '<section id="trashContents" class="trash-contents" aria-label="Repas retirés"><div class="trash-heading"><strong>Repas retirés</strong><details class="trash-menu"><summary aria-label="Actions de la corbeille">⋯</summary><div><button type="button" id="emptyTrash" '+(!(data.trash?.length)?'disabled':'')+'>Vider la corbeille</button></div></details><button id="closeTrash" aria-label="Fermer la corbeille">×</button></div><div class="trash-items">'+(data.trash?.length?data.trash.map((entry,index)=>{const r=recipe(entry.meal.recipeId);return '<article class="trash-item"><img src="'+esc(r?.photo||'')+'" alt=""><div><strong>'+esc(r?.name||'Repas')+'</strong><small>'+fmt(new Date(entry.date+'T12:00:00'),{day:'numeric',month:'short',year:'numeric'})+' · '+(entry.slot==='midi'?'Midi':'Soir')+'</small></div><button data-trash-index="'+index+'">Récupérer</button></article>'}).reverse().join(''):'<p>La corbeille est vide.</p>')+'</div></section>'}
+function trashContents(){if(!trashExpanded)return '';return '<section id="trashContents" class="trash-contents" aria-label="Repas retirés"><div class="trash-heading"><strong>Repas retirés</strong><details class="trash-menu"><summary aria-label="Actions de la corbeille">⋯</summary><div><button type="button" id="emptyTrash" '+(!(data.trash?.length)?'disabled':'')+'>Vider la corbeille</button></div></details><button id="closeTrash" aria-label="Fermer la corbeille">×</button></div><div class="trash-items">'+(data.trash?.length?data.trash.map((entry,index)=>{const r=recipe(entry.meal.recipeId);return '<article class="trash-item"><img src="'+esc(r?.photo||'')+'" alt=""><div><strong>'+esc(r?.name||'Repas')+'</strong><small>'+fmt(new Date(entry.date+'T12:00:00'),{day:'numeric',month:'short',year:'numeric'})+' · '+(esc(planningMeals.label(entry.slot,entry.meal))||'Sans libellé')+'</small></div><button data-trash-index="'+index+'">Récupérer</button></article>'}).reverse().join(''):'<p>La corbeille est vide.</p>')+'</div></section>'}
 
 installJowRecipe();renderAfterBoot();

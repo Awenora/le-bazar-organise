@@ -64,7 +64,7 @@ body.planning-view #main > .phone-planning {
  font-size: 18px;
 }
 body.planning-view .phone-planning-month #calendar.calendar {
- grid-template-rows: auto repeat(var(--rows), minmax(82px, auto)) !important;
+ grid-template-rows: auto repeat(var(--rows), 82px) !important;
 }
 .phone-planning-month #calendar .day .dayhead {
  position: static;

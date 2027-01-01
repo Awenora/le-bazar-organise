@@ -17,6 +17,7 @@ const associations=require('../ingredient-replacements-model.js');
 const routing=require('../courses-organisation-model.js');
 const stock=require('../purchase-stock-model.js');
 const needs=require('../shopping-needs.js');
+const planningMeals=require('../planning-meals.js');
 const checks=require('../courses-list-state.js');
 const autoRestock=require('../automatic-restock-model.js');
 const checkout=require('../courses-checkout-model.js');
@@ -28,6 +29,30 @@ const a=item('a','Poivron'),b=item('b','Gruyère');
 const stockRow={id:'a-stock',name:'Poivron',tableId:'table',unit:'pièce',quantity:1};
 const base=()=>({recipes:[],shoppingCatalog:[],inventory:{categories:[],items:[structuredClone(stockRow)]},familyShopping:{stockRooms:{tables:[{id:'table',locationId:'kitchen'}]}}});
 const picked={a:{stockId:'a-stock',quantity:2,unit:'pièce'}};
+
+test('les recettes supplémentaires et les anciens repas contribuent une fois chacun aux Courses',()=>{
+ const state=base(),date='2026-12-05';
+ state.recipes=[
+  {id:'plat',name:'Plat',ingredients:['100 g de riz'],portions:2},
+  {id:'dessert',name:'Dessert',ingredients:['200 g de riz'],portions:2},
+  {id:'pause',name:'Pause cuisine',freeMeal:true,ingredients:[],portions:2}
+ ];
+ state.plans={[date]:{midi:{recipeId:'plat',portions:2},soir:{recipeId:null}}};
+ const day=state.plans[date];
+ planningMeals.insert(day,'repas-1',{recipeId:'dessert',period:'Dessert',portions:4});
+ planningMeals.insert(day,'repas-2',{recipeId:'plat',period:'',portions:1});
+ planningMeals.insert(day,'repas-3',{recipeId:'pause',period:''});
+ planningMeals.insert(day,'repas-2',day['repas-2'],'midi');
+ assert.deepEqual(planningMeals.entries(day).map(([id])=>id),['repas-2','midi','repas-1','repas-3']);
+ assert.equal(planningMeals.label('midi',day.midi),'Midi');
+ assert.equal(planningMeals.label('repas-2',day['repas-2']),'');
+ const reloaded=inflate(flatten(state));
+ assert.deepEqual(reloaded.plans,state.plans);
+ const rows=needs.aggregate(needs.collect(reloaded,week,date,tools,today),{tools,storeOf:()=> 'Autres',familyOf:()=> 'Autres'});
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].required,550);
+ assert.deepEqual(new Set(rows[0].uses.map(use=>use.slot)),new Set(['midi','repas-1','repas-2']));
+});
 
 test('des coches mobiles conservées sont récupérées une fois, sans écraser un changement de Stock',()=>{
  const state=base(),following='2026-12-07';

@@ -3,6 +3,22 @@
 .planning-view .calendar .day,.planning-view .calendar .day.split-day{height:100%!important;min-height:0!important;max-height:100%;overflow:hidden}
 .planning-view .calendar .day .day-meals{display:grid!important;grid-template-rows:minmax(0,1fr)!important;flex:1 1 0%!important;min-height:0!important;height:100%;overflow:hidden}
 .planning-view .calendar .day.split-day .day-meals{grid-template-rows:repeat(2,minmax(0,1fr))!important}
+.planning-view #calendar .day.many-meals .day-meals{
+ grid-template-rows:none!important;
+ grid-auto-rows:max(52px,48%);
+ height:auto;
+ margin-bottom:25px;
+ overflow:hidden auto;
+ scrollbar-width:thin!important;
+}
+.planning-view #calendar .day.many-meals .day-meals::-webkit-scrollbar{display:block!important;width:4px!important}
+.planning-view #calendar .day.many-meals .day-meals::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}
+.planning-view #calendar .meal-period,.planning-view .weekmeal .link small{
+ max-width:45%;
+ overflow:hidden;
+ text-overflow:ellipsis;
+ white-space:nowrap;
+}
 .planning-view .calendar .day .meal-slot,.planning-view .calendar .day.split-day .meal-slot{min-height:0!important;min-width:0;height:100%!important;overflow:hidden}
 .planning-view .calendar .day .meal-slot>.meal,.planning-view .calendar .day .meal-slot>.emptyday{display:block!important;position:relative;height:100%!important;min-height:0!important;width:100%;max-height:100%;overflow:hidden}
 .planning-view .calendar .day .meal img,.planning-view .calendar .day.split-day .meal img{position:absolute!important;inset:0;width:100%!important;height:100%!important;min-height:0!important;max-height:100%;display:block!important;object-fit:cover!important}
