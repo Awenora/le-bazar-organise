@@ -160,7 +160,7 @@ openRecipe=function(id){recipeSheetOpenBefore(id);const r=recipe(id);if(!r)retur
  }
  const prep=document.createElement('section');
  prep.className='rs-preparation';
- prep.innerHTML='<h3>Préparation</h3>'+BazarRecipeWriting.preparation(r.steps)+(r.notes?'<p>'+esc(r.notes)+'</p>':'');
+ prep.innerHTML='<h3>Préparation</h3>'+BazarRecipeWriting.preparation(r.steps)+(r.notes?'<p class="rs-recipe-notes">'+esc(r.notes)+'</p>':'');
  d.append(prep);
  if(categories){const section=document.createElement('details');section.className='rs-categories';section.innerHTML='<summary>Catégories de la recette</summary>';section.append(categories);d.append(section);}if(extra.length){const options=document.createElement('details');options.className='rs-recipe-options';options.innerHTML='<summary>Options des courses</summary>';extra.forEach(n=>options.append(n));d.append(options);}bindRecipeSheetEdits(d,r,commands,meta);recipeSheetDialogClass('rs-sheet');};
 const recipeSheetMealBefore=editMeal;

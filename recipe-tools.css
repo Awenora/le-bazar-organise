@@ -21,6 +21,9 @@ html.bazar-dark #newRecipeForm .recipe-writing-toolbar button[aria-pressed="true
  #newRecipeForm .recipe-writing-toolbar button{min-width:40px;min-height:40px}
 }
 
+#dialog:is(.rs-sheet,:has(#newRecipeForm)){--recipe-body-ink:#352b20}
+html.bazar-dark #dialog:is(.rs-sheet,:has(#newRecipeForm)){--recipe-body-ink:var(--ink)}
+
 #dialog:has(#newRecipeForm){
  box-sizing:border-box;width:min(980px,calc(100vw - 32px))!important;height:fit-content!important;
  max-height:calc(100dvh - 28px);padding:0 clamp(16px,3vw,30px) 24px!important;
@@ -39,7 +42,7 @@ html.bazar-dark #newRecipeForm .recipe-writing-toolbar button[aria-pressed="true
 }
 #newRecipeForm .recipe-writing-box:focus-within{outline:2px solid var(--month-accent,#9a6844);outline-offset:1px}
 #newRecipeForm .recipe-writing-input{
- box-sizing:border-box;min-height:245px;padding:12px 14px 25px;outline:none;color:var(--ink);
+ box-sizing:border-box;min-height:245px;padding:12px 14px 25px;outline:none;color:var(--recipe-body-ink);
  line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;
 }
 #newRecipeForm .recipe-writing-input :is(p,h4,ol,ul){margin:0;color:inherit}
