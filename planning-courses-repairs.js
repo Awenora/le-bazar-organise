@@ -41,15 +41,6 @@ shopping=function(){
  });
  if(typeof placeFreeCourses==='function')placeFreeCourses();
 };
-/* Top save button submits the existing form and its native validation once. */
-const addRecipeBeforeTopSave=addRecipeDialog;
-addRecipeDialog=function(...args){
- addRecipeBeforeTopSave(...args);const form=$('#newRecipeForm'),heading=$('#dialog h2');if(!form||!heading)return;
- const bar=document.createElement('div');bar.className='recipe-save-top';heading.replaceWith(bar);bar.append(heading);
- const button=document.createElement('button');button.type='submit';button.setAttribute('form',form.id);button.className='primary';button.textContent='Enregistrer';bar.append(button);
- button.onclick=()=>{const fields=$('#recipeFields');if(fields)fields.hidden=false;};
- const submit=form.onsubmit;let submitting=false;form.onsubmit=e=>{if(submitting||!form.isConnected){e.preventDefault();return;}submitting=true;try{return submit.call(form,e);}finally{submitting=false;}};
-};
 /* Portaled action menus escape clipped side panels; existing commands stay intact. */
 function bindPlanningCommands(){
  if(page!=='À table !')return;

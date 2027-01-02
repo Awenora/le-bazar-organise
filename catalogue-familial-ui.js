@@ -1,7 +1,7 @@
 /* The existing catalogue dialog remains the entry point. */
 (function(){
 'use strict';
-window.catalogueProductInput=function(input,{inline=false,showOnFocus=false,query=()=>input.value,search=value=>model.suggestions(data,value),choose=product=>{input.value=product.name;}}={}){
+window.catalogueProductInput=function(input,{inline=false,showOnFocus=false,anchor=()=>input.getBoundingClientRect(),query=()=>input.value,search=value=>model.suggestions(data,value),choose=product=>{input.value=product.name;}}={}){
  const list=document.createElement('div');
  list.className=inline?'catalogue-suggestions catalogue-suggestions-inline':'catalogue-suggestions';list.id='catalogue-suggestions-'+input.id+'-'+crypto.randomUUID();
  list.hidden=true;list.setAttribute('role','listbox');
@@ -15,11 +15,11 @@ window.catalogueProductInput=function(input,{inline=false,showOnFocus=false,quer
  }
  function pick(index){
   const product=items[index];if(!product)return;
-  close();choose(product);selected={id:product.id,value:input.value};
+  choose(product);close();selected={id:product.id,value:input.value};
  }
  function position(){
   if(inline||list.hidden)return;
-  const rect=input.getBoundingClientRect(),viewport=window.visualViewport;
+  const rect=anchor(),viewport=window.visualViewport;
   const bottom=viewport?viewport.offsetTop+viewport.height:window.innerHeight;
   const below=bottom-rect.bottom,above=rect.top-(viewport?.offsetTop||0),up=below<160&&above>below;
   Object.assign(list.style,{left:rect.left+'px',width:rect.width+'px',
@@ -55,7 +55,7 @@ window.catalogueProductInput=function(input,{inline=false,showOnFocus=false,quer
   if(list.hidden)return;
   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();return;}
   if(event.key==='Enter'&&highlight>=0){event.preventDefault();pick(highlight);return;}
-  if(inline&&event.key==='Enter'){close();return;}
+  if((inline||input.isContentEditable)&&event.key==='Enter'){close();return;}
   if(!['ArrowDown','ArrowUp'].includes(event.key))return;
   event.preventDefault();
   highlight=highlight<0?(event.key==='ArrowDown'?0:items.length-1):(highlight+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;
@@ -72,19 +72,19 @@ window.catalogueIngredientInput=function(input){
  const choices=new Map(),measures=window.BazarRecipeMeasures;
  const nameOf=text=>model.key(measures.parseIngredient(text).head);
  function ingredient(){
-  const cursor=input.selectionEnd,start=cursor?input.value.lastIndexOf('\n',cursor-1)+1:0;
-  const next=input.value.indexOf('\n',cursor),lineEnd=next<0?input.value.length:next;
-  if(cursor!==lineEnd)return {name:''};
-  const line=input.value.slice(start,lineEnd);
-  if(/^\s*#/u.test(line)||measures.ingredientHeading(line))return {name:''};
-  const name=measures.parseIngredient(line).head;
-  const at=line.lastIndexOf(name);
-  return at<0?{name:''}:{name,start:start+at,end:start+at+name.length,lineStart:start,lineEnd};
+  const line=BazarRecipeWriting.ingredientAtCursor(input);
+  if(!line||/^\s*#/u.test(line.text)||measures.ingredientHeading(line.text))return null;
+  const name=measures.parseIngredient(line.text).head;
+  const start=line.text.lastIndexOf(name);
+  return start<0?null:{...line,name,start};
  }
- catalogueProductInput(input,{inline:true,query:()=>ingredient().name,choose:product=>{
-  const {name,start,end,lineStart,lineEnd}=ingredient();if(!name)return;
-  input.setRangeText(product.name,start,end,'end');
-  const selectedLine=input.value.slice(lineStart,lineEnd+product.name.length-(end-start)).trim();
+ catalogueProductInput(input,{query:()=>ingredient()?.name||'',anchor:()=>{
+  const box=input.getBoundingClientRect(),selection=input.ownerDocument.getSelection();
+  const caret=selection?.rangeCount?selection.getRangeAt(0).getBoundingClientRect():null;
+  return caret?.height?{left:box.left,width:box.width,top:caret.top,bottom:caret.bottom}:box;
+ },choose:product=>{
+  const current=ingredient();if(!current?.name)return;
+  const selectedLine=current.replace(current.start,current.start+current.name.length,product.name).trim();
   choices.set(selectedLine,product.id);
   choices.set(measures.stripIngredientBullet(selectedLine),product.id);
  }});

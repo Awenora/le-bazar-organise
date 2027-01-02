@@ -48,6 +48,7 @@ test('les sous-titres et les puces sont séparés des besoins et survivent à la
  assert.deepEqual(parser.ingredientParts('Pour la sauce : 100 g de riz'),['100 g de riz']);
  assert.deepEqual(parser.ingredientParts('sauce'),['sauce']);
  assert.deepEqual(writing.readIngredients('• 100 g de riz',['• 100 g de riz']).ingredients,['• 100 g de riz']);
+ assert.deepEqual(writing.readIngredients('100 g de riz',['• 100 g de riz']).ingredients,['• 100 g de riz']);
 });
 
 test('la préparation mélange les formats, garde les sauts et rend le HTML comme du texte',()=>{

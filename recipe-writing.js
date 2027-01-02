@@ -37,7 +37,11 @@ function preparation(steps){
  }).join('');
 }
 function readIngredients(value,previous=[],measures=root.BazarRecipeMeasures){
- const ingredients=[],ingredientHeadings=[],existing=new Set(previous);
+ const ingredients=[],ingredientHeadings=[],existing=new Set(previous),legacy=new Map();
+ for(const line of previous){
+  const normalized=measures.stripIngredientBullet(line);
+  if(normalized!==line)legacy.set(normalized,legacy.has(normalized)?null:line);
+ }
  for(const raw of value.split(/\r?\n/u)){
   const line=raw.trim();
   if(!line||/^#{1,6}$/u.test(line))continue;
@@ -46,7 +50,7 @@ function readIngredients(value,previous=[],measures=root.BazarRecipeMeasures){
   else if(existing.has(line))ingredients.push(line);
   else{
    const ingredient=measures.stripIngredientBullet(line);
-   if(ingredient)ingredients.push(ingredient);
+   if(ingredient)ingredients.push(legacy.get(ingredient)||ingredient);
   }
  }
  return {ingredients,ingredientHeadings};
@@ -56,81 +60,152 @@ function writeIngredients(recipe){
  for(const {before,text} of [...(recipe?.ingredientHeadings||[])].reverse())lines.splice(before,0,'# '+text);
  return lines.join('\n');
 }
-function clipboardPreparation(document,markup){
- const template=document.createElement('template');template.innerHTML=markup;
- function read(node,orderedIndex){
-  if(node.nodeType===3)return node.textContent.replace(/\s+/gu,' ');
+function ingredientsHTML(value){
+ const measures=root.BazarRecipeMeasures;
+ return value.split(/\r?\n/u).map(line=>{
+  const label=measures.ingredientHeading(line);
+  return label?'<h4>'+html(label)+'</h4>':'<p>'+(html(measures.stripIngredientBullet(line))||'<br>')+'</p>';
+ }).join('');
+}
+function writingText(container,ingredients=false){
+ function read(node,orderedIndex=null){
+  if(node.nodeType===3)return node.textContent.replace(/\u00a0/g,' ');
   if(node.nodeType!==1||/^(SCRIPT|STYLE|NOSCRIPT|IFRAME|OBJECT)$/u.test(node.tagName))return '';
   const tag=node.tagName,style=node.style||{};
   if(tag==='BR')return '\n';
   if(tag==='OL'||tag==='UL'){
-   const start=tag==='OL'?Number(node.getAttribute('start')||1):null;
-   return '\n'+[...node.children].map((child,index)=>read(child,start===null?null:start+index)).join('')+'\n';
+   let number=tag==='OL'?Number(node.getAttribute('start')||1):null;
+   const items=[...node.children].map(child=>{
+    if(number!==null&&child.hasAttribute('value'))number=Number(child.getAttribute('value'));
+    return read(child,number===null?null:number++);
+   });
+   return '\n'+items.join('')+'\n';
   }
-  let text=[...node.childNodes].map(child=>read(child,null)).join('');
-  if(!text.trim())return '';
-  if(/^(B|STRONG)$/u.test(tag)||/^(bold|[6-9]00)$/u.test(style.fontWeight))text='**'+text.trim()+'**';
-  if(/^(I|EM)$/u.test(tag)||style.fontStyle==='italic')text='*'+text.trim()+'*';
-  if(tag==='U'||(style.textDecorationLine||style.textDecoration||'').includes('underline'))text='++'+text.trim()+'++';
-  if(/^H[1-6]$/u.test(tag))return '\n\n# '+text.trim()+'\n\n';
-  if(tag==='LI')return (orderedIndex===null?'- ':(Number(node.getAttribute('value'))||orderedIndex)+'. ')+text.trim()+'\n';
-  if(/^(P|DIV|SECTION|ARTICLE|BLOCKQUOTE)$/u.test(tag))return '\n\n'+text.trim()+'\n\n';
+  let text=[...node.childNodes].map(child=>read(child)).join('');
+  if(!ingredients&&text.trim()){
+   // Formatting from the browser and pasted documents follows the same storage format.
+   const wrap=mark=>{text=text.split('\n').map(line=>line.replace(/\S(?:.*\S)?/u,content=>mark+content+mark)).join('\n');};
+   if(/^(B|STRONG)$/u.test(tag)||/^(bold|[6-9]00)$/u.test(style.fontWeight))wrap('**');
+   if(/^(I|EM)$/u.test(tag)||style.fontStyle==='italic')wrap('*');
+   if(tag==='U'||(style.textDecorationLine||style.textDecoration||'').includes('underline'))wrap('++');
+  }
+  if(/^H[1-6]$/u.test(tag))return text.trim()?'\n\n# '+text.trim()+'\n\n':'\n';
+  if(tag==='LI')return text.trim()?(ingredients?'':orderedIndex===null?'- ':orderedIndex+'. ')+text.trim()+'\n':'';
+  if(/^(P|DIV|SECTION|ARTICLE|BLOCKQUOTE)$/u.test(tag)){
+   return (ingredients?'\n':'\n\n')+text.trim();
+  }
   return text;
  }
- return [...template.content.childNodes].map(node=>read(node,null)).join('').replace(/\n{3,}/g,'\n\n').trim();
+ return [...container.childNodes].map(node=>read(node)).join('').replace(/\n{3,}/g,'\n\n').trim();
+}
+function ingredientAtCursor(field){
+ const selection=field.ownerDocument.getSelection();
+ if(!selection?.isCollapsed||!selection.rangeCount)return null;
+ const range=selection.getRangeAt(0),node=range.startContainer;
+ if(node.nodeType!==3||!field.contains(node)||node.parentElement.closest('h1,h2,h3,h4,h5,h6'))return null;
+ const line=node.textContent;
+ if(range.startOffset!==line.length)return null;
+ return {text:line,replace(start,end,value){
+  range.setStart(node,start);range.setEnd(node,end);
+  field.ownerDocument.execCommand('insertText',false,value);
+  return line.slice(0,start)+value+line.slice(end);
+ }};
+}
+function bindResize(field){
+ const handle=field.parentElement.querySelector('.recipe-writing-resize');
+ let startY=0,startHeight=0;
+ const setHeight=height=>{field.style.minHeight=Math.max(108,height)+'px';};
+ handle.addEventListener('pointerdown',event=>{
+  if(event.button!==0)return;
+  event.preventDefault();
+  startY=event.clientY;startHeight=field.getBoundingClientRect().height;
+  handle.setPointerCapture(event.pointerId);
+ });
+ handle.addEventListener('pointermove',event=>{
+  if(handle.hasPointerCapture(event.pointerId))setHeight(startHeight+event.clientY-startY);
+ });
+ handle.addEventListener('keydown',event=>{
+  if(event.key!=='ArrowUp'&&event.key!=='ArrowDown')return;
+  event.preventDefault();
+  setHeight((parseFloat(getComputedStyle(field).minHeight)||field.offsetHeight)+(event.key==='ArrowDown'?24:-24));
+ });
 }
 function bind(form){
  const ingredients=form.querySelector('#newRecipeIngredients'),steps=form.querySelector('#newRecipeSteps');
- function lineFormat(field,format){
-  const value=field.value,start=field.selectionStart,end=field.selectionEnd;
-  const first=start?value.lastIndexOf('\n',start-1)+1:0;
-  const edge=end>start&&value[end-1]==='\n'?end-1:end;
-  const last=value.indexOf('\n',edge),limit=last<0?value.length:last;
-  let number=0;
-  const text=value.slice(first,limit).split('\n').map(line=>{
-   const plain=line.replace(/^\s*(?:#{1,6}\s+|\d{1,4}[.)]\s+|[•▪●◦‣∙·‒–—*-]\s+)/u,'');
-   if(format==='text')return plain;
-   if(format==='heading')return '# '+(plain||'');
-   if(!plain&&start!==end)return '';
-   return (format==='number'?++number+'. ':'- ')+plain;
-  }).join('\n');
-  field.setRangeText(text,first,limit,start===end?'end':'select');
+ const document=form.ownerDocument;
+ const command={
+  text:['formatBlock','p'],heading:['formatBlock','h4'],
+  number:['insertOrderedList'],bullet:['insertUnorderedList'],
+  bold:['bold'],italic:['italic'],underline:['underline']
+ };
+ const selections=new WeakMap(),original=new WeakMap();
+ function selectionIn(field){
+  const selection=document.getSelection();
+  return selection.rangeCount&&field.contains(selection.anchorNode)&&field.contains(selection.focusNode)?selection.getRangeAt(0):null;
+ }
+ function focusWriting(field){
+  const range=selectionIn(field)||selections.get(field);
+  field.focus({preventScroll:true});
+  if(range&&field.contains(range.commonAncestorContainer)){
+   const selection=document.getSelection();
+   selection.removeAllRanges();selection.addRange(range);
+  }
+ }
+ for(const field of [ingredients,steps]){
+  bindResize(field);
+  field.addEventListener('focusout',()=>{
+   const range=selectionIn(field);
+   if(range)selections.set(field,range.cloneRange());
+  });
+  field.addEventListener('paste',event=>{
+   const clipboard=event.clipboardData;
+   if(!clipboard)return;
+   event.preventDefault();
+   const template=document.createElement('template');
+   const markup=clipboard.getData('text/html');
+   if(markup)template.innerHTML=markup;
+   const isIngredients=field===ingredients;
+   const text=(markup&&writingText(template.content,isIngredients))||clipboard.getData('text/plain');
+   if(!text)return;
+   if(!markup&&!text.includes('\n')&&!root.BazarRecipeMeasures.ingredientHeading(text)){
+    document.execCommand('insertText',false,text);
+    return;
+   }
+   const safe=isIngredients?ingredientsHTML(text):preparation(text.split(/\r?\n/u));
+   document.execCommand('insertHTML',false,safe);
+  });
+  // Pasted text uses the same restricted vocabulary. Dragging HTML into a field
+  // would otherwise let the browser bypass the clipboard sanitizer.
+  field.addEventListener('drop',event=>{
+   if(event.dataTransfer?.types.includes('text/html'))event.preventDefault();
+  });
  }
  for(const button of form.querySelectorAll('[data-recipe-format]')){
   button.addEventListener('pointerdown',event=>event.preventDefault());
   button.onclick=()=>{
    const field=button.dataset.recipeField==='ingredients'?ingredients:steps;
-   const format=button.dataset.recipeFormat;
-   const mark={bold:'**',italic:'*',underline:'++'}[format];
-   field.focus();
-   if(mark){
-    const start=field.selectionStart,end=field.selectionEnd,text=field.value.slice(start,end);
-    if(text.includes('\n')){
-     const formatted=text.split('\n').map(line=>{
-      const prefix=/^(?:#{1,6}\s+|\d{1,4}[.)]\s+|[•▪●◦‣∙·‒–—*-]\s+)/u.exec(line)?.[0]||'';
-      const content=line.slice(prefix.length).trim();
-      return content?prefix+mark+content+mark:line;
-     }).join('\n');
-     field.setRangeText(formatted,start,end,'select');
-    }else{
-     field.setRangeText(mark+text+mark,start,end,'end');
-     field.setSelectionRange(start+mark.length,end+mark.length);
-    }
-   }else lineFormat(field,format);
-   field.dispatchEvent(new Event('input',{bubbles:true}));
+   const [action,value]=command[button.dataset.recipeFormat];
+   focusWriting(field);
+   document.execCommand(action,false,value);
   };
  }
- steps.addEventListener('paste',event=>{
-  const markup=event.clipboardData?.getData('text/html');
-  if(!markup)return;
-  const text=clipboardPreparation(form.ownerDocument,markup);
-  if(!text)return;
-  event.preventDefault();
-  steps.setRangeText(text,steps.selectionStart,steps.selectionEnd,'end');
-  steps.dispatchEvent(new Event('input',{bubbles:true}));
- });
+ function load(recipe){
+  const ingredientText=writeIngredients(recipe);
+  const preparationText=(recipe?.steps||[]).join('\n');
+  ingredients.innerHTML=ingredientsHTML(ingredientText);
+  steps.innerHTML=preparation(recipe?.steps)||'<p><br></p>';
+  for(const [field,text] of [[ingredients,ingredientText],[steps,preparationText]]){
+   original.set(field,{text,markup:field.innerHTML});
+   selections.delete(field);
+  }
+ }
+ function value(field){
+  const before=original.get(field);
+  return before?.markup===field.innerHTML?before.text:writingText(field,field===ingredients);
+ }
+ return {load,ingredients:()=>value(ingredients),steps:()=>value(steps)};
 }
-const api={preparation,readIngredients,writeIngredients,bind};
+const api={preparation,readIngredients,writeIngredients,ingredientAtCursor,bind};
 root.BazarRecipeWriting=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

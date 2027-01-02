@@ -24,7 +24,7 @@ addRecipeDialog=function(editId,...args){
  const more=box.querySelector('details');
  more.querySelector('.recipe-add-filter').before(options);
  fields.querySelector('.recipe-extras > summary').textContent='Photo et notes';
- fields.querySelector('#newRecipePortions').closest('label').after(box);
+ fields.querySelector('.recipe-writing-layout').after(box);
 
  function categoryInput(name,container){
   const key=recipeCategoryRules.norm(name);
