@@ -171,14 +171,24 @@ function chooseMonthlyCook(date,slot){
  function showChoice(id){
   for(const choice of choices)choice.setAttribute('aria-pressed',String(choice.dataset.monthCookChoice===id));
  }
- for(const button of choices)button.onclick=()=>{
-  const meal=data.plans[date]?.[slot],selected=button.dataset.monthCookChoice;
+ let pendingCook;
+ function showError(text){
+  if(message.isConnected&&$('#dialog').open){
+   message.hidden=false;message.textContent=text;
+  }else toast(text);
+ }
+ function saveChoice(event){
+  if(pendingCook===undefined||event?.type==='visibilitychange'&&document.visibilityState==='visible')return;
+  const selected=pendingCook;
+  pendingCook=undefined;
+  document.removeEventListener('visibilitychange',saveChoice);
+  window.removeEventListener('pagehide',saveChoice);
+  const meal=data.plans[date]?.[slot];
   if(meal?.recipeId!==recipeId){
-   message.hidden=false;message.textContent='Ce repas a changé. Rouvre son choix de cuisinier.';
+   showChoice(meal?.cook);
+   showError('Ce repas a changé. Rouvre son choix de cuisinier.');
    return;
   }
-  showChoice(meal.cook);
-  message.hidden=true;
   if(selected===meal.cook)return;
   const previous=meal.cook;
   meal.cook=selected;
@@ -186,10 +196,10 @@ function chooseMonthlyCook(date,slot){
   const saved=restock?.withStockEdit?restock.withStockEdit(null,save):save();
   if(!saved){
    meal.cook=previous;
-   message.hidden=false;message.textContent='Le changement n’a pas été enregistré. Réessaie.';
+   showChoice(previous);
+   showError('Le changement n’a pas été enregistré. Réessaie.');
    return;
   }
-  showChoice(selected);
   const name=displayName(selected);
   const calendarButton=document.querySelector('[data-month-cook='+key+']');
   if(calendarButton){
@@ -203,6 +213,18 @@ function chooseMonthlyCook(date,slot){
    weekButton.title=name;
    weekButton.setAttribute('aria-label','Modifier le repas et le cuisinier : '+name);
   }
+ }
+ for(const button of choices)button.onclick=()=>{
+  const selected=button.dataset.monthCookChoice;
+  const wasPending=pendingCook!==undefined;
+  message.hidden=true;
+  showChoice(selected);
+  pendingCook=selected;
+  if(wasPending)return;
+  document.addEventListener('visibilitychange',saveChoice);
+  window.addEventListener('pagehide',saveChoice);
+  // Let the selected outline reach the screen before the usual durable save.
+  requestAnimationFrame(()=>setTimeout(saveChoice,0));
  };
 }
 
