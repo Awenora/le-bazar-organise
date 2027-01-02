@@ -130,6 +130,7 @@ function bindResize(field){
   setHeight((parseFloat(getComputedStyle(field).minHeight)||field.offsetHeight)+(event.key==='ArrowDown'?24:-24));
  });
 }
+const toolbarSessions=new WeakMap();
 function bind(form){
  const ingredients=form.querySelector('#newRecipeIngredients'),steps=form.querySelector('#newRecipeSteps');
  const document=form.ownerDocument;
@@ -180,13 +181,38 @@ function bind(form){
    if(event.dataTransfer?.types.includes('text/html'))event.preventDefault();
   });
  }
- for(const button of form.querySelectorAll('[data-recipe-format]')){
+ const buttons=[...form.querySelectorAll('[data-recipe-format]')];
+ const fieldFor=button=>button.dataset.recipeField==='ingredients'?ingredients:steps;
+ function refreshFormats(){
+  const field=selectionIn(ingredients)?ingredients:selectionIn(steps)?steps:null;
+  const block=field?String(document.queryCommandValue('formatBlock')).toLowerCase():'';
+  const numbered=field===steps&&document.queryCommandState('insertOrderedList');
+  const bulleted=field===steps&&document.queryCommandState('insertUnorderedList');
+  const active={
+   text:!!field&&!/^h[1-6]$/u.test(block)&&!numbered&&!bulleted,
+   heading:/^h[1-6]$/u.test(block),number:numbered,bullet:bulleted,
+   bold:field===steps&&document.queryCommandState('bold'),
+   italic:field===steps&&document.queryCommandState('italic'),
+   underline:field===steps&&document.queryCommandState('underline')
+  };
+  for(const button of buttons){
+   const pressed=String(fieldFor(button)===field&&!!active[button.dataset.recipeFormat]);
+   if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
+  }
+ }
+ const dialog=form.closest('dialog');
+ toolbarSessions.get(dialog)?.abort();
+ const session=new AbortController(),{signal}=session;
+ toolbarSessions.set(dialog,session);
+ document.addEventListener('selectionchange',refreshFormats,{signal});
+ dialog.addEventListener('close',()=>{if(!dialog.open)session.abort();},{signal});
+ for(const button of buttons){
   button.addEventListener('pointerdown',event=>event.preventDefault());
   button.onclick=()=>{
-   const field=button.dataset.recipeField==='ingredients'?ingredients:steps;
    const [action,value]=command[button.dataset.recipeFormat];
-   focusWriting(field);
+   focusWriting(fieldFor(button));
    document.execCommand(action,false,value);
+   refreshFormats();
   };
  }
  function load(recipe){
@@ -198,6 +224,7 @@ function bind(form){
    original.set(field,{text,markup:field.innerHTML});
    selections.delete(field);
   }
+  refreshFormats();
  }
  function value(field){
   const before=original.get(field);

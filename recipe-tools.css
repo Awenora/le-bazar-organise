@@ -9,6 +9,14 @@
 
 #newRecipeForm .recipe-writing-toolbar{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
 #newRecipeForm .recipe-writing-toolbar button{min-width:32px;min-height:32px;padding:3px 8px;font-size:.86em}
+#newRecipeForm .recipe-writing-toolbar button[aria-pressed="true"]{
+ background-color:color-mix(in srgb,var(--month-accent,#9a6844) 19%,var(--cream))!important;
+ box-shadow:inset 0 -2px color-mix(in srgb,var(--month-accent,#9a6844) 65%,transparent);
+}
+html.bazar-dark #newRecipeForm .recipe-writing-toolbar button[aria-pressed="true"]{
+ background-color:color-mix(in srgb,var(--theme-selected) 70%,var(--bazar-bar))!important;
+ box-shadow:inset 0 -2px color-mix(in srgb,var(--theme-selected) 65%,var(--ink));
+}
 @media (pointer:coarse){
  #newRecipeForm .recipe-writing-toolbar button{min-width:40px;min-height:40px}
 }
@@ -31,11 +39,10 @@
 }
 #newRecipeForm .recipe-writing-box:focus-within{outline:2px solid var(--month-accent,#9a6844);outline-offset:1px}
 #newRecipeForm .recipe-writing-input{
- box-sizing:border-box;min-height:180px;padding:12px 14px 25px;outline:none;
+ box-sizing:border-box;min-height:245px;padding:12px 14px 25px;outline:none;color:var(--ink);
  line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;
 }
-#newRecipeForm #newRecipeSteps{min-height:245px}
-#newRecipeForm .recipe-writing-input :is(p,h4,ol,ul){margin:0}
+#newRecipeForm .recipe-writing-input :is(p,h4,ol,ul){margin:0;color:inherit}
 #newRecipeForm #newRecipeSteps :is(p,h4,ol,ul)+:is(p,h4,ol,ul){margin-top:.65em}
 #newRecipeForm .recipe-writing-input h4{font-size:1em;font-weight:700}
 #newRecipeForm .recipe-writing-input :is(ol,ul){padding-inline-start:1.5em}
@@ -49,8 +56,7 @@
 }
 @media(max-width:600px){
  #dialog:has(#newRecipeForm){width:calc(100vw - 16px)!important;max-height:calc(100dvh - 16px)}
- #newRecipeForm .recipe-writing-input{min-height:154px}
- #newRecipeForm #newRecipeSteps{min-height:205px}
+ #newRecipeForm .recipe-writing-input{min-height:205px}
 }
 @media(pointer:coarse){
  #newRecipeForm .recipe-writing-resize{width:44px;height:32px}
@@ -63,7 +69,6 @@
 #newRecipeForm .recipe-writing-meta input{box-sizing:border-box}
 @media(min-width:900px){
  #newRecipeForm .recipe-writing-layout{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);align-items:start;gap:14px}
- #newRecipeForm .recipe-writing-input{min-height:245px}
 }
 @media(max-width:420px){
  #newRecipeForm .recipe-writing-meta{grid-template-columns:minmax(0,1fr) 7rem;gap:8px}
