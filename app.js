@@ -160,24 +160,50 @@ function openMonthlyRecipe(date,slot){
 }
 
 function chooseMonthlyCook(date,slot){
- const meal=data.plans[date]?.[slot];
- if(!recipe(meal?.recipeId))return;
- modal('<h2>Qui cuisine ?</h2><div class="actions">'+people.map(([id])=>
-  '<button type="button" data-month-cook-choice="'+esc(id)+'" aria-pressed="'+(meal.cook===id)+'">'+avatar(id)+' '+esc(displayName(id))+'</button>'
- ).join('')+'</div>');
- $('#dialog').querySelectorAll('[data-month-cook-choice]').forEach(button=>button.onclick=()=>{
-  const selected=button.dataset.monthCookChoice;
-  if(data.plans[date]?.[slot]!==meal)return;
-  if(selected!==meal.cook){
-   const previous=meal.cook;
-   meal.cook=selected;
-   if(!save()){meal.cook=previous;return;}
-   const top=$('#main').scrollTop;
-   $('#dialog').close();
-   render();
-   $('#main').scrollTop=top;
-  }else $('#dialog').close();
- });
+ const recipeId=data.plans[date]?.[slot]?.recipeId;
+ if(!recipe(recipeId))return;
+ const initial=data.plans[date][slot].cook;
+ modal('<h2>Qui cuisine ?</h2><div class="actions meal-cook-actions">'+people.map(([id])=>
+  '<button type="button" data-month-cook-choice="'+esc(id)+'" aria-pressed="'+(initial===id)+'">'+avatar(id)+' '+esc(displayName(id))+'</button>'
+ ).join('')+'</div><p class="meal-cook-message" role="status" hidden></p>');
+ const choices=[...$('#dialog').querySelectorAll('[data-month-cook-choice]')],message=$('.meal-cook-message');
+ const key=CSS.escape(date+'|'+slot);
+ function showChoice(id){
+  for(const choice of choices)choice.setAttribute('aria-pressed',String(choice.dataset.monthCookChoice===id));
+ }
+ for(const button of choices)button.onclick=()=>{
+  const meal=data.plans[date]?.[slot],selected=button.dataset.monthCookChoice;
+  if(meal?.recipeId!==recipeId){
+   message.hidden=false;message.textContent='Ce repas a changé. Rouvre son choix de cuisinier.';
+   return;
+  }
+  showChoice(meal.cook);
+  message.hidden=true;
+  if(selected===meal.cook)return;
+  const previous=meal.cook;
+  meal.cook=selected;
+  const restock=window.BazarAutomaticRestock;
+  const saved=restock?.withStockEdit?restock.withStockEdit(null,save):save();
+  if(!saved){
+   meal.cook=previous;
+   message.hidden=false;message.textContent='Le changement n’a pas été enregistré. Réessaie.';
+   return;
+  }
+  showChoice(selected);
+  const name=displayName(selected);
+  const calendarButton=document.querySelector('[data-month-cook='+key+']');
+  if(calendarButton){
+   calendarButton.querySelector('span').innerHTML=avatar(selected);
+   calendarButton.querySelector('small').textContent=name;
+   calendarButton.setAttribute('aria-label','Cuisinier : '+name+'. Modifier');
+  }
+  const weekButton=document.querySelector('.week-cook[data-edit='+key+']');
+  if(weekButton){
+   weekButton.innerHTML=avatar(selected);
+   weekButton.title=name;
+   weekButton.setAttribute('aria-label','Modifier le repas et le cuisinier : '+name);
+  }
+ };
 }
 
 function bindEdits(el){el.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editMeal(...b.dataset.edit.split('|')))}

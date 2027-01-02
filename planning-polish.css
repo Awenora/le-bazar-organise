@@ -32,3 +32,18 @@
 .side-filter-toolbar{display:flex;align-items:flex-start;gap:4px;min-width:0;margin:7px 0;flex:0 0 auto}
 .catalog-side .side-filter-toolbar>.filters{flex:1;min-width:0;margin:0;max-height:88px;overflow:auto;padding:0}
 .side-category-menu{position:relative;flex:0 0 auto;z-index:10}.side-category-menu>summary{list-style:none;cursor:pointer;display:grid;place-items:center;width:27px;height:29px;border:1px solid #c5a17a;border-radius:6px;font-size:23px;line-height:1;background:#fff3e0b0}.side-category-menu>summary::-webkit-details-marker{display:none}.side-category-menu>div{position:absolute;right:0;top:calc(100% + 3px);z-index:10;min-width:205px;padding:4px;background:#fff5e7;border:1px solid #b58d66;border-radius:6px;box-shadow:0 3px 8px #39231133}.side-category-menu button{display:block;width:100%;text-align:left;font-size:13px;border:0;background:transparent;padding:7px 8px}.side-category-menu button:hover{background:#ead4b979}
+
+#dialog:has(>.meal-cook-actions){
+ box-sizing:border-box;width:fit-content!important;max-width:min(720px,calc(100vw - 24px));
+ height:fit-content!important;padding:16px!important;
+}
+#dialog:has(>.meal-cook-actions)>h2{font-size:clamp(20px,4vw,25px)!important;margin:0 56px 10px 0}
+#dialog .meal-cook-actions{margin-top:0}
+#dialog .meal-cook-actions button{min-height:44px;padding:7px 10px}
+#dialog .meal-cook-actions button[aria-pressed="true"]{
+ box-shadow:inset 0 0 0 2px var(--month-accent,#80502f)!important;
+}
+html.bazar-dark #dialog .meal-cook-actions button[aria-pressed="true"]{
+ box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--theme-selected) 62%,var(--ink))!important;
+}
+#dialog .meal-cook-message{margin:8px 0 0}
