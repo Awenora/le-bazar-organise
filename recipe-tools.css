@@ -6,3 +6,10 @@
 #recipePhotoStatus{margin-block:6px}
 #recipePhotoStatus:empty{display:none}
 #recipePhotoPreview{max-width:100%;max-height:180px;border-radius:8px;object-fit:contain}
+
+#newRecipeForm .recipe-writing-field>textarea{display:block;box-sizing:border-box;width:100%;margin:0}
+#newRecipeForm .recipe-writing-toolbar{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+#newRecipeForm .recipe-writing-toolbar button{min-width:32px;min-height:32px;padding:3px 8px;font-size:.86em}
+@media (pointer:coarse){
+ #newRecipeForm .recipe-writing-toolbar button{min-width:40px;min-height:40px}
+}

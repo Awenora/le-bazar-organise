@@ -31,15 +31,29 @@ function decimal(text){
  return Number(value.replace(',','.'));
 }
 const stripArticle=text=>text.trim().replace(/^(?:(?:de|du|des)\s+|d['’])/i,'');
+const stripIngredientBullet=text=>String(text??'').trim().replace(/^(?:(?:[•▪●◦‣∙·‒–—-]\s*)|\*(?!\*)\s*)+/u,'');
+function ingredientHeading(text){
+ const line=stripIngredientBullet(text);
+ const marked=/^#{1,6}\s+(.+)$/.exec(line);
+ if(marked)return marked[1].trim().replace(/\s*[:：]$/u,'');
+ const label=line.replace(/^(?:\*\*|__)(.+?)(?:\*\*|__)(\s*[:：])?$/u,'$1$2');
+ const title=label.replace(/\s*[:：]$/u,'');
+ const plain=ingredientTextKey(title);
+ if(/^ingredients(?:\s+(?:secs?|liquides?|humides?|de la .+))?$/u.test(plain))return title;
+ if(/[:：]$/u.test(label)&&/^(?:sauce|marinade|garniture|pate|a prevoir en plus)$/u.test(plain))return title;
+ if(/^pour\s+(?:(?:la|le|les)\s+|l['’])/u.test(plain)&&(/[:：]$/u.test(label)||/^(?:pour (?:la|le|les) |pour l['’])(?:sauce|garniture|marinade|pate|creme|decoration|montage|dressage|finition|appareil|nappage|glacage)$/u.test(plain)))return title;
+ return '';
+}
 function ingredientParts(text){
- const line=text.trim().replace(/^[•▪*–-]+\s*/u,'')
+ if(ingredientHeading(text))return [];
+ const line=stripIngredientBullet(text)
   .replace(/^(?:pour (?:la|le|les|l['’])\s*[^:]+|sauce|marinade|garniture|a prevoir en plus|à prévoir en plus)\s*:\s*/i,'');
  if(!line)return [];
  return line.split(new RegExp('\\+(?![^()]*\\))|(?<=sel)\\s+et\\s+(?=poivre)|[,;]\\s+(?='+numeric+'\\s+(?:mg|kg|g|ml|cl|l|cuill|c\\.))','i'))
   .map(part=>part.trim()).filter(Boolean);
 }
 function parseIngredient(raw){
- const source=raw.trim().replace(/^[•▪*–-]+\s*/u,'');
+ const source=stripIngredientBullet(raw);
  const approximate=/^(?:environ|à peu près|~)\s*/i.exec(source);
  const wording=source.slice(approximate?.[0].length??0);
  const single=/^une?\s+/i.exec(wording);
@@ -189,5 +203,5 @@ function culinaryReferencesFor(name,spoons=false){
  const plain=ingredientTextKey(name).trim().replace(/[()]/g,' ').replace(/\b(?:frais|crue?s?|moyennes?|moyens?|ecrasee?s?|pressee?s?|bio)\b/g,'').replace(/\s+/g,' ').trim();
  return culinaryReferences.filter(([label,,,,,,,spoon])=>label.test(plain)&&(!spoon||spoons));
 }
-const api={ingredientParts,ingredientAlternatives,confirmedMeasurement,ingredientTextKey,excludeFromMenuCourses,measureOf,isCulinaryUnit,parseIngredient,culinaryReferencesFor,levelSpoons};root.BazarRecipeMeasures=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={ingredientHeading,stripIngredientBullet,ingredientParts,ingredientAlternatives,confirmedMeasurement,ingredientTextKey,excludeFromMenuCourses,measureOf,isCulinaryUnit,parseIngredient,culinaryReferencesFor,levelSpoons};root.BazarRecipeMeasures=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -8,6 +8,7 @@ import {flatten,inflate} from '../cloud/records.mjs';
 import {encodeCache,decodeCache} from '../cloud/cache-codec.mjs';
 const require=createRequire(import.meta.url);
 const parser=require('../recipe-measure-model.js');
+const writing=require('../recipe-writing.js');
 require('../stock-rooms-model.js');
 const official={catalogueSection:'commercial',catalogueOrigin:'excel'};
 require('../courses-commercial-model.js');
@@ -29,6 +30,34 @@ const a=item('a','Poivron'),b=item('b','Gruyère');
 const stockRow={id:'a-stock',name:'Poivron',tableId:'table',unit:'pièce',quantity:1};
 const base=()=>({recipes:[],shoppingCatalog:[],inventory:{categories:[],items:[structuredClone(stockRow)]},familyShopping:{stockRooms:{tables:[{id:'table',locationId:'kitchen'}]}}});
 const picked={a:{stockId:'a-stock',quantity:2,unit:'pièce'}};
+
+test('les sous-titres et les puces sont séparés des besoins et survivent à la sauvegarde',()=>{
+ const date='2026-12-05',state=base(),raw='# Pour la sauce\n• 100 g de riz\nIngrédients liquides :\n– 200 ml de lait';
+ const draft=writing.readIngredients(raw);
+ assert.deepEqual(draft.ingredients,['100 g de riz','200 ml de lait']);
+ assert.deepEqual(draft.ingredientHeadings,[{before:0,text:'Pour la sauce'},{before:1,text:'Ingrédients liquides'}]);
+ state.recipes=[{id:'essai',name:'Essai',portions:2,...draft}];
+ state.plans={[date]:{midi:{recipeId:'essai',portions:4}}};
+ const restored=inflate(flatten(state));
+ assert.deepEqual(writing.readIngredients(writing.writeIngredients(restored.recipes[0])),draft);
+ const rows=needs.collect(restored,date,date,tools,date);
+ assert.deepEqual(rows.flatMap(row=>row.uses.map(use=>[use.ingredientName,use.quantity,use.unit])),[['riz',200,'g'],['lait',400,'ml']]);
+ state.recipes[0].ingredients=['Pour la sauce :','● 100 g de riz','Ingrédients liquides','• 200 ml de lait'];
+ assert.deepEqual(needs.collect(state,date,date,tools,date),rows);
+ assert.equal(tools.parseIngredient('● 100 g de riz').quantity,100);
+ assert.deepEqual(parser.ingredientParts('Pour la sauce : 100 g de riz'),['100 g de riz']);
+ assert.deepEqual(parser.ingredientParts('sauce'),['sauce']);
+ assert.deepEqual(writing.readIngredients('• 100 g de riz',['• 100 g de riz']).ingredients,['• 100 g de riz']);
+});
+
+test('la préparation mélange les formats, garde les sauts et rend le HTML comme du texte',()=>{
+ const rendered=writing.preparation(['Repos : 20 min','','# Montage','Faire **dorer**.','Servir *tiède* et ++couvrir++.','','3. Mélanger','4. Cuisson : 10 min','5. Enfourner','• Parsemer','- Laisser tiédir','<img onerror=alert(1)>']);
+ assert.match(rendered,/<p>Repos : 20 min<\/p><h4>Montage<\/h4>/);
+ assert.match(rendered,/<strong>dorer<\/strong>\.<br>Servir <em>tiède<\/em> et <u>couvrir<\/u>/);
+ assert.match(rendered,/<ol start="3"><li value="3">Mélanger<\/li><\/ol><p>Cuisson : 10 min<\/p><ol start="5">/);
+ assert.match(rendered,/<ul><li>Parsemer<\/li><li>Laisser tiédir<\/li><\/ul><p>&lt;img onerror=alert\(1\)&gt;<\/p>/);
+ assert.equal(writing.preparation(['Ajouter le sucre.','Remuer.']),'<p>Ajouter le sucre.<br>Remuer.</p>');
+});
 
 test('les recettes supplémentaires et les anciens repas contribuent une fois chacun aux Courses',()=>{
  const state=base(),date='2026-12-05';

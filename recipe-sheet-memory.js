@@ -124,7 +124,45 @@ openRecipe=function(id){recipeSheetOpenBefore(id);const r=recipe(id);if(!r)retur
   recipeSheetDialogClass('rs-sheet');return;
  }
  const books=document.createElement('details');books.className='rs-books';books.innerHTML='<summary>Dans mes carnets</summary><div>'+notebookEntries().map(n=>'<label><input type="checkbox" data-rs-book="'+esc(n.id)+'" '+((n.book?r.books||[]:r.favorites||[]).includes(n.id)?'checked':'')+'> '+esc(n.name)+'</label>').join('')+'</div>';d.append(books);
- const ingredientTitle=document.createElement('h3');ingredientTitle.textContent='Ingrédients';d.append(ingredientTitle);if(list){list.classList.add('rs-ingredients');[...list.children].forEach((li,i)=>{const text=r.ingredients[i],p=stockTools.parseIngredient(text),button=li.querySelector('.ingredient-replacement-access'),state=li.querySelector('.stock-sufficient');li.replaceChildren();const q=document.createElement('span'),u=document.createElement('span'),name=document.createElement('span');q.className='rs-qty';u.className='rs-unit';q.textContent=p.quantity===null?'':String(p.quantity).replace('.',',');u.textContent=p.quantity===null?'':p.unit;name.textContent=p.quantity===null?text:p.name;li.append(q,u,name);if(state)name.prepend(state);if(button){button.title=button.getAttribute('aria-label')||'Associer mon produit';button.textContent='↔';li.append(button);}});d.append(list);}const prep=document.createElement('section');prep.className='rs-preparation';prep.innerHTML='<h3>Préparation</h3><ol>'+r.steps.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol>'+(r.notes?'<p>'+esc(r.notes)+'</p>':'');d.append(prep);if(categories){const section=document.createElement('details');section.className='rs-categories';section.innerHTML='<summary>Catégories de la recette</summary>';section.append(categories);d.append(section);}if(extra.length){const options=document.createElement('details');options.className='rs-recipe-options';options.innerHTML='<summary>Options des courses</summary>';extra.forEach(n=>options.append(n));d.append(options);}bindRecipeSheetEdits(d,r,commands,meta);recipeSheetDialogClass('rs-sheet');};
+ const ingredientTitle=document.createElement('h3');
+ ingredientTitle.textContent='Ingrédients';
+ d.append(ingredientTitle);
+ if(list){
+  list.classList.add('rs-ingredients');
+  const rows=[...list.children],sections=r.ingredientHeadings||[];
+  const appendHeading=text=>{
+   const li=document.createElement('li'),heading=document.createElement('h4');
+   li.className='rs-ingredient-heading';
+   heading.textContent=text;li.append(heading);list.append(li);
+  };
+  list.replaceChildren();
+  rows.forEach((li,i)=>{
+   for(const section of sections)if(section.before===i)appendHeading(section.text);
+   const text=r.ingredients[i],legacyHeading=BazarRecipeMeasures.ingredientHeading(text);
+   if(legacyHeading){appendHeading(legacyHeading);return;}
+   const p=stockTools.parseIngredient(text),button=li.querySelector('.ingredient-replacement-access'),state=li.querySelector('.stock-sufficient');
+   const quantity=document.createElement('span'),unit=document.createElement('span'),name=document.createElement('span'),availability=document.createElement('span');
+   li.dataset.rsIngredientIndex=i;availability.className='rs-stock-status';
+   quantity.className='rs-qty';unit.className='rs-unit';name.className='rs-ingredient-name';
+   quantity.textContent=p.quantity===null?'':String(p.quantity).replace('.',',');
+   unit.textContent=p.quantity===null?'':p.unit;
+   name.textContent=p.name;
+   if(state)availability.append(state);
+   li.replaceChildren(quantity,unit,name,availability);
+   if(button){
+    button.title=button.getAttribute('aria-label')||'Associer mon produit';
+    button.textContent='↔';li.append(button);
+   }
+   list.append(li);
+  });
+  for(const section of sections)if(section.before===rows.length)appendHeading(section.text);
+  d.append(list);
+ }
+ const prep=document.createElement('section');
+ prep.className='rs-preparation';
+ prep.innerHTML='<h3>Préparation</h3>'+BazarRecipeWriting.preparation(r.steps)+(r.notes?'<p>'+esc(r.notes)+'</p>':'');
+ d.append(prep);
+ if(categories){const section=document.createElement('details');section.className='rs-categories';section.innerHTML='<summary>Catégories de la recette</summary>';section.append(categories);d.append(section);}if(extra.length){const options=document.createElement('details');options.className='rs-recipe-options';options.innerHTML='<summary>Options des courses</summary>';extra.forEach(n=>options.append(n));d.append(options);}bindRecipeSheetEdits(d,r,commands,meta);recipeSheetDialogClass('rs-sheet');};
 const recipeSheetMealBefore=editMeal;
 editMeal=function(date,slot,preselect){
  recipeSheetMealBefore(date,slot,preselect);

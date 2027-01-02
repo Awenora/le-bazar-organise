@@ -75,14 +75,18 @@ window.catalogueIngredientInput=function(input){
   const cursor=input.selectionEnd,start=cursor?input.value.lastIndexOf('\n',cursor-1)+1:0;
   const next=input.value.indexOf('\n',cursor),lineEnd=next<0?input.value.length:next;
   if(cursor!==lineEnd)return {name:''};
-  const line=input.value.slice(start,lineEnd),name=measures.parseIngredient(line).head;
+  const line=input.value.slice(start,lineEnd);
+  if(/^\s*#/u.test(line)||measures.ingredientHeading(line))return {name:''};
+  const name=measures.parseIngredient(line).head;
   const at=line.lastIndexOf(name);
   return at<0?{name:''}:{name,start:start+at,end:start+at+name.length,lineStart:start,lineEnd};
  }
  catalogueProductInput(input,{inline:true,query:()=>ingredient().name,choose:product=>{
   const {name,start,end,lineStart,lineEnd}=ingredient();if(!name)return;
   input.setRangeText(product.name,start,end,'end');
-  choices.set(input.value.slice(lineStart,lineEnd+product.name.length-(end-start)).trim(),product.id);
+  const selectedLine=input.value.slice(lineStart,lineEnd+product.name.length-(end-start)).trim();
+  choices.set(selectedLine,product.id);
+  choices.set(measures.stripIngredientBullet(selectedLine),product.id);
  }});
  return (recipeId,lines,previous=[])=>{
   const rules=data.ingredientReplacements?.recipes?.[recipeId]||{},selected=new Map();

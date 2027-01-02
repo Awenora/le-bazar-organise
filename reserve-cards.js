@@ -19,8 +19,16 @@ function refreshStockChecks(){
  const r=recipe(stockOpenRecipeId),list=$('#dialog [data-stock-recipe-ingredients]');
  if(!r||!list)return;
  const sufficient=window.BazarPurchaseStock?.recipeAvailability(data,r,stockTools)||[];
- list.innerHTML=r.ingredients.map((text,i)=>'<li data-stock-ingredient="'+esc(stockTools.key(text))+'">'+(sufficient[i]?
-  '<span class="stock-sufficient" role="img" aria-label="Quantité suffisante en stock" title="Quantité suffisante en stock">✔</span> ':'')+esc(text)+'</li>').join('');
+ const mark='<span class="stock-sufficient" role="img" aria-label="Quantité suffisante en stock" title="Quantité suffisante en stock">✔</span>';
+ if(list.classList.contains('rs-ingredients')){
+  for(const row of list.querySelectorAll('[data-rs-ingredient-index]')){
+   const status=row.querySelector('.rs-stock-status');
+   status.innerHTML=sufficient[Number(row.dataset.rsIngredientIndex)]?mark:'';
+  }
+  return;
+ }
+ list.innerHTML=r.ingredients.map((text,i)=>'<li data-stock-ingredient="'+esc(stockTools.key(text))+'">'+
+  (sufficient[i]?mark+' ':'')+esc(text)+'</li>').join('');
 }
 const beforeStockRecipe=openRecipe;
 openRecipe=function(id){beforeStockRecipe(id);stockOpenRecipeId=id;const list=$('#dialog ul');if(list){list.setAttribute('data-stock-recipe-ingredients','');refreshStockChecks()}};
