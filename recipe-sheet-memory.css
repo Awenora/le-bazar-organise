@@ -1,10 +1,15 @@
 #dialog.rs-sheet,#dialog.rs-plan{box-sizing:border-box;max-width:calc(100vw - 20px);max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;line-height:1.5;box-shadow:0 10px 36px #49332233}
-#dialog.rs-sheet .rs-top{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-18px;z-index:4;padding:7px 0;background:#fff5e5;border:0;min-height:36px;font-size:.8em}
+#dialog.rs-sheet{--recipe-sheet-top-height:44px}
+#dialog.rs-sheet :is(.rs-top,.rs-primary-actions){
+ background-color:var(--recipe-sheet-custom-surface,var(--cream))!important;
+}
+html.bazar-dark #dialog.rs-sheet :is(.rs-top,.rs-primary-actions){background-color:var(--bazar-bar)!important}
+#dialog.rs-sheet .rs-top{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:4;padding:0;border:0;height:var(--recipe-sheet-top-height);box-sizing:border-box;font-size:.8em}
 #dialog.rs-sheet .rs-top .close{float:none;position:static;border:0;background:transparent;font-size:22px;padding:2px 8px}
 #dialog.rs-sheet img.hero{height:230px;max-height:32vh;object-fit:cover;object-position:center;border-radius:12px;display:block;width:100%;margin-bottom:14px}
 #dialog.rs-sheet h2{font:700 26px/1.25 Georgia,serif;margin:10px 0 4px;color:inherit}
 #dialog.rs-sheet .rs-meta{margin:4px 0 12px;color:inherit;opacity:.8;font-size:.9em}
-#dialog.rs-sheet .rs-primary-actions{display:flex;flex-wrap:wrap;align-items:start;gap:8px;position:sticky;top:25px;z-index:3;padding:5px 0;background:#fff5e5}
+#dialog.rs-sheet .rs-primary-actions{display:flex;flex-wrap:wrap;align-items:start;gap:8px;position:sticky;top:var(--recipe-sheet-top-height);z-index:3;padding:5px 0}
 #dialog.rs-sheet .rs-save-status:empty{display:none}
 #dialog.rs-sheet .rs-save-status{flex-basis:100%;font-size:.85em}
 #dialog.rs-sheet .rs-primary-actions>.primary{font-weight:600;padding:9px 16px;color:#fff;background:#695039}
@@ -17,8 +22,8 @@
 #dialog.rs-sheet .rs-books>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:5px;margin-top:8px}
 #dialog.rs-sheet .rs-books label{display:flex;align-items:center;gap:6px;font-size:inherit}
 #dialog.rs-sheet .rs-ingredients{list-style:none;margin:8px 0;padding:0;color:var(--recipe-body-ink)}
-#dialog.rs-sheet .rs-ingredients>li{display:grid;grid-template-columns:2.6rem clamp(2.6rem,15%,5rem) minmax(0,1fr) 1rem 1.8rem;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid #b79c7c30;font-size:.95em}
-#dialog.rs-sheet .rs-qty{text-align:right;font-weight:600}#dialog.rs-sheet .rs-unit{font-size:.82em;opacity:.8}
+#dialog.rs-sheet .rs-ingredients>li{display:grid;grid-template-columns:2.6rem clamp(2.6rem,11%,4.25rem) minmax(0,1fr) 1rem 1.8rem;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid #b79c7c30;font-size:.95em}
+#dialog.rs-sheet .rs-qty{text-align:right;font-weight:600}#dialog.rs-sheet .rs-unit{font-size:.82em;opacity:.8;overflow-wrap:anywhere}
 #dialog.rs-sheet .ingredient-replacement-access{font:inherit;font-size:16px;min-width:28px;min-height:28px;padding:0;border:0;background:transparent;color:#695039}
 #dialog.rs-sheet .rs-ingredients>.rs-ingredient-heading{display:block;padding:10px 0 5px}
 #dialog.rs-sheet .rs-ingredient-heading h4{margin:0;font:inherit;font-weight:700}
@@ -41,7 +46,7 @@ html.bazar-dark #dialog.rs-sheet .rs-preparation .rs-recipe-notes{color:var(--mu
 #mealform #mealrecipe[hidden]{display:none}
 #dialog:not([open]){display:none}
 #dialog.rs-sheet:not(:modal){position:fixed;left:15px;top:80px;right:auto;bottom:auto;margin:0;z-index:19000}
-@media(max-width:550px){#dialog.rs-sheet h2{font-size:22px}#dialog.rs-sheet .rs-ingredients>li{grid-template-columns:32px 58px minmax(0,1fr) 28px;gap:5px}#dialog.rs-plan .rs-plan-fields{grid-template-columns:1fr 1fr}#dialog.rs-plan .rs-plan-fields label:last-child{grid-column:1/-1}}
+@media(max-width:550px){#dialog.rs-sheet h2{font-size:22px}#dialog.rs-sheet .rs-ingredients>li{grid-template-columns:2rem minmax(2.6rem,15%) minmax(0,1fr) 1rem 1.8rem;gap:5px}#dialog.rs-plan .rs-plan-fields{grid-template-columns:1fr 1fr}#dialog.rs-plan .rs-plan-fields label:last-child{grid-column:1/-1}}
 
 #dialog.rs-plan .rs-secondary-menu{position:relative;margin-left:auto}
 #dialog.rs-plan .rs-secondary-menu>summary{list-style:none;border:1px solid #b79c7c80;border-radius:7px;padding:2px 10px;font-size:22px;cursor:pointer}

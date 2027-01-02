@@ -42,7 +42,9 @@ test('les sous-titres et les puces sont séparés des besoins et survivent à la
  assert.deepEqual(writing.readIngredients(writing.writeIngredients(restored.recipes[0])),draft);
  const rows=needs.collect(restored,date,date,tools,date);
  assert.deepEqual(rows.flatMap(row=>row.uses.map(use=>[use.ingredientName,use.quantity,use.unit])),[['riz',200,'g'],['lait',400,'ml']]);
- state.recipes[0].ingredients=['Pour la sauce :','● 100 g de riz','Ingrédients liquides','• 200 ml de lait'];
+ state.recipes[0].ingredients=['Les ingrédients secs :','● 100 g de riz','Les ingrédients liquides & la garniture :','• 200 ml de lait'];
+ assert.equal(parser.ingredientHeading('Les ingrédients liquides & la garniture :'),'Les ingrédients liquides & la garniture');
+ assert.equal(parser.ingredientHeading('200 ml de sauce pour la garniture'),'');
  assert.deepEqual(needs.collect(state,date,date,tools,date),rows);
  assert.equal(tools.parseIngredient('● 100 g de riz').quantity,100);
  assert.deepEqual(parser.ingredientParts('Pour la sauce : 100 g de riz'),['100 g de riz']);

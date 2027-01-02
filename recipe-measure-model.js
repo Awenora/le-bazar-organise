@@ -39,7 +39,7 @@ function ingredientHeading(text){
  const label=line.replace(/^(?:\*\*|__)(.+?)(?:\*\*|__)(\s*[:：])?$/u,'$1$2');
  const title=label.replace(/\s*[:：]$/u,'');
  const plain=ingredientTextKey(title);
- if(/^ingredients(?:\s+(?:secs?|liquides?|humides?|de la .+))?$/u.test(plain))return title;
+ if(/^(?:les\s+)?ingredients(?:\s+(?:secs?|liquides?|humides?|de la [^:]+?))?(?:\s+(?:et|&)\s+(?:(?:la|le|les)\s+|l['’])?(?:garniture|sauce|marinade|pate|creme|decoration|montage|dressage|finition|appareil|nappage|glacage))?$/u.test(plain))return title;
  if(/[:：]$/u.test(label)&&/^(?:sauce|marinade|garniture|pate|a prevoir en plus)$/u.test(plain))return title;
  if(/^pour\s+(?:(?:la|le|les)\s+|l['’])/u.test(plain)&&(/[:：]$/u.test(label)||/^(?:pour (?:la|le|les) |pour l['’])(?:sauce|garniture|marinade|pate|creme|decoration|montage|dressage|finition|appareil|nappage|glacage)$/u.test(plain)))return title;
  return '';
