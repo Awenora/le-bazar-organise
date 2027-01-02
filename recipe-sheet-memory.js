@@ -163,6 +163,28 @@ openRecipe=function(id){recipeSheetOpenBefore(id);const r=recipe(id);if(!r)retur
  prep.innerHTML='<h3>Préparation</h3>'+BazarRecipeWriting.preparation(r.steps)+(r.notes?'<p class="rs-recipe-notes">'+esc(r.notes)+'</p>':'');
  d.append(prep);
  if(categories){const section=document.createElement('details');section.className='rs-categories';section.innerHTML='<summary>Catégories de la recette</summary>';section.append(categories);d.append(section);}if(extra.length){const options=document.createElement('details');options.className='rs-recipe-options';options.innerHTML='<summary>Options des courses</summary>';extra.forEach(n=>options.append(n));d.append(options);}bindRecipeSheetEdits(d,r,commands,meta);recipeSheetDialogClass('rs-sheet');};
+function bindPlannedCookChoice(form){
+ const picker=form.querySelector('#mealcook'),field=picker.closest('label');
+ const summary=field.closest('details').querySelector(':scope>summary'),group=document.createElement('fieldset');
+ group.className='rs-cook-choices';
+ group.innerHTML='<legend>Qui cuisine ?</legend><div>'+[...picker.options].map(option=>
+  '<label><input type="radio" name="plannedCook" value="'+esc(option.value)+'"><span>'+
+  avatar(option.value)+' '+esc(option.textContent)+'</span></label>'
+ ).join('')+'</div>';
+ field.before(group);
+ field.hidden=true;
+ const choices=[...group.querySelectorAll('input')];
+ function update(){
+  for(const choice of choices)choice.checked=choice.value===picker.value;
+  summary.innerHTML=avatar(picker.value)+' '+esc(displayName(picker.value))+' · Modifier les détails';
+ }
+ group.addEventListener('change',event=>{
+  picker.value=event.target.value;
+  picker.dispatchEvent(new Event('change'));
+ });
+ picker.addEventListener('change',update);
+ update();
+}
 const recipeSheetMealBefore=editMeal;
 editMeal=function(date,slot,preselect){
  recipeSheetMealBefore(date,slot,preselect);
@@ -170,6 +192,7 @@ editMeal=function(date,slot,preselect){
  if(!form)return;
  const d=$('#dialog'),r=recipe($('#mealrecipe').value),existing=data.plans[date]?.[slot],editing=!!existing?.recipeId;
  d.querySelector('h2').textContent=editing?'Modifier le repas':'Prévoir ce plat';
+ if(editing)bindPlannedCookChoice(form);
  const fields=document.createElement('div');
  fields.className='rs-plan-fields';
  const portions=existing?.recipeId===r?.id?existing?.portions||r?.portions||4:r?.portions||4;
